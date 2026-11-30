@@ -1,5 +1,6 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import RequireRole from './components/RequireRole'
+import Absensi from './pages/Absensi'
 import Dashboard from './pages/Dashboard'
 import Main from './pages/Main'
 import NotFound from './pages/NotFound'
@@ -15,11 +16,12 @@ import Pillar from './pages/Pillar'
  * - `/`           → Landing TV (A-01), publik, tanpa login
  * - `/pilar`      → redirect ke `/` (bukan `/dashboard`, A-02)
  * - `/pilar/:key` → Pillar (satu komponen untuk 5 divisi), publik
+ * - `/absensi`    → Absensi, publik
  * - `/dashboard`  → Dashboard ringkasan, HANYA PDCA & TL (A-02),
  *                   dibungkus <RequireRole> — rute benar-benar ditolak
  * - `*`           → NotFound (404)
  *
- * Belum dibuat: `/absensi`.
+ * Kelima halaman brief sudah terdaftar.
  */
 export default function App() {
   return (
@@ -30,6 +32,7 @@ export default function App() {
         {/* §5: /pilar tanpa key → landing, bukan rute terproteksi */}
         <Route path="/pilar" element={<Navigate to="/" replace />} />
         <Route path="/pilar/:key" element={<Pillar />} />
+        <Route path="/absensi" element={<Absensi />} />
 
         {/* A-02: rute terproteksi — role lain dialihkan ke `/` */}
         <Route

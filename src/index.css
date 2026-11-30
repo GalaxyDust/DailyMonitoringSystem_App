@@ -2115,6 +2115,591 @@ a.pilar:focus-visible {
   }
 }
 
+/* ══════════════════════════════════════════════════════════════
+   HALAMAN ABSENSI (/absensi) — tema terang, palet §9.1
+   Dua kolom: ringkasan + chip (kiri), gerbang + penjelasan (kanan)
+   ══════════════════════════════════════════════════════════════ */
+
+.ab {
+  --a-bg: #f4f6fa;
+  --a-card: #ffffff;
+  --a-line: #dde2ea;
+  --a-text: #1e2430;
+  --a-grey: #5c6472;
+  --a-grey3: #a9a9a2;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 14px 20px 20px;
+  background: var(--a-bg);
+  color: var(--a-text);
+}
+
+/* ── Kepala ── */
+.ab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ab-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ab-brand img {
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.ab-brand span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.18;
+}
+
+.ab-brand b {
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: var(--navy);
+}
+
+.ab-brand small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--a-grey);
+}
+
+.ab-head-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.ab-kembali {
+  padding: 6px 12px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--navy);
+  border-radius: 8px;
+  transition: background 0.16s ease;
+}
+
+.ab-kembali:hover {
+  background: var(--navy-2);
+}
+
+/* Pita mode tampilan — memakai gaya .banner.demo yang sudah ada */
+.ab .banner.demo {
+  margin: 0;
+  padding: 8px 13px;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+/* ── Dua kolom ── */
+.abs-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.abs-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.abs-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── Ringkasan ── */
+.abs-sum {
+  padding: 16px 18px 15px;
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 14px;
+}
+
+.abs-big {
+  margin: 0;
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--teal-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.abs-big small {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--a-grey3);
+}
+
+.abs-lbl {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--a-grey);
+}
+
+.abs-det {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 11px 0 0;
+  font-size: 10.5px;
+  color: var(--a-grey);
+}
+
+.abs-det span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.abs-det b {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--a-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.abs-det span.nol b {
+  color: var(--a-grey3);
+}
+
+.abs-bar {
+  margin-top: 12px;
+  height: 9px;
+}
+
+.abs-note {
+  margin: 9px 0 0;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--a-grey3);
+}
+
+/* ── Grid chip ── */
+.abs-grid-wrap {
+  padding: 14px 16px 15px;
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 14px;
+}
+
+.abs-grid-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+}
+
+.abs-grid-head h2 {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.abs-grid-head p {
+  margin: 0;
+  font-size: 9.5px;
+  color: var(--a-grey3);
+}
+
+.abs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Chip absensi — di-scope ke .abs-grid agar tidak bentrok dengan .chip header Main */
+.abs-grid .chip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  font: inherit;
+  text-align: left;
+  color: var(--a-text);
+  background: #fafbfd;
+  border: 1px solid var(--a-line);
+  border-left: 3px solid var(--green);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.abs-grid .chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(27, 44, 87, 0.09);
+}
+
+.abs-grid .chip:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.abs-grid .chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.abs-grid .chip-av {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 900;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: var(--navy);
+  border-radius: 7px;
+}
+
+.abs-grid .chip-nama {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.abs-grid .chip-st {
+  padding: 2px 6px;
+  flex-shrink: 0;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--green);
+  background: rgba(30, 107, 58, 0.1);
+  border-radius: 5px;
+}
+
+/* Varian status — warna dari palet §9.1 */
+.abs-grid .chip.sakit {
+  border-left-color: var(--red);
+  background: rgba(194, 42, 38, 0.045);
+}
+
+.abs-grid .chip.sakit .chip-av {
+  background: var(--red);
+}
+
+.abs-grid .chip.sakit .chip-st {
+  color: var(--red);
+  background: rgba(194, 42, 38, 0.12);
+}
+
+.abs-grid .chip.izin {
+  border-left-color: var(--gold);
+  background: rgba(200, 165, 43, 0.07);
+}
+
+.abs-grid .chip.izin .chip-av {
+  background: var(--gold-2);
+}
+
+.abs-grid .chip.izin .chip-st {
+  color: var(--gold-2);
+  background: rgba(200, 165, 43, 0.18);
+}
+
+.abs-grid .chip.belum {
+  border-left-color: var(--grey-3);
+  background: #f4f5f2;
+}
+
+.abs-grid .chip.belum .chip-av {
+  background: var(--grey-3);
+}
+
+.abs-grid .chip.belum .chip-st {
+  color: #6a6a63;
+  background: rgba(169, 169, 162, 0.25);
+}
+
+/* ── Legenda chip ── */
+.abs-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 11px 0 0;
+  padding: 0;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--a-grey);
+  list-style: none;
+}
+
+.abs-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.abs-legend i {
+  width: 9px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.abs-legend .kt-hadir {
+  background: var(--green);
+}
+
+.abs-legend .kt-sakit {
+  background: var(--red);
+}
+
+.abs-legend .kt-izin {
+  background: var(--gold);
+}
+
+.abs-legend .kt-belum {
+  background: var(--grey-3);
+}
+
+/* ── Jejak ketukan ── */
+.abs-jejak {
+  margin: 10px 0 0;
+  padding: 8px 11px;
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: var(--a-grey);
+  background: #fafbfd;
+  border: 1px dashed var(--a-line);
+  border-radius: 8px;
+}
+
+.abs-jejak b {
+  color: var(--a-text);
+}
+
+/* ── Kartu kanan ── */
+.confirm-box {
+  padding: 15px 17px 16px;
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 14px;
+}
+
+.confirm-box h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--navy);
+}
+
+.ab-kicker {
+  margin: 0 0 5px;
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--teal-2);
+}
+
+.ab-gerbang-teks {
+  margin: 6px 0 0;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--a-grey);
+}
+
+/* Langkah sesi */
+.abs-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 12px 0;
+}
+
+.abs-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  background: #fafbfd;
+  border: 1px solid var(--a-line);
+  border-radius: 9px;
+}
+
+.abs-step.on {
+  background: rgba(46, 134, 140, 0.06);
+  border-color: rgba(46, 134, 140, 0.35);
+}
+
+.abs-step .step-num {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fff;
+  background: var(--navy);
+  border-radius: 50%;
+}
+
+.abs-step.on .step-num {
+  background: var(--teal);
+}
+
+.abs-step-teks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.abs-step-teks b {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--a-text);
+}
+
+.abs-step-teks small {
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: var(--a-grey);
+}
+
+.abs-step .pill-sm {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+/* Tombol konfirmasi */
+.ab-go {
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+}
+
+/* Kartu penjelasan */
+.ab-info p {
+  margin: 7px 0 0;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--a-grey);
+}
+
+.ab-info-kaki {
+  padding-top: 8px;
+  font-size: 9px !important;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--teal-2) !important;
+  border-top: 1px solid var(--a-line);
+}
+
+/* Kartu sesi */
+.ab-sesi-kv {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 12px;
+  margin: 11px 0 0;
+}
+
+.ab-sesi-kv dt {
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--a-grey3);
+}
+
+.ab-sesi-kv dd {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--a-text);
+}
+
+.ab-foot {
+  padding-top: 2px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--a-grey3);
+  text-align: center;
+}
+
+/* ── Breakpoints absensi ── */
+@media (max-width: 1100px) {
+  .ab {
+    padding: 12px 14px 18px;
+  }
+
+  .abs-wrap {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .ab {
+    padding: 10px 10px 16px;
+  }
+
+  .ab-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .abs-big {
+    font-size: 36px;
+  }
+
+  .abs-grid {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
+
+  .ab-sesi-kv {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ═══════════ Breakpoints (§9.3) ═══════════ */
 @media (max-width: 1100px) {
   .screen {
