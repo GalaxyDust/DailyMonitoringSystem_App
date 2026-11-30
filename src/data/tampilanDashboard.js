@@ -23,14 +23,6 @@ export const PAPAN = {
   excel: '06.31',
 }
 
-/** Pilihan plant — 4 plant sesuai §5.1 (Dairy ikut, belum punya berkas). */
-export const PICK_PLANT = [
-  { kode: 'Snack', label: 'SNACK', aktif: true },
-  { kode: 'EP', label: 'EP', aktif: false },
-  { kode: 'NP', label: 'NP', aktif: false },
-  { kode: 'Dairy', label: 'DAIRY', aktif: false },
-]
-
 /**
  * Empat KPI agregat — diturunkan dari `ringkasan[]` (rumus ditetapkan sendiri
  * karena dokumen tidak menuliskannya; lihat catatan di bawah).

@@ -1035,6 +1035,17 @@ a.pilar:focus-visible {
   opacity: 0.65;
 }
 
+.db-plant-aktif {
+  padding: 5px 11px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--navy);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
 .db-a02 {
   margin-left: auto;
   padding: 5px 11px;

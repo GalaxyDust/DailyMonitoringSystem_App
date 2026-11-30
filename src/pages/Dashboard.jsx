@@ -1,6 +1,7 @@
 import { useRole } from '../hooks/useRole'
-import { PILARS } from '../constants'
-import { GRAFIK, KARTU_PILAR, KPI_AGREGAT, PAPAN, PICK_PLANT } from '../data/tampilanDashboard'
+import { usePlant } from '../hooks/usePlant'
+import { PILARS, PLANTS } from '../constants'
+import { GRAFIK, KARTU_PILAR, KPI_AGREGAT, PAPAN } from '../data/tampilanDashboard'
 
 /**
  * Dashboard ringkasan — `/dashboard`. Hanya PDCA & TL (A-02).
@@ -23,7 +24,14 @@ import { GRAFIK, KARTU_PILAR, KPI_AGREGAT, PAPAN, PICK_PLANT } from '../data/tam
  */
 export default function Dashboard() {
   const { role } = useRole()
+  const { plant, setPlant } = usePlant()
   const kunciPlant = role === 'tl'
+
+  // Label & tanggal mengikuti plant aktif, bukan teks statis.
+  // Catatan: tanggal tetap contoh — tiap plant punya tanggal data berbeda
+  // di backend (EP 2024-02-12, NP 2024-06-04, Dairy 2026-11-30).
+  const plantAktif = PLANTS.find((p) => p.kode === plant)
+  const judulPlant = `${plantAktif?.panjang ?? plant} · Line 9`
 
   // Skala bar chart: batang tertinggi = 100% tinggi area.
   const maks = Math.max(...GRAFIK.batang.map((b) => b.nilai), 1)
@@ -61,7 +69,7 @@ export default function Dashboard() {
         </a>
 
         <div className="db-side-kaki">
-          <b>{PAPAN.subjudul.toUpperCase()}</b>
+          <b>{judulPlant.toUpperCase()}</b>
           <span>{PAPAN.tanggal}</span>
         </div>
       </aside>
@@ -72,7 +80,7 @@ export default function Dashboard() {
           <div className="db-head-judul">
             <h1>{PAPAN.judul}</h1>
             <p>
-              {PAPAN.subjudul} · Shift 1 · {PAPAN.tanggal}
+              {judulPlant} · Shift 1 · {PAPAN.tanggal}
             </p>
           </div>
 
@@ -93,17 +101,24 @@ export default function Dashboard() {
             aria-label="Pilih plant"
             title={kunciPlant ? 'TL hanya melihat plant-nya' : undefined}
           >
-            {PICK_PLANT.map((p) => (
+            {PLANTS.map((p) => (
               <button
                 key={p.kode}
                 type="button"
-                className={p.aktif ? 'on' : ''}
+                className={p.kode === plant ? 'on' : ''}
                 disabled={kunciPlant}
+                aria-pressed={p.kode === plant}
+                onClick={() => setPlant(p.kode)}
               >
                 {p.label}
               </button>
             ))}
           </div>
+
+          <span className="db-plant-aktif">
+            {PLANTS.find((p) => p.kode === plant)?.panjang ?? plant}
+            {kunciPlant && ' · terkunci'}
+          </span>
 
           <span className="db-a02">A-02 · KHUSUS PDCA &amp; TL</span>
         </div>

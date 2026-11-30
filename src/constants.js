@@ -39,6 +39,18 @@ export const PILARS = [
 export const PILAR_KEYS = PILARS.map((p) => p.key)
 
 /**
+ * Empat plant — §4.2.
+ * Dairy ikut didaftarkan tapi belum punya berkas (rollout ke-4),
+ * jadi halamannya tampil "menunggu berkas" — bukan nol karangan.
+ */
+export const PLANTS = [
+  { kode: 'Snack', label: 'SNACK', panjang: 'Snack Plant' },
+  { kode: 'EP', label: 'EP', panjang: 'EP Plant' },
+  { kode: 'NP', label: 'NP', panjang: 'NP Plant' },
+  { kode: 'Dairy', label: 'DAIRY', panjang: 'Dairy Plant' },
+]
+
+/**
  * Empat status halaman divisi.
  * "belum diisi" ≠ "belum tersinkron" (Status Berkas Jujur).
  */
