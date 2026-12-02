@@ -86,6 +86,18 @@ Detail lengkap: **[docs/ALUR_APLIKASI_DMS.md](docs/ALUR_APLIKASI_DMS.md)** · **
 
 ## 🚀 Quick Start
 
+### 🪟 Windows (paling mudah)
+
+```bat
+install.bat     REM sekali saja — dependency + seed DB + build frontend React
+play.bat        REM jalankan aplikasi   → http://localhost:8000/
+play.bat 9000   REM ...atau di port lain
+```
+
+`install.bat` aman dijalankan ulang (database yang sudah ada tidak ditimpa). Butuh **Python 3.10+** — centang *"Add python.exe to PATH"* saat install. **Node 20+** opsional: tanpa itu halaman utama tampil sebagai TV HTML (fallback); dengan Node, install.bat otomatis `npm ci && npm run build` dan menampilkan aplikasi React.
+
+### 🐧 Linux / macOS
+
 ```bash
 # 1. Install dependency
 pip install -r app/requirements.txt
@@ -93,7 +105,10 @@ pip install -r app/requirements.txt
 # 2. Seed database (baca workbook di docs/reference/ — read-only, tidak diubah)
 python3 app/seed_demo.py
 
-# 3. Jalankan server
+# 3. Build frontend React (opsional — tanpa ini tampil TV HTML fallback)
+npm ci && npm run build
+
+# 4. Jalankan server
 python3 app/server.py        # → http://0.0.0.0:8000
 ```
 
@@ -106,7 +121,7 @@ python3 app/server.py        # → http://0.0.0.0:8000
 | `/healthz` | ❤️ Health check |
 
 > 💡 Tekan **`S`** di TV untuk paksa sinkron, **`spasi`** untuk jeda rotasi, **`←/→`** pindah halaman, **`A`** ke Absensi.
-> Frontend React ada di branch **`front-end`** — strukturnya dijelaskan di **[docs/FRONTEND_STRUCTURE.md](docs/FRONTEND_STRUCTURE.md)** (pohon folder, routing, komponen, data flow); kontrak API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+> Frontend React ada di branch ini (di-serve Flask dari `dist/`) — strukturnya dijelaskan di **[docs/FRONTEND_STRUCTURE.md](docs/FRONTEND_STRUCTURE.md)** (pohon folder, routing, komponen, data flow); kontrak API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
 
 ---
 
