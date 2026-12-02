@@ -1,4 +1,4 @@
-import { INDEKS_HARIAN, KOLOM_KPI, ST_JUDUL, ST_WARNA } from '../data/tampilanPilar'
+import { INDEKS_HARIAN, KOLOM_KPI, ST_JUDUL, ST_WARNA } from '../constants'
 
 /**
  * Grid KPI per periode — FRONTEND_STRUCTURE.md §4.6.

@@ -4,8 +4,10 @@ import KasusTable from '../components/KasusTable'
 import PicaList from '../components/PicaList'
 import StatusPill from '../components/StatusPill'
 import EmptyState from '../components/EmptyState'
-import { PILARS, PILAR_KEYS, STATUS_HALAMAN } from '../constants'
-import { HALAMAN_PILAR, LEGENDA_KPI, PAPAN_PILAR, ST_WARNA } from '../data/tampilanPilar'
+import { PILARS, PILAR_KEYS, STATUS_HALAMAN, LEGENDA_KPI, ST_WARNA } from '../constants'
+import { usePlant } from '../hooks/usePlant'
+import useDmsState from '../hooks/useDmsState'
+import { jamDataExcel, tanggalPendek, waktuSingkat } from '../format'
 
 /**
  * Halaman pilar — `/pilar/:key`. SATU komponen untuk lima divisi
@@ -18,11 +20,13 @@ import { HALAMAN_PILAR, LEGENDA_KPI, PAPAN_PILAR, ST_WARNA } from '../data/tampi
  *   hero (nama, sheet, status sinkron) → KpiGrid → KasusTable → PicaList
  * Bila status ≠ 'tersinkron' → EmptyState (Status Berkas Jujur).
  *
- * FASE TAMPILAN: data dari `data/tampilanPilar.js` (beku dari /api/state).
- * Saat integrasi, ganti satu baris: `HALAMAN_PILAR[key]` → cari di `state.halaman`.
+ * Data LIVE dari `GET /api/state` (polling 15 dtk):
+ * `state.halaman.find(h => h.key === key)` — bentuknya sesuai kontrak.
  */
 export default function Pillar() {
   const { key } = useParams()
+  const { plant } = usePlant()
+  const { state, online } = useDmsState({ plant, line: '*', demo: true })
 
   // Kunci tak dikenal → kembali ke landing, BUKAN /dashboard (A-02).
   if (!PILAR_KEYS.includes(key)) {
@@ -30,9 +34,26 @@ export default function Pillar() {
   }
 
   const pilar = PILARS.find((p) => p.key === key)
-  const halaman = HALAMAN_PILAR[key]
+  const jamData = jamDataExcel(state)
+  const halaman =
+    (state.halaman ?? []).find((h) => h.key === key) ??
+    {
+      key,
+      nama: pilar.nama,
+      warna: pilar.warna,
+      status: 'belum_diisi',
+      pesan: 'Data divisi belum tersedia di respons server.',
+      terdaftar: false,
+      sinkron_terakhir: '',
+      jumlah: 0,
+      kpi: [],
+      kolom: [],
+      baris: [],
+      berkas: [],
+    }
   const tersinkron = halaman.status === 'tersinkron'
   const statusHalaman = STATUS_HALAMAN[halaman.status] ?? { label: halaman.status, kelas: 'warn' }
+  const sinkronTeks = halaman.sinkron_terakhir ? waktuSingkat(halaman.sinkron_terakhir) : ''
 
   // Pilar di kiri-kanan tab, untuk navigasi prev/next.
   const i = PILAR_KEYS.indexOf(key)
@@ -46,16 +67,16 @@ export default function Pillar() {
         <div className="pl-brand">
           <img src="/logo-192.png" alt="" width="30" height="30" />
           <span>
-            <b>DMS · {PAPAN_PILAR.plant}</b>
+            <b>DMS · {String(state.plant ?? plant).toUpperCase()}</b>
             <small>
-              {PAPAN_PILAR.line} · {PAPAN_PILAR.tanggal}
+              {state.label_line ?? 'Semua line'} · {tanggalPendek(state.tanggal)}
             </small>
           </span>
         </div>
 
         <div className="pl-head-meta">
           <span className="pl-meta-chip">
-            Shift {PAPAN_PILAR.shift} · {PAPAN_PILAR.pengawas}
+            Shift {state.sesi?.shift ?? '1'} · data {jamData}
           </span>
           <a className="pl-kembali" href="#/">
             ← Beranda TV
@@ -87,6 +108,17 @@ export default function Pillar() {
         </a>
       </nav>
 
+      {!online && (
+        <p className="pita off" role="status">
+          <b>MODE CONTOH</b> — server tidak terjangkau; isi memakai contoh statis.
+        </p>
+      )}
+      {online && state.demo && (
+        <p className="pita demo" role="status">
+          <b>MODE DEMO</b> — tanggal data {tanggalPendek(state.tanggal)} (terpadat), bukan hari ini.
+        </p>
+      )}
+
       {/* ── Hero pilar ── */}
       <section className="pl-hero" style={{ '--warna': pilar.warna }}>
         <div className="pl-hero-utama">
@@ -96,11 +128,11 @@ export default function Pillar() {
 
         <div className="pl-hero-kanan">
           <span className="pl-sheet">
-            berkas <code>{halaman.sheet}</code>
+            berkas <code>{halaman.berkas?.[0]?.sheet ?? halaman.sheet ?? 'belum didaftarkan'}</code>
           </span>
           <StatusPill status={halaman.status} />
-          {tersinkron && (
-            <span className="pl-sinkron">sinkron terakhir {halaman.sinkronTerakhir}</span>
+          {tersinkron && sinkronTeks && (
+            <span className="pl-sinkron">sinkron terakhir {sinkronTeks}</span>
           )}
         </div>
       </section>
@@ -130,7 +162,7 @@ export default function Pillar() {
           label={statusHalaman.label}
           judul={`${halaman.nama} belum bisa ditampilkan`}
           pesan={halaman.pesan}
-          jamAcuan={halaman.sinkronTerakhir ? `Sinkron terakhir ${halaman.sinkronTerakhir}` : undefined}
+          jamAcuan={sinkronTeks ? `Sinkron terakhir ${sinkronTeks}` : undefined}
           berkas={halaman.berkas}
           aksi={
             <a className="pl-kembali" href="#/">

@@ -1,41 +1,51 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  LANGKAH,
-  NAMA_AWAL,
-  PAPAN_ABSEN,
-  SESI,
-  SIKLUS,
+  LANGKAH_SESI,
+  SIKLUS_ABSEN,
   STATUS_ABSEN,
   URUTAN_RINGKASAN,
-} from '../data/tampilanAbsensi'
+} from '../constants'
+import { usePlant } from '../hooks/usePlant'
+import { useRole } from '../hooks/useRole'
+import useDmsState from '../hooks/useDmsState'
+import { postAbsensi, postKonfirmasi } from '../api/client'
+import { tanggalPendek, waktuSingkat } from '../format'
+import Toast from '../components/Toast'
 
 /**
  * Halaman Absensi — `/absensi`. FRONTEND_STRUCTURE.md §4.7.
  *
- * Dua kolom:
- *   kiri  : ringkasan hadir (angka besar + detail + progress) + grid chip nama
- *   kanan : kartu Gerbang Absensi Dulu + kartu "Kenapa tidak ada tombol upload?"
- *
- * FASE TAMPILAN (Opsi A): chip bisa diklik dan berubah warna di LAYAR SAJA.
- * Belum ada POST /api/absensi maupun /api/konfirmasi — jadi status tidak
- * tersimpan. Hal ini dinyatakan terang-terangan di pita "MODE TAMPILAN"
- * supaya tidak ada yang mengira absensi sudah tercatat.
+ * Data LIVE: daftar nama & status dari `state.absensi.nama`, sesi dari
+ * `state.sesi`. Ketukan chip langsung `POST /api/absensi` (perangkat `web`);
+ * tombol konfirmasi memanggil `POST /api/konfirmasi`.
  *
  * Aturan yang dipegang:
  * - Status Awal Hadir: semua nama mulai `hadir`, lapangan hanya menandai
  *   yang tidak hadir (ALUR §7.2).
  * - Siklus klik: hadir → sakit → izin → alpa → terlambat → belum pasti → …
- * - Setelah dikonfirmasi, chip terkunci (Absensi Dulu).
+ * - Setelah dikonfirmasi, chip terkunci; koreksi lewat Supervisor/DH
+ *   (POST /api/buka) dengan alasan tercatat.
+ * - Error 409 ditampilkan apa adanya — tidak gagal diam-diam.
  * - Tidak ada tombol upload di mana pun (Nol Langkah Tambahan §4.7).
  */
 export default function Absensi() {
-  // Status per nama — hanya di memori, hilang saat halaman dimuat ulang.
-  const [daftar, setDaftar] = useState(NAMA_AWAL)
-  const [dikonfirmasi, setDikonfirmasi] = useState(SESI.dikonfirmasi)
-  const [jejak, setJejak] = useState([])
+  const { plant } = usePlant()
+  const { role } = useRole()
+  const { state, online, refresh, setMenyimpan } = useDmsState({ plant, line: '*', demo: true })
 
-  // Ringkasan dihitung dari daftar, bukan angka hardcode — supaya klik chip
-  // langsung terlihat akibatnya.
+  const dikonfirmasi = state.absensi?.dikonfirmasi ?? false
+
+  // Daftar lokal mengikuti respons server (polling 15 dtk + refresh setelah tiap POST).
+  const [daftar, setDaftar] = useState(() => state.absensi?.nama ?? [])
+  const [jejak, setJejak] = useState([])
+  const [toast, setToast] = useState(null)
+  const menyimpanRef = useRef(false)
+
+  useEffect(() => {
+    if (!menyimpanRef.current) setDaftar(state.absensi?.nama ?? [])
+  }, [state])
+
+  // Ringkasan dihitung dari daftar, bukan angka hardcode.
   const hitung = useMemo(() => {
     const h = {}
     for (const n of daftar) h[n.status] = (h[n.status] ?? 0) + 1
@@ -46,27 +56,58 @@ export default function Absensi() {
   const hadir = hitung.hadir ?? 0
   const persen = total ? Math.round((hadir / total) * 100) : 0
 
-  /** Klik chip = maju satu langkah di SIKLUS. Terkunci setelah konfirmasi. */
-  function putarStatus(nama) {
-    if (dikonfirmasi) return
+  /** Klik chip = maju satu langkah di SIKLUS_ABSEN → POST ke server. */
+  async function putarStatus(nama) {
+    if (dikonfirmasi || menyimpanRef.current) return
+    const target = daftar.find((n) => n.nama === nama)
+    if (!target) return
 
-    setDaftar((lama) =>
-      lama.map((n) => {
-        if (n.nama !== nama) return n
-        const i = SIKLUS.indexOf(n.status)
-        const berikut = SIKLUS[(i + 1) % SIKLUS.length]
-        setJejak((j) => [{ nama, dari: n.status, ke: berikut, jam: jamSekarang() }, ...j].slice(0, 5))
-        return { ...n, status: berikut }
-      }),
-    )
+    const i = SIKLUS_ABSEN.indexOf(target.status)
+    const berikut = SIKLUS_ABSEN[(i + 1) % SIKLUS_ABSEN.length]
+
+    // Optimistic: ubah dulu di layar, batalkan bila server menolak.
+    const sebelumnya = daftar
+    menyimpanRef.current = true
+    setMenyimpan(true)
+    setDaftar((lama) => lama.map((n) => (n.nama === nama ? { ...n, status: berikut } : n)))
+    setJejak((j) => [{ nama, dari: target.status, ke: berikut, jam: jamSekarang() }, ...j].slice(0, 5))
+
+    try {
+      await postAbsensi({ plant, line: '*', nama, status: berikut, perangkat: 'web' })
+    } catch (e) {
+      setDaftar(sebelumnya)
+      setToast({
+        nada: 'bad',
+        pesan: e.status === 409
+          ? 'Absensi sudah dikonfirmasi — koreksi lewat Supervisor/DH.'
+          : `Gagal menyimpan ketukan: ${e.message}`,
+      })
+    } finally {
+      menyimpanRef.current = false
+      setMenyimpan(false)
+      refresh()
+    }
   }
 
-  /** Konfirmasi: sisa `belum pasti` otomatis jadi `hadir` (ALUR §7.2). */
-  function konfirmasi() {
-    setDaftar((lama) => lama.map((n) => (n.status === 'belum pasti' ? { ...n, status: 'hadir' } : n)))
-    setDikonfirmasi(true)
-    setJejak([])
+  /** Konfirmasi: sisa `belum pasti` otomatis jadi `hadir` (server yang melakukan). */
+  async function konfirmasi() {
+    if (menyimpanRef.current || dikonfirmasi) return
+    menyimpanRef.current = true
+    setMenyimpan(true)
+    try {
+      await postKonfirmasi({ plant, line: '*', pelaku: role === 'tv' ? 'leader' : role })
+      setToast({ nada: 'ok', pesan: 'Kehadiran dikonfirmasi. Sisa belum pasti dicatat hadir.' })
+      setJejak([])
+    } catch (e) {
+      setToast({ nada: 'bad', pesan: `Gagal konfirmasi: ${e.message}` })
+    } finally {
+      menyimpanRef.current = false
+      setMenyimpan(false)
+      refresh()
+    }
   }
+
+  const sesi = state.sesi ?? {}
 
   return (
     <div className="ab">
@@ -75,9 +116,9 @@ export default function Absensi() {
         <div className="ab-brand">
           <img src="/logo-192.png" alt="" width="30" height="30" />
           <span>
-            <b>DMS · {PAPAN_ABSEN.plant}</b>
+            <b>DMS · {String(state.plant ?? plant).toUpperCase()}</b>
             <small>
-              {PAPAN_ABSEN.line} · {PAPAN_ABSEN.tanggal} · Shift {PAPAN_ABSEN.shift}
+              {state.label_line ?? 'Semua line'} · {tanggalPendek(state.tanggal)} · Shift {sesi.shift ?? '1'}
             </small>
           </span>
         </div>
@@ -93,10 +134,19 @@ export default function Absensi() {
         </div>
       </header>
 
-      {/* Pita kejujuran: absensi belum tersimpan */}
-      <p className="banner demo" role="status">
-        <b>MODE TAMPILAN</b> — ketukan chip hanya berubah di layar ini dan{' '}
-        <b>belum tersimpan ke server</b>. Penyimpanan menyusul saat API disambungkan.
+      {/* Pita status koneksi — selalu jujur */}
+      <p className={`pita ${online ? 'live' : 'off'}`} role="status">
+        {online ? (
+          <>
+            <b>TERHUBUNG</b> — ketukan langsung tercatat di server (perangkat{' '}
+            <code>web</code>).
+          </>
+        ) : (
+          <>
+            <b>MODE CONTOH</b> — server tidak terjangkau; perubahan{' '}
+            <b>tidak tersimpan</b>.
+          </>
+        )}
       </p>
 
       <div className="abs-wrap">
@@ -112,7 +162,6 @@ export default function Absensi() {
             <p className="abs-det">
               {URUTAN_RINGKASAN.map((r, i) => (
                 <span key={r.kunci} className={hitung[r.kunci] ? '' : 'nol'}>
-                  {/* Pemisah teks supaya pembaca layar tidak membaca "hadir0 sakit" */}
                   {i > 0 && ' · '}
                   <b>{hitung[r.kunci] ?? 0}</b> {r.label}
                 </span>
@@ -183,7 +232,7 @@ export default function Absensi() {
 
             {jejak.length > 0 && !dikonfirmasi && (
               <div className="abs-jejak" aria-live="polite">
-                <b>Ketukan terakhir (layar saja):</b>{' '}
+                <b>Ketukan terakhir:</b>{' '}
                 {jejak.map((j, i) => (
                   <span key={`${j.nama}-${i}`}>
                     {i > 0 && ' · '}
@@ -206,7 +255,7 @@ export default function Absensi() {
             </p>
 
             <div className="abs-steps">
-              {LANGKAH.map((l) => {
+              {LANGKAH_SESI.map((l) => {
                 const k = dikonfirmasi ? l.sesudah : l.sebelum
                 return (
                   <div className={`abs-step ${k.kelas}`.trim()} key={l.no}>
@@ -231,8 +280,8 @@ export default function Absensi() {
             </button>
 
             <p className="ab-note">
-              Tombol ini belum mengirim apa pun ke server. Supervisor/DH dapat
-              membuka ulang sesi dengan alasan tercatat saat API aktif.
+              Setiap ketukan tercatat di server dengan perangkat asalnya.
+              Supervisor/DH dapat membuka ulang sesi dengan alasan tercatat.
             </p>
           </section>
 
@@ -256,16 +305,16 @@ export default function Absensi() {
             <h2>Sesi aktif</h2>
             <dl className="ab-sesi-kv">
               <div>
-                <dt>Tanggal</dt>
-                <dd>{PAPAN_ABSEN.tanggal}</dd>
+                <dt>Sesi</dt>
+                <dd>{sesi.sesi_id ?? '—'}</dd>
               </div>
               <div>
                 <dt>Shift</dt>
-                <dd>{SESI.shift}</dd>
+                <dd>{sesi.shift ?? '1'}</dd>
               </div>
               <div>
                 <dt>Dibuka</dt>
-                <dd>{SESI.dibukaPada}</dd>
+                <dd>{waktuSingkat(sesi.dibuka_pada)}</dd>
               </div>
               <div>
                 <dt>Status</dt>
@@ -277,8 +326,14 @@ export default function Absensi() {
       </div>
 
       <footer className="ab-foot">
-        Absensi tidak dipakai menilai orang · setiap ketukan tercatat saat API aktif
+        Absensi tidak dipakai menilai orang · setiap ketukan tercatat di server
       </footer>
+
+      <Toast
+        pesan={toast?.pesan ?? null}
+        nada={toast?.nada ?? 'bad'}
+        onTutup={() => setToast(null)}
+      />
     </div>
   )
 }

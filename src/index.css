@@ -2786,3 +2786,68 @@ a.pilar:focus-visible {
     padding: 22px 20px;
   }
 }
+
+/* ── Toast (notifikasi aksi) ─────────────────────────────────────────── */
+.toast {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 12px 14px 12px 18px;
+  border-radius: 10px;
+  background: #1e2430;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.35;
+  box-shadow: 0 10px 30px rgba(10, 16, 32, 0.35);
+}
+.toast-ok {
+  background: #1e6b3a;
+}
+.toast-bad {
+  background: #c22a26;
+}
+.toast-tutup {
+  border: 0;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-tutup:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* ── Pita status koneksi (jujur: live vs contoh) ─────────────────────── */
+.pita {
+  margin: 0;
+  padding: 8px 13px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+.pita.live {
+  background: #e7f3ec;
+  border-color: #bfe0cd;
+  color: #1e6b3a;
+}
+.pita.off {
+  background: #fdecea;
+  border-color: #f3b8b5;
+  color: #c22a26;
+}
+.pita.demo {
+  background: #faf3d7;
+  border-color: #ead98a;
+  color: #8a6c10;
+}

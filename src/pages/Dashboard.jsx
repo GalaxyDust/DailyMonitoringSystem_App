@@ -1,40 +1,94 @@
+import { PILARS, PLANTS } from '../constants'
 import { useRole } from '../hooks/useRole'
 import { usePlant } from '../hooks/usePlant'
-import { PILARS, PLANTS } from '../constants'
-import { GRAFIK, KARTU_PILAR, KPI_AGREGAT, PAPAN } from '../data/tampilanDashboard'
+import useDmsState from '../hooks/useDmsState'
+import { jamDataExcel, tanggalPanjang, tanggalPendek } from '../format'
 
 /**
  * Dashboard ringkasan — `/dashboard`. Hanya PDCA & TL (A-02).
  * Rute dibungkus <RequireRole allow={['pdca','tl']}> di App.jsx.
  *
- * Tata letak mengikuti desain acuan (dashboard admin terang):
- * sidebar · toolbar plant · strip 4 KPI · grid kartu · bar chart.
+ * Data LIVE dari `GET /api/state?plant=<plant>` (polling 15 dtk) — kumpulan
+ * angka diturunkan dari `ringkasan[]` (API_CONTRACT §3.2.6):
+ *   Total Kasus = Σ jumlah (hanya berkas `tersinkron`)
+ *   Open        = Σ open        ('—' dilewati)
+ *   Completion  = rata-rata completion × 100 ('—' dilewati)
+ *   Lewat       = Σ lewat       ('—' dilewati)
  *
- * Penyesuaian agar sesuai brief:
- * - Warna: bukan ungu/cyan/oranye. Strip KPI memakai token §9.1
- *   (navy→teal, teal, gold, merah) — bukan palet luar.
- * - Bar chart: tiap batang berwarna pilar dari dms_core.DIVISI (§9.3),
- *   bukan satu warna seragam.
- * - Isi: metrik DMS (kasus · open · completion · lewat), bukan revenue.
- * - Tanpa search bar / profil login / toggle tema — tidak ada di brief.
- * - TL: plant switch terkunci; PDCA: bebas.
- *
- * Fase ini tampilan statis: belum ada fetch. Sumber angka di
- * src/data/tampilanDashboard.js.
+ * Delta/tren tidak dikirim API — tidak ditampilkan (jangan mengarang).
+ * Delivery & Teknik tampil "menunggu berkas" — bukan nol (Status Berkas Jujur).
+ * TL: plant switch terkunci; PDCA: bebas (Tahap C: enforcement server).
  */
+
+const LABEL_SINGKAT = { she: 'SHE', quality: 'QC', produksi: 'Prod', delivery: 'Del', teknik: 'Tek' }
+
+const num = (v) => {
+  const n = Number.parseFloat(String(v).replace(',', '.'))
+  return Number.isFinite(n) ? n : null
+}
+const namaSingkat = (nama) => String(nama ?? '').split(' / ')[0]
+
 export default function Dashboard() {
   const { role } = useRole()
   const { plant, setPlant } = usePlant()
+  const { state, online } = useDmsState({ plant, line: '*', demo: true })
   const kunciPlant = role === 'tl'
 
-  // Label & tanggal mengikuti plant aktif, bukan teks statis.
-  // Catatan: tanggal tetap contoh — tiap plant punya tanggal data berbeda
-  // di backend (EP 2024-02-12, NP 2024-06-04, Dairy 2026-11-30).
+  const ring = state.ringkasan ?? []
+  const tersinkron = ring.filter((r) => r.status === 'tersinkron')
+  const jamData = jamDataExcel(state)
   const plantAktif = PLANTS.find((p) => p.kode === plant)
   const judulPlant = `${plantAktif?.panjang ?? plant} · Line 9`
 
-  // Skala bar chart: batang tertinggi = 100% tinggi area.
-  const maks = Math.max(...GRAFIK.batang.map((b) => b.nilai), 1)
+  const total = tersinkron.reduce((a, r) => a + (Number.parseInt(r.jumlah) || 0), 0)
+  const open = tersinkron.reduce((a, r) => a + (num(r.open) ?? 0), 0)
+  const lewat = tersinkron.reduce((a, r) => a + (num(r.lewat) ?? 0), 0)
+  const comps = tersinkron.map((r) => num(r.completion)).filter((n) => n !== null)
+  const completion = comps.length ? Math.round((comps.reduce((a, b) => a + b, 0) / comps.length) * 100) : null
+
+  const subKasus = tersinkron.map((r) => `${namaSingkat(r.nama)} ${r.jumlah}`).join(' · ') || 'belum ada data'
+  const subOpen = tersinkron.map((r) => `${namaSingkat(r.nama)} ${r.open}`).join(' · ') || '—'
+  const subCompletion = tersinkron
+    .map((r) => {
+      const n = num(r.completion)
+      return `${namaSingkat(r.nama)} ${n === null ? '—' : Math.round(n * 100)}`
+    })
+    .join(' · ')
+  const subLewat = tersinkron.map((r) => `${namaSingkat(r.nama)} ${r.lewat}`).join(' · ') || '—'
+
+  const KPI_AGREGAT = [
+    { key: 'total', label: 'Total Kasus Hari Ini', nilai: String(total), satuan: '', sub: subKasus, nada: 'teal', ikon: '▤' },
+    { key: 'open', label: 'Open', nilai: String(open), satuan: '', sub: subOpen, nada: 'gold', ikon: '◷' },
+    {
+      key: 'completion',
+      label: 'Completion Rata-rata',
+      nilai: completion === null ? '—' : String(completion),
+      satuan: completion === null ? '' : '%',
+      sub: subCompletion,
+      nada: 'navy',
+      ikon: '◎',
+    },
+    { key: 'lewat', label: 'Lewat Tenggat', nilai: String(lewat), satuan: '', sub: subLewat, nada: 'merah', ikon: '!' },
+  ]
+
+  const KARTU_PILAR = ring.map((r) => {
+    const pilar = PILARS.find((p) => p.key === r.key)
+    const n = num(r.completion)
+    return {
+      ...r,
+      teksGelap: pilar?.teksGelap ?? false,
+      persen: n === null ? 0 : Math.round(n * 100),
+    }
+  })
+
+  const MAKS_BATANG = Math.max(...ring.map((r) => Number.parseInt(r.jumlah) || 0), 1)
+  const BATANG = ring.map((r) => ({
+    key: r.key,
+    label: LABEL_SINGKAT[r.key] ?? r.key,
+    nilai: Number.parseInt(r.jumlah) || 0,
+    warna: r.warna,
+    kosong: r.status !== 'tersinkron',
+  }))
 
   return (
     <div className="db">
@@ -43,8 +97,8 @@ export default function Dashboard() {
         <a className="db-brand" href="#/">
           <img src="/logo-192.png" alt="" width="34" height="34" />
           <span>
-            <b>{PAPAN.brand}</b>
-            <small>{PAPAN.brandSub}</small>
+            <b>DMS</b>
+            <small>Daily Monitoring System</small>
           </span>
         </a>
 
@@ -70,26 +124,39 @@ export default function Dashboard() {
 
         <div className="db-side-kaki">
           <b>{judulPlant.toUpperCase()}</b>
-          <span>{PAPAN.tanggal}</span>
+          <span>{tanggalPanjang(state.tanggal)}</span>
         </div>
       </aside>
 
       {/* ── Isi ── */}
       <div className="db-isi">
+        {/* Pita kejujuran: hanya saat memang bukan data live hari ini */}
+        {!online && (
+          <p className="pita off" role="status">
+            <b>MODE CONTOH</b> — server tidak terjangkau; angka memakai contoh statis.
+          </p>
+        )}
+        {online && state.demo && (
+          <p className="pita demo" role="status">
+            <b>MODE DEMO</b> — tanggal data {tanggalPendek(state.tanggal)} (terpadat),
+            bukan hari ini.
+          </p>
+        )}
+
         <header className="db-head">
           <div className="db-head-judul">
-            <h1>{PAPAN.judul}</h1>
+            <h1>Dashboard</h1>
             <p>
-              {judulPlant} · Shift 1 · {PAPAN.tanggal}
+              {judulPlant} · Shift {state.sesi?.shift ?? '1'} · {tanggalPanjang(state.tanggal)}
             </p>
           </div>
 
           <div className="db-head-kanan">
             <span className="db-live">
               <span className="db-live-dot" aria-hidden="true" />
-              TERHUBUNG · Excel {PAPAN.excel}
+              {online ? `TERHUBUNG · data ${jamData}` : 'MODE CONTOH'}
             </span>
-            <span className="db-jam">{PAPAN.jam}</span>
+            <span className="db-jam">{state.jam ?? '—'}</span>
             <span className="role-badge">{String(role).toUpperCase()}</span>
           </div>
         </header>
@@ -116,7 +183,7 @@ export default function Dashboard() {
           </div>
 
           <span className="db-plant-aktif">
-            {PLANTS.find((p) => p.kode === plant)?.panjang ?? plant}
+            {plantAktif?.panjang ?? plant}
             {kunciPlant && ' · terkunci'}
           </span>
 
@@ -147,7 +214,7 @@ export default function Dashboard() {
           <section className="cards" aria-label="Ringkasan per pilar">
             {KARTU_PILAR.map((p) => {
               const ok = p.status === 'tersinkron'
-              const persen = ok ? Math.round(Number(String(p.completion).replace(',', '.')) * 100) : 0
+              const persen = ok ? p.persen : 0
 
               return (
                 <article className="dcard" key={p.key}>
@@ -191,8 +258,7 @@ export default function Dashboard() {
                     </>
                   ) : (
                     <p className="dcard-kosong">
-                      Berkas Excel divisi ini belum didaftarkan. Halaman tetap tampil —
-                      bukan nol karangan.
+                      {p.pesan || 'Berkas Excel divisi ini belum didaftarkan.'} Halaman tetap tampil — bukan nol karangan.
                     </p>
                   )}
                 </article>
@@ -200,21 +266,23 @@ export default function Dashboard() {
             })}
           </section>
 
-          <section className="db-chart card" aria-label={GRAFIK.judul}>
+          <section className="db-chart card" aria-label="Beban kasus antar pilar">
             <div className="db-chart-head">
-              <h2>{GRAFIK.judul}</h2>
-              <p>{GRAFIK.catatan}</p>
+              <h2>Beban kasus antar pilar</h2>
+              <p>
+                tanggal data {tanggalPendek(state.tanggal)} · angka baca-saja dari Excel
+              </p>
             </div>
 
             <div className="db-bars">
-              {GRAFIK.batang.map((b) => (
+              {BATANG.map((b) => (
                 <div className="db-bar" key={b.key}>
                   <span className="db-bar-val">{b.kosong ? '—' : b.nilai}</span>
                   <div className="db-bar-rel">
                     <div
                       className={`db-bar-isi${b.kosong ? ' kosong' : ''}`}
                       style={{
-                        height: `${Math.max((b.nilai / maks) * 100, 2)}%`,
+                        height: `${Math.max((b.nilai / MAKS_BATANG) * 100, 2)}%`,
                         background: b.kosong ? undefined : b.warna,
                       }}
                     />

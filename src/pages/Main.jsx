@@ -1,13 +1,15 @@
-import { PAPAN, PILAR_TAMPILAN, SESI } from '../data/tampilanMain'
+import { PILARS, PLANTS } from '../constants'
+import { usePlant } from '../hooks/usePlant'
+import useDmsState from '../hooks/useDmsState'
+import { hariSaja, jamDataExcel, tanggalPapan, tanggalPendek } from '../format'
 
 /**
  * Landing TV (A-01) — route `/`.
  * Acuan desain: docs/mockup/index.html, layar "LANDING · TV (A-01)".
  *
- * FASE TAMPILAN — sengaja belum mengambil data:
- * - Tidak ada fetch, tidak ada API, tidak ada state server.
- * - Semua isi berasal dari `data/tampilanMain.js` (contoh statis).
- * - Nanti tinggal ganti sumber data; struktur komponen tidak perlu diubah.
+ * Data LIVE dari `GET /api/state` (polling 15 dtk). Selama server tak
+ * terjangkau, layar tetap tampil dengan contoh (`data/demoState.js`)
+ * + pita META_CONTOH — tidak pernah kosong, tidak pernah berpura-pura live.
  *
  * Aturan desain yang dipegang (docs/FRONTEND_STRUCTURE.md §9 & §5):
  * - Layar TV: font besar, kontras tinggi, jarak lega.
@@ -23,10 +25,7 @@ const KELAS_STATUS = {
   menunggu_berkas: 'warn',
 }
 
-/**
- * Label status untuk layar TV: spasi, bukan garis bawah.
- * "menunggu_berkas" → "menunggu berkas" supaya terbaca petugas lantai.
- */
+/** Label status untuk layar TV: spasi, bukan garis bawah. */
 function labelStatus(status) {
   return String(status ?? '').replace(/_/g, ' ')
 }
@@ -56,7 +55,7 @@ function PilarCard({ pilar }) {
             </>
           ) : (
             <>
-              berkas <code>belum didaftarkan</code> · status{' '}
+              berkas <code>{pilar.sheet}</code> · status{' '}
               <code className={`st ${kelas}`}>{labelStatus(pilar.status)}</code>
             </>
           )}
@@ -69,10 +68,51 @@ function PilarCard({ pilar }) {
 }
 
 export default function Main() {
-  const dikonfirmasi = SESI.status === 'DIKONFIRMASI'
+  const { plant } = usePlant()
+  const { state, online } = useDmsState({ plant, line: '*', demo: true })
+
+  const plantLabel = PLANTS.find((p) => p.kode === plant)?.panjang ?? plant
+  const jamData = jamDataExcel(state)
+  const tanggal = tanggalPapan(state.tanggal)
+  const hari = hariSaja(state.tanggal)
+
+  const ring = Object.fromEntries((state.ringkasan ?? []).map((r) => [r.key, r]))
+  const hal = Object.fromEntries((state.halaman ?? []).map((h) => [h.key, h]))
+  const pilarTampil = PILARS.map((p) => {
+    const r = ring[p.key]
+    const h = hal[p.key]
+    const terdaftar = h?.terdaftar ?? false
+    return {
+      ...p,
+      sheet: h?.berkas?.[0]?.sheet ?? 'belum didaftarkan',
+      kasus: r?.jumlah ?? 0,
+      status: r?.status ?? h?.status ?? 'belum_diisi',
+      terdaftar,
+    }
+  })
+
+  const sesi = state.sesi ?? {}
+  const dikonfirmasi = state.absensi?.dikonfirmasi ?? false
+  const hadir = state.absensi?.hitung?.hadir ?? 0
+  const total = state.absensi?.total ?? 0
+  const qrSrc = online && sesi.token ? `/qr/${sesi.token}.png` : '/qr-contoh.png'
+  const qrTujuan = sesi.token ? `/s/${sesi.token}` : '/s/<token>'
 
   return (
     <div className="screen">
+      {/* Pita kejujuran: hanya tampil saat memang bukan data live hari ini */}
+      {!online && (
+        <p className="pita off" role="status">
+          <b>MODE CONTOH</b> — server tidak terjangkau; isi memakai contoh statis.
+        </p>
+      )}
+      {online && state.demo && (
+        <p className="pita demo" role="status">
+          <b>MODE DEMO</b> — papan menampilkan tanggal data {tanggalPendek(state.tanggal)}{' '}
+          (terpadat), bukan hari ini.
+        </p>
+      )}
+
       {/* ── Header papan: identitas + jam ── */}
       <header className="board-head">
         <div className="brand">
@@ -86,20 +126,20 @@ export default function Main() {
         <div className="head-spacer" />
 
         <div className="chip">
-          <b>{PAPAN.plant}</b>
-          <span>{PAPAN.plantLabel}</span>
+          <b>{String(state.plant ?? plant).toUpperCase()}</b>
+          <span>{plantLabel}</span>
         </div>
 
         <div className="chip">
-          <b>{PAPAN.tanggal}</b>
+          <b>{tanggal}</b>
           <span>
-            {PAPAN.hari} · Shift {PAPAN.shift}
+            {hari} · Shift {sesi.shift ?? '1'}
           </span>
         </div>
 
         <div className="chip gold">
-          <b className="big">{PAPAN.jam}</b>
-          <span>WIB · Excel {PAPAN.excel}</span>
+          <b className="big">{state.jam ?? '—'}</b>
+          <span>WIB · data {jamData}</span>
         </div>
       </header>
 
@@ -115,13 +155,13 @@ export default function Main() {
           </h2>
 
           <div className="qr-box">
-            <img src={SESI.qrSrc} alt="QR absensi sesi berjalan" width="212" height="212" />
+            <img src={qrSrc} alt="QR absensi sesi berjalan" width="212" height="212" />
           </div>
 
           <p className="qr-meta">
-            <b>Sesi {SESI.nama}</b>
+            <b>Sesi {sesi.sesi_id ?? '—'}</b>
             <br />
-            {SESI.qrTujuan} · berlaku untuk shift ini saja · dapat dicabut Admin
+            {qrTujuan} · berlaku untuk shift ini saja · dapat dicabut Admin
           </p>
 
           <span className={`pill ${dikonfirmasi ? 'ok' : 'open'}`}>
@@ -130,7 +170,7 @@ export default function Main() {
           </span>
 
           <p className="hadir">
-            Hadir <b>{SESI.hadir}</b> / {SESI.total} orang
+            Hadir <b>{hadir}</b> / {total} orang
           </p>
         </aside>
 
@@ -141,7 +181,7 @@ export default function Main() {
           </div>
 
           <div className="pillars">
-            {PILAR_TAMPILAN.map((pilar) => (
+            {pilarTampil.map((pilar) => (
               <PilarCard key={pilar.key} pilar={pilar} />
             ))}
 
@@ -172,7 +212,7 @@ export default function Main() {
         </span>
         <span aria-hidden="true">·</span>
         <span>
-          <b>Data:</b> {PAPAN.tanggal} · {PAPAN.excel}
+          <b>Data:</b> {tanggal} · {jamData}
         </span>
         <span aria-hidden="true">·</span>
         <span>
