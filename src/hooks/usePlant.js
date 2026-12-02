@@ -6,7 +6,7 @@ const KUNCI = 'dms.plant'
 /**
  * Plant aktif — FRONTEND_STRUCTURE.md §4.5 (`localStorage["dms.plant"]`).
  *
- * Dipakai Dashboard (plant picker) dan nanti Layout/pilar.
+ * Dipakai Landing, Pillar, Absensi, dan Dashboard (plant picker).
  * Dipersist supaya pilihan bertahan antar navigasi dan setelah muat ulang.
  *
  * Urutan baca: `?plant=` → localStorage → `Snack`.

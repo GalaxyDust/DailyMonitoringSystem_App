@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useRole } from '../hooks/useRole'
 
 /**
@@ -11,15 +11,15 @@ import { useRole } from '../hooks/useRole'
  *    ditolak (redirect / + toast). Ini guard sisi klien; enforcement
  *    server menunggu tahap C."
  *
- * Catatan kejujuran: toast BELUM diimplementasikan (komponen Toast ada di
- * rencana §4.6, belum dibuat). Redirect tetap dikerjakan agar penjaga
- * benar-benar berfungsi; pesan bisa ditambahkan saat Toast tersedia.
+ * Toast ditampilkan Beranda (`Main.jsx`) lewat `location.state.ditolakDari`,
+ * karena redirect kehilangan konteks asal rute.
  */
 export default function RequireRole({ allow = [], children }) {
   const { role } = useRole()
+  const lokasi = useLocation()
 
   if (!allow.includes(role)) {
-    return <Navigate to="/" replace />
+    return <Navigate to="/" replace state={{ ditolakDari: lokasi.pathname }} />
   }
 
   return children

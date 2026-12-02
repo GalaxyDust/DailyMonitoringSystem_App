@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { PILARS, PLANTS } from '../constants'
 import { usePlant } from '../hooks/usePlant'
 import useDmsState from '../hooks/useDmsState'
 import { hariSaja, jamDataExcel, tanggalPapan, tanggalPendek } from '../format'
+import Toast from '../components/Toast'
 
 /**
  * Landing TV (A-01) — route `/`.
@@ -70,6 +73,18 @@ function PilarCard({ pilar }) {
 export default function Main() {
   const { plant } = usePlant()
   const { state, online } = useDmsState({ plant, line: '*', demo: true })
+  const lokasi = useLocation()
+  const navigate = useNavigate()
+  const [toast, setToast] = useState(() =>
+    lokasi.state?.ditolakDari
+      ? { nada: 'bad', pesan: 'Hanya PDCA & TL yang boleh membuka Dashboard.' }
+      : null,
+  )
+
+  // Bersihkan router state agar muat ulang tidak memunculkan toast lagi.
+  useEffect(() => {
+    if (lokasi.state?.ditolakDari) navigate('/', { replace: true, state: null })
+  }, [lokasi.state, navigate])
 
   const plantLabel = PLANTS.find((p) => p.kode === plant)?.panjang ?? plant
   const jamData = jamDataExcel(state)
@@ -220,6 +235,12 @@ export default function Main() {
         </span>
         <span className="a01">A-01 · TAMPIL DI SEMUA TV · TANPA LOGIN</span>
       </footer>
+
+      <Toast
+        pesan={toast?.pesan ?? null}
+        nada={toast?.nada ?? 'bad'}
+        onTutup={() => setToast(null)}
+      />
     </div>
   )
 }

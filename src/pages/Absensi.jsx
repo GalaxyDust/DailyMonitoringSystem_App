@@ -8,7 +8,7 @@ import {
 import { usePlant } from '../hooks/usePlant'
 import { useRole } from '../hooks/useRole'
 import useDmsState from '../hooks/useDmsState'
-import { postAbsensi, postKonfirmasi } from '../api/client'
+import { postAbsensi, postBuka, postKonfirmasi } from '../api/client'
 import { tanggalPendek, waktuSingkat } from '../format'
 import Toast from '../components/Toast'
 
@@ -17,7 +17,9 @@ import Toast from '../components/Toast'
  *
  * Data LIVE: daftar nama & status dari `state.absensi.nama`, sesi dari
  * `state.sesi`. Ketukan chip langsung `POST /api/absensi` (perangkat `web`);
- * tombol konfirmasi memanggil `POST /api/konfirmasi`.
+ * tombol konfirmasi memanggil `POST /api/konfirmasi`; Supervisor/DH dapat
+ * membuka ulang sesi lewat `POST /api/buka` dengan alasan tercatat (hanya
+ * tampil untuk role pdca/tl selama sesi terkonfirmasi).
  *
  * Aturan yang dipegang:
  * - Status Awal Hadir: semua nama mulai `hadir`, lapangan hanya menandai
@@ -31,7 +33,7 @@ import Toast from '../components/Toast'
 export default function Absensi() {
   const { plant } = usePlant()
   const { role } = useRole()
-  const { state, online, refresh, setMenyimpan } = useDmsState({ plant, line: '*', demo: true })
+  const { state, online, refresh } = useDmsState({ plant, line: '*', demo: true })
 
   const dikonfirmasi = state.absensi?.dikonfirmasi ?? false
 
@@ -39,7 +41,10 @@ export default function Absensi() {
   const [daftar, setDaftar] = useState(() => state.absensi?.nama ?? [])
   const [jejak, setJejak] = useState([])
   const [toast, setToast] = useState(null)
+  const [tampilBuka, setTampilBuka] = useState(false)
+  const [alasanBuka, setAlasanBuka] = useState('')
   const menyimpanRef = useRef(false)
+  const bolehBukaUlang = dikonfirmasi && (role === 'pdca' || role === 'tl')
 
   useEffect(() => {
     if (!menyimpanRef.current) setDaftar(state.absensi?.nama ?? [])
@@ -68,7 +73,6 @@ export default function Absensi() {
     // Optimistic: ubah dulu di layar, batalkan bila server menolak.
     const sebelumnya = daftar
     menyimpanRef.current = true
-    setMenyimpan(true)
     setDaftar((lama) => lama.map((n) => (n.nama === nama ? { ...n, status: berikut } : n)))
     setJejak((j) => [{ nama, dari: target.status, ke: berikut, jam: jamSekarang() }, ...j].slice(0, 5))
 
@@ -84,7 +88,6 @@ export default function Absensi() {
       })
     } finally {
       menyimpanRef.current = false
-      setMenyimpan(false)
       refresh()
     }
   }
@@ -93,7 +96,6 @@ export default function Absensi() {
   async function konfirmasi() {
     if (menyimpanRef.current || dikonfirmasi) return
     menyimpanRef.current = true
-    setMenyimpan(true)
     try {
       await postKonfirmasi({ plant, line: '*', pelaku: role === 'tv' ? 'leader' : role })
       setToast({ nada: 'ok', pesan: 'Kehadiran dikonfirmasi. Sisa belum pasti dicatat hadir.' })
@@ -102,7 +104,24 @@ export default function Absensi() {
       setToast({ nada: 'bad', pesan: `Gagal konfirmasi: ${e.message}` })
     } finally {
       menyimpanRef.current = false
-      setMenyimpan(false)
+      refresh()
+    }
+  }
+
+  /** Supervisor/DH: buka ulang sesi (alasan wajib, tercatat di audit). */
+  async function bukaUlang(event) {
+    event.preventDefault()
+    if (menyimpanRef.current || !alasanBuka.trim()) return
+    menyimpanRef.current = true
+    try {
+      await postBuka({ plant, line: '*', pelaku: role, alasan: alasanBuka.trim() })
+      setToast({ nada: 'ok', pesan: 'Sesi dibuka ulang. Absensi bisa dikoreksi lagi.' })
+      setAlasanBuka('')
+      setTampilBuka(false)
+    } catch (e) {
+      setToast({ nada: 'bad', pesan: `Gagal membuka ulang: ${e.message}` })
+    } finally {
+      menyimpanRef.current = false
       refresh()
     }
   }
@@ -281,8 +300,38 @@ export default function Absensi() {
 
             <p className="ab-note">
               Setiap ketukan tercatat di server dengan perangkat asalnya.
-              Supervisor/DH dapat membuka ulang sesi dengan alasan tercatat.
             </p>
+
+            {bolehBukaUlang && (
+              <div className="ab-buka">
+                {!tampilBuka ? (
+                  <button type="button" className="ab-buka-link" onClick={() => setTampilBuka(true)}>
+                    Buka ulang sesi (Supervisor/DH)…
+                  </button>
+                ) : (
+                  <form className="ab-buka-form" onSubmit={bukaUlang}>
+                    <label htmlFor="alasan-buka">Alasan membuka ulang (tercatat di audit)</label>
+                    <input
+                      id="alasan-buka"
+                      type="text"
+                      value={alasanBuka}
+                      onChange={(e) => setAlasanBuka(e.target.value)}
+                      placeholder="mis. salah tandai nama…"
+                      autoFocus
+                      required
+                    />
+                    <div className="ab-buka-aksi">
+                      <button type="button" className="btn btn-outline" onClick={() => setTampilBuka(false)}>
+                        Batal
+                      </button>
+                      <button type="submit" className="btn btn-primary" disabled={!alasanBuka.trim()}>
+                        BUKA ULANG SESI
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="confirm-box ab-info">

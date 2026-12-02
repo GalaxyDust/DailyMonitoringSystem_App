@@ -26,6 +26,14 @@ export async function postAbsensi({ plant = 'Snack', line = '*', nama, status, p
   })
 }
 
+/** Supervisor/DH membuka ulang sesi yang sudah dikonfirmasi (alasan tercatat). */
+export async function postBuka({ plant = 'Snack', line = '*', pelaku = 'supervisor', alasan }) {
+  return minta('/api/buka', {
+    method: 'POST',
+    body: JSON.stringify({ plant, line, pelaku, alasan }),
+  })
+}
+
 /** Konfirmasi seluruh absensi (pintu gerbang). Sisa `belum pasti` → `hadir` di server. */
 export async function postKonfirmasi({ plant = 'Snack', line = '*', pelaku = 'web' }) {
   return minta('/api/konfirmasi', {

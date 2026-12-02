@@ -2210,14 +2210,6 @@ a.pilar:focus-visible {
   background: var(--navy-2);
 }
 
-/* Pita mode tampilan — memakai gaya .banner.demo yang sudah ada */
-.ab .banner.demo {
-  margin: 0;
-  padding: 8px 13px;
-  font-size: 10.5px;
-  line-height: 1.4;
-}
-
 /* ── Dua kolom ── */
 .abs-wrap {
   display: grid;
@@ -2850,4 +2842,43 @@ a.pilar:focus-visible {
   background: #faf3d7;
   border-color: #ead98a;
   color: #8a6c10;
+}
+
+/* ── Buka ulang sesi (Supervisor/DH) ─────────────────────────────────── */
+.ab-buka {
+  margin-top: 10px;
+  border-top: 1px solid var(--rule, #dde2ea);
+  padding-top: 10px;
+}
+.ab-buka-link {
+  background: none;
+  border: 0;
+  color: #5c6472;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.ab-buka-link:hover {
+  color: #1b2c57;
+}
+.ab-buka-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ab-buka-form label {
+  font-size: 11.5px;
+  color: #5c6472;
+}
+.ab-buka-form input {
+  padding: 9px 11px;
+  border: 1px solid #dde2ea;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ab-buka-aksi {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }

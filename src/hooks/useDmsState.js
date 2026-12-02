@@ -8,7 +8,7 @@
  *   terjangkau (halaman tetap tampil dengan data contoh + pita jujur).
  * - Polling berhenti otomatis saat komponen unmount.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getState } from '../api/client'
 import demoState from '../data/demoState'
 
@@ -18,7 +18,6 @@ export function useDmsState({ plant = 'Snack', line = '*', demo = true, tanggal 
   const [state, setState] = useState(demoState)
   const [online, setOnline] = useState(true)
   const [error, setError] = useState(null)
-  const menyimpan = useRef(false)
 
   const muat = useCallback(async () => {
     try {
@@ -43,12 +42,7 @@ export function useDmsState({ plant = 'Snack', line = '*', demo = true, tanggal 
     }
   }, [muat])
 
-  /** Tandai bahwa sedang ada POST berjalan agar polling tidak menimpa optimistic update terlalu cepat. */
-  const setMenyimpan = useCallback((nilai) => {
-    menyimpan.current = nilai
-  }, [])
-
-  return { state, online, error, refresh: muat, setMenyimpan, sedangMenyimpan: menyimpan }
+  return { state, online, error, refresh: muat }
 }
 
 export default useDmsState
