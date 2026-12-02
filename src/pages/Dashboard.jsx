@@ -2,7 +2,10 @@ import { PILARS, PLANTS } from '../constants'
 import { useRole } from '../hooks/useRole'
 import { usePlant } from '../hooks/usePlant'
 import useDmsState from '../hooks/useDmsState'
+import { postSync } from '../api/client'
 import { jamDataExcel, tanggalPanjang, tanggalPendek } from '../format'
+import Toast from '../components/Toast'
+import { useState } from 'react'
 
 /**
  * Dashboard ringkasan — `/dashboard`. Hanya PDCA & TL (A-02).
@@ -31,8 +34,33 @@ const namaSingkat = (nama) => String(nama ?? '').split(' / ')[0]
 export default function Dashboard() {
   const { role } = useRole()
   const { plant, setPlant } = usePlant()
-  const { state, online } = useDmsState({ plant, line: '*', demo: true })
+  const { state, online, refresh } = useDmsState({ plant, line: '*', demo: true })
+  const [syncing, setSyncing] = useState(false)
+  const [toast, setToast] = useState(null)
   const kunciPlant = role === 'tl'
+  const bolehSync = role === 'pdca' || role === 'tl'
+
+  /** Paksa sinkron dari Excel (padanan tombol "S" di TV) — hasil dilaporkan apa adanya. */
+  async function sinkron() {
+    if (syncing) return
+    setSyncing(true)
+    try {
+      const r = await postSync({})
+      const hasil = r?.hasil ?? []
+      const gagal = hasil.filter((x) => x && x.ok === false)
+      setToast({
+        nada: gagal.length ? 'bad' : 'ok',
+        pesan: gagal.length
+          ? `Sinkron selesai — ${hasil.length - gagal.length} sumber ok, ${gagal.length} gagal (lihat panel /admin).`
+          : `Sinkron selesai — ${hasil.length} sumber tersinkron.`,
+      })
+      refresh()
+    } catch (e) {
+      setToast({ nada: 'bad', pesan: `Sinkron gagal: ${e.message}` })
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   const ring = state.ringkasan ?? []
   const tersinkron = ring.filter((r) => r.status === 'tersinkron')
@@ -187,6 +215,18 @@ export default function Dashboard() {
             {kunciPlant && ' · terkunci'}
           </span>
 
+          {bolehSync && (
+            <button
+              type="button"
+              className="db-sync"
+              onClick={sinkron}
+              disabled={syncing}
+              title="Paksa sinkron semua sumber Excel sekarang"
+            >
+              {syncing ? 'Menyinkron…' : '↻ Sinkron sekarang'}
+            </button>
+          )}
+
           <span className="db-a02">A-02 · KHUSUS PDCA &amp; TL</span>
         </div>
 
@@ -297,7 +337,25 @@ export default function Dashboard() {
             </p>
           </section>
         </div>
+
+        {/* Catatan jujur — cara baca & batas akses */}
+        <aside className="db-catatan card" aria-label="Cara baca dashboard">
+          <b>Cara baca</b>
+          <ul>
+            <li><b>Total · Open · Lewat</b> = jumlah antar divisi yang <i>tersinkron</i> saja.</li>
+            <li><b>Completion</b> = rata-rata PICA completion rate divisi tersinkron (“—” dilewati).</li>
+            <li>Delivery &amp; Teknik <b>“—” ≠ 0 kasus</b> — berkas Excel divisi belum terdaftar (Status Berkas Jujur).</li>
+            <li>Angka basi selalu bercap jam sinkron terakhir — bukan angka "sekarang".</li>
+            <li><b>Akses A-02:</b> PDCA semua plant · TL plant sendiri (terkunci) · TV tanpa akses halaman ini.</li>
+          </ul>
+        </aside>
       </div>
+
+      <Toast
+        pesan={toast?.pesan ?? null}
+        nada={toast?.nada ?? 'ok'}
+        onTutup={() => setToast(null)}
+      />
     </div>
   )
 }

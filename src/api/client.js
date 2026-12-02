@@ -26,6 +26,17 @@ export async function postAbsensi({ plant = 'Snack', line = '*', nama, status, p
   })
 }
 
+/**
+ * Paksa sinkron Excel sekarang (tombol "↻ Sinkron sekarang", biasanya PDCA/TL).
+ * Tanpa `sumber_id` = semua sumber; respons: { ok, hasil: [{ sumber_id, ... }] }.
+ */
+export async function postSync({ sumber_id } = {}) {
+  return minta('/api/sync', {
+    method: 'POST',
+    body: JSON.stringify(sumber_id ? { sumber_id } : {}),
+  })
+}
+
 /** Supervisor/DH membuka ulang sesi yang sudah dikonfirmasi (alasan tercatat). */
 export async function postBuka({ plant = 'Snack', line = '*', pelaku = 'supervisor', alasan }) {
   return minta('/api/buka', {

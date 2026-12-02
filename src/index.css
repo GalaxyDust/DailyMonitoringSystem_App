@@ -2882,3 +2882,42 @@ a.pilar:focus-visible {
   gap: 8px;
   justify-content: flex-end;
 }
+
+/* ── Tombol sinkron manual (Dashboard) ───────────────────────────────── */
+.db-sync {
+  border: 1px solid #dde2ea;
+  background: #fff;
+  color: #1b2c57;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.db-sync:hover:not(:disabled) {
+  background: #eef1f7;
+}
+.db-sync:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ── Catatan cara baca (Dashboard) ───────────────────────────────────── */
+.db-catatan {
+  margin-top: 14px;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  color: #5c6472;
+}
+.db-catatan b {
+  color: #1e2430;
+}
+.db-catatan ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.db-catatan li {
+  margin: 3px 0;
+  line-height: 1.45;
+}

@@ -1,4 +1,5 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary'
 import RequireRole from './components/RequireRole'
 import Absensi from './pages/Absensi'
 import Dashboard from './pages/Dashboard'
@@ -25,7 +26,8 @@ import Pillar from './pages/Pillar'
  */
 export default function App() {
   return (
-    <HashRouter>
+    <ErrorBoundary>
+      <HashRouter>
       <Routes>
         <Route path="/" element={<Main />} />
 
@@ -45,7 +47,8 @@ export default function App() {
         />
 
         <Route path="*" element={<NotFound />} />
-      </Routes>
-    </HashRouter>
+        </Routes>
+      </HashRouter>
+    </ErrorBoundary>
   )
 }

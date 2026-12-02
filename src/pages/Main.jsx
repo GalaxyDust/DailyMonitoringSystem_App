@@ -81,6 +81,17 @@ export default function Main() {
       : null,
   )
 
+  // Pintasan keyboard TV: "A" → Absensi (padanan tombol A di tv.html lama).
+  useEffect(() => {
+    function onKey(e) {
+      const tag = e.target?.tagName ?? ''
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return
+      if (e.key === 'a' || e.key === 'A') window.location.hash = '#/absensi'
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // Bersihkan router state agar muat ulang tidak memunculkan toast lagi.
   useEffect(() => {
     if (lokasi.state?.ditolakDari) navigate('/', { replace: true, state: null })
@@ -208,8 +219,8 @@ export default function Main() {
               </div>
               <div className="body">
                 <p className="desc">Akhir putaran — rekap lima divisi hari ini</p>
-                <p className="sheet">tampil otomatis di TV lantai (rotasi)</p>
-                <span className="go muted">DI TV → /</span>
+                <p className="sheet">rotasi TV lantai memakai halaman TV (tv.html)</p>
+                <span className="go muted">BUKAN BAGIAN APLIKASI INI</span>
               </div>
             </article>
           </div>
@@ -233,6 +244,10 @@ export default function Main() {
         <span>
           <b>Nol upload</b>
         </span>
+        <span>
+          tekan <b>A</b> = Absensi
+        </span>
+        <span aria-hidden="true">·</span>
         <span className="a01">A-01 · TAMPIL DI SEMUA TV · TANPA LOGIN</span>
       </footer>
 
