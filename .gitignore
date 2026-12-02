@@ -42,3 +42,9 @@ desktop.ini
 .idea/
 *.swp
 *~
+
+# Visual Studio (tambahan dari branch El)
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
