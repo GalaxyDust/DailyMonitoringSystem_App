@@ -81,3 +81,9 @@ export function jamDataExcel(state) {
   const p = (n) => String(n).padStart(2, '0')
   return `${p(terbaru.getHours())}.${p(terbaru.getMinutes())}`
 }
+
+/** Date → "HH.MM.SS" (jam berjalan di header). */
+export function jamLengkap(d) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`
+}

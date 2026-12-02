@@ -9,7 +9,8 @@ import { usePlant } from '../hooks/usePlant'
 import { useRole } from '../hooks/useRole'
 import useDmsState from '../hooks/useDmsState'
 import { postAbsensi, postBuka, postKonfirmasi } from '../api/client'
-import { tanggalPendek, waktuSingkat } from '../format'
+import { tanggalPendek, waktuSingkat, jamLengkap } from '../format'
+import useNow from '../hooks/useNow'
 import Toast from '../components/Toast'
 
 /**
@@ -34,6 +35,7 @@ export default function Absensi() {
   const { plant } = usePlant()
   const { role } = useRole()
   const { state, online, refresh } = useDmsState({ plant, line: '*', demo: true })
+  const now = useNow()
 
   const dikonfirmasi = state.absensi?.dikonfirmasi ?? false
 
@@ -143,6 +145,7 @@ export default function Absensi() {
         </div>
 
         <div className="ab-head-meta">
+          <span className="pl-meta-chip">{jamLengkap(now)}</span>
           <span className={`pill ${dikonfirmasi ? 'ok' : 'warn'}`}>
             <span className="dot" aria-hidden="true" />
             {dikonfirmasi ? 'DIKONFIRMASI' : 'DIBUKA'}
@@ -218,16 +221,16 @@ export default function Absensi() {
                   <li key={n.nama}>
                     <button
                       type="button"
-                      className={`chip ${s.kelas}`.trim()}
+                      className={`abs-chip ${s.kelas}`.trim()}
                       onClick={() => putarStatus(n.nama)}
                       disabled={dikonfirmasi}
                       aria-label={`${n.nama}: ${s.label}${dikonfirmasi ? ' (terkunci)' : ' — ketuk untuk mengganti'}`}
                     >
-                      <i className="chip-av" aria-hidden="true">
+                      <i className="abs-chip-av" aria-hidden="true">
                         {n.nama.slice(0, 2).toUpperCase()}
                       </i>
-                      <span className="chip-nama">{n.nama}</span>
-                      <span className="chip-st">{s.label}</span>
+                      <span className="abs-chip-nama">{n.nama}</span>
+                      <span className="abs-chip-st">{s.label}</span>
                     </button>
                   </li>
                 )

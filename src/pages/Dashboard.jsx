@@ -5,6 +5,8 @@ import useDmsState from '../hooks/useDmsState'
 import { postSync } from '../api/client'
 import { jamDataExcel, tanggalPanjang, tanggalPendek } from '../format'
 import Toast from '../components/Toast'
+import useNow from '../hooks/useNow'
+import { jamLengkap } from '../format'
 import { useState } from 'react'
 
 /**
@@ -25,6 +27,35 @@ import { useState } from 'react'
 
 const LABEL_SINGKAT = { she: 'SHE', quality: 'QC', produksi: 'Prod', delivery: 'Del', teknik: 'Tek' }
 
+/* Ikon SVG satu warna (stroke currentColor) — bukan glif/emoji */
+const IKON = {
+  total: (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 3v18h18" />
+      <path d="M7 14l4-4 4 4 5-6" />
+    </svg>
+  ),
+  open: (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  ),
+  completion: (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 12.5l2.5 2.5 4.5-5.5" />
+    </svg>
+  ),
+  lewat: (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3L2 20h20L12 3z" />
+      <path d="M12 10v4" />
+      <path d="M12 17.5h.01" />
+    </svg>
+  ),
+}
+
 const num = (v) => {
   const n = Number.parseFloat(String(v).replace(',', '.'))
   return Number.isFinite(n) ? n : null
@@ -35,6 +66,7 @@ export default function Dashboard() {
   const { role } = useRole()
   const { plant, setPlant } = usePlant()
   const { state, online, refresh } = useDmsState({ plant, line: '*', demo: true })
+  const now = useNow()
   const [syncing, setSyncing] = useState(false)
   const [toast, setToast] = useState(null)
   const kunciPlant = role === 'tl'
@@ -85,8 +117,8 @@ export default function Dashboard() {
   const subLewat = tersinkron.map((r) => `${namaSingkat(r.nama)} ${r.lewat}`).join(' · ') || '—'
 
   const KPI_AGREGAT = [
-    { key: 'total', label: 'Total Kasus Hari Ini', nilai: String(total), satuan: '', sub: subKasus, nada: 'teal', ikon: '▤' },
-    { key: 'open', label: 'Open', nilai: String(open), satuan: '', sub: subOpen, nada: 'gold', ikon: '◷' },
+    { key: 'total', label: 'Total Kasus Hari Ini', nilai: String(total), satuan: '', sub: subKasus, nada: 'teal', ikon: 'total' },
+    { key: 'open', label: 'Open', nilai: String(open), satuan: '', sub: subOpen, nada: 'gold', ikon: 'open' },
     {
       key: 'completion',
       label: 'Completion Rata-rata',
@@ -94,9 +126,9 @@ export default function Dashboard() {
       satuan: completion === null ? '' : '%',
       sub: subCompletion,
       nada: 'navy',
-      ikon: '◎',
+      ikon: 'completion',
     },
-    { key: 'lewat', label: 'Lewat Tenggat', nilai: String(lewat), satuan: '', sub: subLewat, nada: 'merah', ikon: '!' },
+    { key: 'lewat', label: 'Lewat Tenggat', nilai: String(lewat), satuan: '', sub: subLewat, nada: 'merah', ikon: 'lewat' },
   ]
 
   const KARTU_PILAR = ring.map((r) => {
@@ -132,10 +164,16 @@ export default function Dashboard() {
 
         <p className="db-nav-judul">Papan</p>
         <a className="db-nav aktif" href="#/dashboard" aria-current="page">
-          <span aria-hidden="true">▦</span> Dashboard
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M9 9v11" />
+          </svg>
+          Dashboard
         </a>
         <a className="db-nav" href="#/">
-          <span aria-hidden="true">▤</span> Beranda TV
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="2" y="5" width="20" height="14" rx="1" /><path d="M8 5v14M12 12h6" />
+          </svg>
+          Beranda TV
         </a>
 
         <p className="db-nav-judul">Pilar</p>
@@ -147,7 +185,10 @@ export default function Dashboard() {
         ))}
 
         <a className="db-nav" href="#/absensi">
-          <span aria-hidden="true">◉</span> Absensi
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.9-4.8 5.5-4.8s4.9 1.6 5.5 4.8" /><path d="M14.5 8.5l2 2 3.5-4" />
+          </svg>
+          Absensi
         </a>
 
         <div className="db-side-kaki">
@@ -184,7 +225,7 @@ export default function Dashboard() {
               <span className="db-live-dot" aria-hidden="true" />
               {online ? `TERHUBUNG · data ${jamData}` : 'MODE CONTOH'}
             </span>
-            <span className="db-jam">{state.jam ?? '—'}</span>
+            <span className="db-jam">{jamLengkap(now)}</span>
             <span className="role-badge">{String(role).toUpperCase()}</span>
           </div>
         </header>
@@ -237,7 +278,7 @@ export default function Dashboard() {
               <div className="kpi-atas">
                 <p className="kpi-lbl">{k.label}</p>
                 <span className="kpi-ikon" aria-hidden="true">
-                  {k.ikon}
+                  {IKON[k.ikon]}
                 </span>
               </div>
               <p className="kpi-val">
@@ -314,20 +355,20 @@ export default function Dashboard() {
               </p>
             </div>
 
-            <div className="db-bars">
+            <div className="db-bars" role="img" aria-label="Beban kasus per pilar">
               {BATANG.map((b) => (
                 <div className="db-bar" key={b.key}>
-                  <span className="db-bar-val">{b.kosong ? '—' : b.nilai}</span>
+                  <span className="db-bar-lbl">{b.label}</span>
                   <div className="db-bar-rel">
                     <div
                       className={`db-bar-isi${b.kosong ? ' kosong' : ''}`}
                       style={{
-                        height: `${Math.max((b.nilai / MAKS_BATANG) * 100, 2)}%`,
+                        width: b.kosong ? undefined : `${Math.max((b.nilai / MAKS_BATANG) * 100, 2)}%`,
                         background: b.kosong ? undefined : b.warna,
                       }}
                     />
                   </div>
-                  <span className="db-bar-lbl">{b.label}</span>
+                  <span className="db-bar-val">{b.kosong ? '—' : b.nilai}</span>
                 </div>
               ))}
             </div>

@@ -17,6 +17,7 @@ export default defineConfig({
       '/api': FLASK,
       '/qr': FLASK,
       '/s': FLASK,
+      '/fonts': FLASK,
     },
   },
   preview: { host: true, allowedHosts: true },

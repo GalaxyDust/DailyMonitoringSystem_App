@@ -5,6 +5,8 @@ import { usePlant } from '../hooks/usePlant'
 import useDmsState from '../hooks/useDmsState'
 import { hariSaja, jamDataExcel, tanggalPapan, tanggalPendek } from '../format'
 import Toast from '../components/Toast'
+import useNow from '../hooks/useNow'
+import { jamLengkap } from '../format'
 
 /**
  * Landing TV (A-01) — route `/`.
@@ -41,6 +43,7 @@ function PilarCard({ pilar }) {
       className={`pilar ${pilar.key}${pilar.teksGelap ? ' dark' : ''}`}
       href={`#/pilar/${pilar.key}`}
       aria-label={`${pilar.nama} — ${labelStatus(pilar.status)}`}
+      data-num={pilar.nomor}
     >
       <div className="head">
         <span className="num">{pilar.nomor}</span>
@@ -73,6 +76,7 @@ function PilarCard({ pilar }) {
 export default function Main() {
   const { plant } = usePlant()
   const { state, online } = useDmsState({ plant, line: '*', demo: true })
+  const now = useNow()
   const lokasi = useLocation()
   const navigate = useNavigate()
   const [toast, setToast] = useState(() =>
@@ -164,8 +168,8 @@ export default function Main() {
         </div>
 
         <div className="chip gold">
-          <b className="big">{state.jam ?? '—'}</b>
-          <span>WIB · data {jamData}</span>
+          <b className="big">{jamLengkap(now)}</b>
+          <span>WIB · data Excel {jamData}</span>
         </div>
       </header>
 

@@ -7,7 +7,8 @@ import EmptyState from '../components/EmptyState'
 import { PILARS, PILAR_KEYS, STATUS_HALAMAN, LEGENDA_KPI, ST_WARNA } from '../constants'
 import { usePlant } from '../hooks/usePlant'
 import useDmsState from '../hooks/useDmsState'
-import { jamDataExcel, tanggalPendek, waktuSingkat } from '../format'
+import { jamDataExcel, jamLengkap, tanggalPendek, waktuSingkat } from '../format'
+import useNow from '../hooks/useNow'
 
 /**
  * Halaman pilar — `/pilar/:key`. SATU komponen untuk lima divisi
@@ -27,6 +28,7 @@ export default function Pillar() {
   const { key } = useParams()
   const { plant } = usePlant()
   const { state, online } = useDmsState({ plant, line: '*', demo: true })
+  const now = useNow()
 
   // Kunci tak dikenal → kembali ke landing, BUKAN /dashboard (A-02).
   if (!PILAR_KEYS.includes(key)) {
@@ -76,7 +78,7 @@ export default function Pillar() {
 
         <div className="pl-head-meta">
           <span className="pl-meta-chip">
-            Shift {state.sesi?.shift ?? '1'} · data {jamData}
+            Shift {state.sesi?.shift ?? '1'} · data {jamData} · {jamLengkap(now)}
           </span>
           <a className="pl-kembali" href="#/">
             ← Beranda TV
