@@ -359,9 +359,38 @@ def fonts(name):
     return send_from_directory(os.path.join(core.ROOT, "docs", "assets", "fonts"), name)
 
 
+# ── BACKEND_PLAN Tahap A1 (opsi P1): Flask menyajikan build React (dist/) ──
+# Bila `npm run build` sudah dijalankan, `/` = aplikasi React (A-01) dan
+# file di bawah dist/ (mis. /assets/*) disajikan apa adanya.
+# Bila dist/ belum ada, perilaku LAMA tetap jalan (TV HTML) — jadi mode
+# pengembangan backend tanpa npm tetap utuh.
+FRONTEND_DIST = os.path.join(core.ROOT, "dist")
+
+
+def _frontend_tersedia() -> bool:
+    return os.path.isfile(os.path.join(FRONTEND_DIST, "index.html"))
+
+
 @app.route("/")
 def tv():
+    if _frontend_tersedia():
+        return send_file(os.path.join(FRONTEND_DIST, "index.html"))
     return render_template("tv.html")
+
+
+@app.route("/<path:path>")
+def frontend_aset(path):
+    """Sajikan HANYA file yang ada di dist/ (path traversal diblokir).
+
+    Rute API/template yang sudah didefinisikan (mis. /api/state, /s/<token>,
+    /admin) tetap diprioritaskan Werkzeug di atas catch-all ini.
+    """
+    if _frontend_tersedia():
+        dist_abs = os.path.realpath(FRONTEND_DIST)
+        target = os.path.realpath(os.path.join(dist_abs, path))
+        if target.startswith(dist_abs + os.sep) and os.path.isfile(target):
+            return send_file(target)
+    return jsonify({"error": "tidak ditemukan", "path": path}), 404
 
 
 @app.route("/admin")
