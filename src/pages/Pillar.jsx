@@ -2,7 +2,6 @@ import { Navigate, useParams } from 'react-router-dom'
 import KpiGrid from '../components/KpiGrid'
 import KasusTable from '../components/KasusTable'
 import PicaList from '../components/PicaList'
-import StatusPill from '../components/StatusPill'
 import EmptyState from '../components/EmptyState'
 import { PILARS, PILAR_KEYS, STATUS_HALAMAN } from '../constants'
 import { HALAMAN_PILAR, LEGENDA_KPI, PAPAN_PILAR, ST_WARNA } from '../data/tampilanPilar'
@@ -15,7 +14,7 @@ import { HALAMAN_PILAR, LEGENDA_KPI, PAPAN_PILAR, ST_WARNA } from '../data/tampi
  * jadi status masih bisa dibagikan lewat URL dan tombol Back browser bekerja.
  *
  * Urutan render sesuai brief:
- *   hero (nama, sheet, status sinkron) → KpiGrid → KasusTable → PicaList
+ *   banner (judul rata tengah di latar warna pilar, sheet, status sinkron) → KpiGrid → KasusTable → PicaList
  * Bila status ≠ 'tersinkron' → EmptyState (Status Berkas Jujur).
  *
  * FASE TAMPILAN: data dari `data/tampilanPilar.js` (beku dari /api/state).
@@ -87,20 +86,23 @@ export default function Pillar() {
         </a>
       </nav>
 
-      {/* ── Hero pilar ── */}
-      <section className="pl-hero" style={{ '--warna': pilar.warna }}>
-        <div className="pl-hero-utama">
-          <h1>{halaman.nama}</h1>
-          <p>{halaman.deskripsi}</p>
-        </div>
-
-        <div className="pl-hero-kanan">
-          <span className="pl-sheet">
-            berkas <code>{halaman.sheet}</code>
-          </span>
-          <StatusPill status={halaman.status} />
-          {tersinkron && (
-            <span className="pl-sinkron">sinkron terakhir {halaman.sinkronTerakhir}</span>
+      {/* ── Banner pilar: heading rata tengah, latar warna pilar ── */}
+      <section
+        className={`pl-banner${pilar.teksGelap ? ' gelap' : ''}`}
+        style={{ background: pilar.warna }}
+        aria-label={halaman.judul ?? halaman.nama}
+      >
+        <h1>{halaman.judul ?? halaman.nama}</h1>
+        {halaman.deskripsi && <p className="pl-banner-desc">{halaman.deskripsi}</p>}
+        <div className="pl-banner-meta">
+          {halaman.sheet && (
+            <span className="pl-banner-chip">
+              berkas <code>{halaman.sheet}</code>
+            </span>
+          )}
+          <span className="pl-banner-chip">{statusHalaman.label}</span>
+          {tersinkron && halaman.sinkronTerakhir && (
+            <span className="pl-banner-chip">sinkron terakhir {halaman.sinkronTerakhir}</span>
           )}
         </div>
       </section>

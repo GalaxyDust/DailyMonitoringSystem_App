@@ -66,6 +66,7 @@ export const HALAMAN_PILAR = {
     sheet: 'Resume SHE',
     aturan: 'Satu divisi satu layar · angka baca-saja dari Excel',
     deskripsi: 'Zero accident · SHE index · KAK (K3)',
+    judul: 'SAFETY',
     status: 'tersinkron',
     pesan: '',
     terdaftar: true,
