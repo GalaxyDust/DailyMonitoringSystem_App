@@ -1612,60 +1612,82 @@ a.pilar:focus-visible {
   border-color: rgba(46, 134, 140, 0.3);
 }
 
-/* ── Hero pilar ── */
-.pl-hero {
+/* ── Banner pilar: heading rata tengah, latar warna pilar ── */
+.pl-banner {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 13px 17px;
-  background: var(--p-card);
-  border: 1px solid var(--p-line);
-  border-left: 5px solid var(--warna, var(--navy));
-  border-radius: 12px;
-}
-
-.pl-hero-utama h1 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 900;
-  letter-spacing: 0.01em;
-  color: var(--navy);
-}
-
-.pl-hero-utama p {
-  margin: 3px 0 0;
-  font-size: 11px;
-  color: var(--p-grey);
-}
-
-.pl-hero-kanan {
-  display: flex;
-  align-items: center;
+  justify-content: center;
   gap: 9px;
+  padding: 24px 17px 18px;
+  text-align: center;
+  color: #fff;
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(17, 24, 39, 0.16);
+}
+
+.pl-banner.gelap {
+  color: #2b2b28;
+}
+
+.pl-banner h1 {
+  margin: 0;
+  font-size: clamp(30px, 5.4vw, 48px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em; /* kompensasi letter-spacing biar benar-benar center */
+}
+
+.pl-banner-desc {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  opacity: 0.92;
+}
+
+.pl-banner-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   flex-wrap: wrap;
+  margin-top: 3px;
 }
 
-.pl-sheet {
-  font-size: 10.5px;
-  color: var(--p-grey);
-}
-
-.pl-sheet code {
-  padding: 2px 7px;
+.pl-banner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--navy);
-  background: #eef1f6;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+}
+
+.pl-banner.gelap .pl-banner-chip {
+  background: rgba(43, 43, 40, 0.12);
+  border-color: rgba(43, 43, 40, 0.28);
+}
+
+.pl-banner-chip code {
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+  background: rgba(255, 255, 255, 0.24);
   border-radius: 5px;
 }
 
-.pl-sinkron {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--p-grey3);
+.pl-banner.gelap .pl-banner-chip code {
+  background: rgba(43, 43, 40, 0.16);
 }
 
 /* ── KpiGrid ── */
@@ -2099,13 +2121,13 @@ a.pilar:focus-visible {
     align-items: flex-start;
   }
 
-  .pl-hero {
-    flex-direction: column;
-    align-items: flex-start;
+  .pl-banner {
+    padding: 18px 14px 15px;
+    gap: 7px;
   }
 
-  .pl-hero-utama h1 {
-    font-size: 16px;
+  .pl-banner h1 {
+    font-size: 28px;
   }
 
   .pica-grid {
