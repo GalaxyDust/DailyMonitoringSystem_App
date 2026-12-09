@@ -43,12 +43,15 @@ def daftarkan(con, ubah_path=None):
 
 
 def sesi_baru(con, plant="Snack", line="Line 9"):
+    """Sesi contoh hanya untuk prototipe; production memakai master pegawai."""
+    if os.environ.get("DMS_DEMO", "1") != "1":
+        return None
     tanggal = dt.date.today().strftime("%Y-%m-%d")
     sid = f"{plant}-{line}-{tanggal}-1".replace(" ", "")
     token = secrets.token_urlsafe(8)
     con.execute(
-        "INSERT INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,dibuka_pada) "
-        "VALUES(?,?,?,?,?,'DIBUKA',?,?) ON CONFLICT(sesi_id) DO NOTHING",
+        "INSERT INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,dibuka_pada,mode) "
+        "VALUES(?,?,?,?,?,'DIBUKA',?,?, 'demo') ON CONFLICT(sesi_id) DO NOTHING",
         (sid, plant, line, tanggal, "1", token, core.now()),
     )
     for nm in NAMA_DEMO:
@@ -63,6 +66,10 @@ def sesi_baru(con, plant="Snack", line="Line 9"):
 
 def main():
     con = core.connect()
+    # Skema dashboard (manual_kasus, master line, dst.) harus tersedia di
+    # kedua mode sebelum hitungan akhir, termasuk query tanggal produksi.
+    import auth
+    auth.init_schema(con)
     ids = daftarkan(con)
     print(f"{len(ids)} sumber terdaftar. Membaca (read-only)…\n")
     total_t = total_u = 0
@@ -75,6 +82,13 @@ def main():
                   f"baris={r.get('baris',0):>5} karantina={r.get('karantina',0):>4}")
         else:
             print(f"  {sid:9s} GAGAL: {r.get('pesan')}")
+    if os.environ.get("DMS_DEMO", "1") == "1":
+        # install.bat menjalankan seed sebelum server Flask pertama kali aktif.
+        # Siapkan tabel dashboard lebih dulu agar database baru tidak gagal
+        # dengan "no such table: manual_kasus".
+        import demo_data
+        jumlah_dummy = demo_data.seed(con)
+        print(f"Data dummy dashboard     : {jumlah_dummy} baris baru (hari ini + 44 hari riwayat)")
     n = con.execute("SELECT COUNT(*) c FROM kasus").fetchone()["c"]
     q = con.execute("SELECT COUNT(*) c FROM karantina").fetchone()["c"]
     flagged = con.execute("SELECT COUNT(*) c FROM kasus WHERE flagged<>''").fetchone()["c"]
@@ -84,8 +98,11 @@ def main():
     tg = core.tanggal_tersedia(con)
     print(f"Tanggal tersedia         : {len(tg)} · terbaru {tg[0] if tg else '-'} · terlama {tg[-1] if tg else '-'}")
     sid = sesi_baru(con)
-    s = con.execute("SELECT * FROM sesi WHERE sesi_id=?", (sid,)).fetchone()
-    print(f"\nSesi demo: {sid} · token {s['token']} · {len(NAMA_DEMO)} nama absensi")
+    if sid:
+        s = con.execute("SELECT * FROM sesi WHERE sesi_id=?", (sid,)).fetchone()
+        print(f"\nSesi demo: {sid} · token {s['token']} · {len(NAMA_DEMO)} nama absensi")
+    else:
+        print("\nMode production: sesi dan nama demo tidak dibuat.")
     con.close()
 
 

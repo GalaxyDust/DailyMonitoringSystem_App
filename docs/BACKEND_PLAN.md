@@ -60,7 +60,7 @@ Prototipe berjalan di `app/`:
 |---|---|---|
 | API + server | `app/server.py` (386 baris) | ✅ Jalan, 12 route |
 | Inti data (parser, ingest, KPI) | `app/dms_core.py` (539 baris) | ✅ Jalan, teruji manual |
-| Basis data | SQLite di `app/var/dms.sqlite3` | ✅ Berisi 15.940 kasus nyata (dari `docs/reference/`) |
+| Basis data | SQLite di `app/var/dms.sqlite3` | ✅ Berisi 16.740 baris kasus nyata (dari `docs/reference/`) |
 | Skema | DDL di `dms_core.SCHEMA` (SQL) | ✅ 7 tabel, 2 indeks |
 | Seed | `app/seed_demo.py` | ✅ 9 sumber ter-ingest, sesi + 28 nama demo |
 | Pengawas folder | Thread di `server.py` | ✅ Poll 3 dtk, debounce 4 dtk, lewati `~$*.xlsx` |
@@ -69,7 +69,7 @@ Prototipe berjalan di `app/`:
 | Tests | — | ❌ Belum ada |
 | Deployment | — | ❌ Belum ada (dev lokal) |
 
-**Yang sudah membuktikan nilai:** ingest workbook asli (15.940 kasus), baca sheet tahan header bergeser,
+**Yang sudah membuktikan nilai:** ingest workbook asli (16.740 baris kasus), baca sheet tahan header bergeser,
 upsert idempoten (0 tambah / 0 ubah saat baca ulang), TV menyegar otomatis, gerbang absensi jalan.
 
 ---
@@ -218,7 +218,7 @@ Kelebihan untuk fase ini: tanpa server DB, mudah di-backup (salin 1 file), query
 
 ### 6.3 Prinsip integritas
 
-- **Idempoten:** `kunci_baris = sha(plant, divisi, tanggal, shift, line, lbn, masalah)`; baca ulang file = 0 dobel.
+- **Idempoten:** `kunci_dasar = sha(plant, divisi, tanggal, shift, line, lbn, masalah)`; baris dengan kunci dasar sama mendapat pembeda nomor baris Excel agar tidak saling menimpa; baca ulang file = 0 dobel.
 - **Retensi:** baris hilang dari Excel → `terhapus=1`, tidak pernah `DELETE` (≥ 5 tahun).
 - **Karantina bukan sampah:** selalu tersimpan dengan alasan + cuplikan; terlihat di `/admin`.
 - **Audit selalu ditulis** untuk aksi manusia (absensi, konfirmasi, buka ulang, sync manual).
@@ -413,7 +413,7 @@ DailyMonitoringSystem_App/
 | **M2** | Paritas fitur React = TV HTML (7 halaman, rotasi, gerbang Absensi Dulu, QR) | TV HTML bisa digantikan build React |
 | **M3** | Auth Entra ID (tahap C minimal C1–C3, termasuk **C1b A-02**) | Tulis tanpa token = 401; peran Supervisor/Admin berlaku; **Dashboard hanya PDCA/TL** (TV tanpa Dashboard) |
 | **M4** | Pilot Snack Line 9 (tahap A+B penuh, backup, runbook) | 1 minggu operasi tanpa insiden data |
-| **M5** | Produksi 3 plant + Delivery/Teknik onboard | 15.940+ kasus, semua divisi `tersinkron` |
+| **M5** | Produksi 3 plant + Delivery/Teknik onboard | 16.740+ baris kasus, semua divisi `tersinkron` |
 | **M6** | (Opsional) PostgreSQL & HA | Migrasi sesuai §6.4 |
 
 ---

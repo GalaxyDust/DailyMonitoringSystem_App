@@ -1,0 +1,809 @@
+"""Uji isolasi TV/QR: plant berasal dari kredensial, bukan query string."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "app"))
+os.environ.setdefault("DMS_DEMO", "1")
+os.environ.setdefault("DMS_SECRET_KEY", "test-tv-qr-security")
+
+import dms_core as core  # noqa: E402
+
+_tmp = tempfile.TemporaryDirectory(prefix="dms-tv-test-")
+core.DB_PATH = os.path.join(_tmp.name, "dms.sqlite3")
+
+import server  # noqa: E402
+import tv_auth  # noqa: E402
+
+
+class TvQrSecurityTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server.app.config.update(TESTING=True)
+
+    def setUp(self):
+        con = core.connect()
+        con.execute("DELETE FROM absensi")
+        con.execute("DELETE FROM sesi")
+        con.execute("DELETE FROM audit")
+        con.execute("DELETE FROM tv_kredensial")
+        con.commit()
+        con.close()
+        tv_auth.init_tv_auth()
+        self.client = server.app.test_client()
+
+    def _state(self, token, plant_query="", line="Line 9"):
+        return self.client.get(
+            f"/api/state?plant={plant_query}&line={line}&demo=1",
+            headers={"X-TV-Token": token},
+        )
+
+    def _login(self, role="admin", plant="EP"):
+        resp = self.client.post("/api/auth/login", json={
+            "role": role, "plant": plant,
+            "password": f"{role}-{plant.lower()}-123",
+        })
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        return resp.get_json()["csrf"]
+
+    def test_01_state_tanpa_kredensial_ditolak(self):
+        resp = self.client.get("/api/state?plant=EP")
+        self.assertEqual(resp.status_code, 401)
+
+    def test_02_plant_diambil_dari_token_bukan_query(self):
+        resp = self._state("tv-snack-123", "EP")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "Snack")
+        resp = self._state("tv-ep-123", "Snack")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+
+    def test_03_state_tidak_membocorkan_sumber_plant_lain(self):
+        resp = self._state("tv-ep-123", "Snack")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        halaman = json.dumps(data["halaman"])
+        self.assertNotIn("DEMO-SNACK", halaman)
+        self.assertNotIn("DEMO-NP", halaman)
+        self.assertNotIn("DEMO-DAIRY", halaman)
+
+    def test_03b_line_di_luar_master_ditolak(self):
+        self.assertEqual(self._state("tv-ep-123", line="Line 99").status_code, 400)
+
+    def test_03_cookie_tv_juga_tidak_memercayai_plant_query(self):
+        resp = self.client.get("/tv?token=tv-ep-123&line=Line%209")
+        self.assertEqual(resp.status_code, 302)
+        resp = self.client.get("/api/state?plant=Snack&line=Line%209&demo=1")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+
+    def test_04_qr_hanya_mengubah_sesinya_sendiri(self):
+        state = self._state("tv-ep-123", "Snack").get_json()
+        token = state["sesi"]["token"]
+        resp = self.client.post("/api/absensi", json={
+            "token": token, "nama": "Dhani", "status": "sakit", "plant": "Snack",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+        con = core.connect()
+        row = con.execute(
+            "SELECT s.plant, a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
+            "WHERE s.token=? AND a.nama='Dhani'", (token,),
+        ).fetchone()
+        con.close()
+        self.assertEqual((row["plant"], row["status"]), ("EP", "sakit"))
+        # Token QR bukan kredensial TV.
+        self.assertEqual(self._state(token).status_code, 401)
+
+    def test_05_qr_kedaluwarsa_ditolak(self):
+        token = self._state("tv-ep-123").get_json()["sesi"]["token"]
+        con = core.connect()
+        con.execute("UPDATE sesi SET qr_expires_at='2000-01-01 00:00:00' WHERE token=?", (token,))
+        con.commit()
+        con.close()
+        resp = self.client.post("/api/absensi", json={
+            "token": token, "nama": "Dhani", "status": "hadir",
+        })
+        self.assertEqual(resp.status_code, 410)
+        self.assertEqual(self.client.get(f"/s/{token}").status_code, 410)
+
+    def test_06_konfirmasi_qr_tidak_bisa_pindah_plant(self):
+        token = self._state("tv-snack-123").get_json()["sesi"]["token"]
+        resp = self.client.post("/api/konfirmasi", json={"token": token, "plant": "EP"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "Snack")
+        self.assertEqual(self.client.post(
+            "/api/konfirmasi", json={"token": token}
+        ).status_code, 409)
+
+    def test_07_absensi_tanpa_tv_atau_qr_ditolak(self):
+        resp = self.client.post("/api/absensi", json={
+            "nama": "Dhani", "status": "hadir", "plant": "EP", "line": "Line 9",
+        })
+        self.assertEqual(resp.status_code, 401)
+
+    def test_08_dashboard_legacy_state_tetap_terkunci_plant(self):
+        self._login("admin", "EP")
+        resp = self.client.get("/api/state?plant=Snack&line=Line%209&demo=1")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+        resp = self.client.get("/api/admin?plant=Snack")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["sumber"])
+        self.assertEqual({row["plant"] for row in data["sumber"]}, {"EP"})
+
+    def test_09_sync_tidak_bisa_memakai_sumber_plant_lain(self):
+        csrf = self._login("admin", "EP")
+        resp = self.client.post(
+            "/api/sync", json={"sumber_id": "SN-SHE"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 404)
+        resp = self.client.post("/api/sync", json={"sumber_id": "EP-SHE"})
+        self.assertEqual(resp.status_code, 403)
+
+    def test_10_buka_sesi_tidak_bisa_pindah_plant(self):
+        csrf = self._login("admin", "EP")
+        resp = self.client.post("/api/buka", json={"plant": "Snack", "line": "Line 9"})
+        self.assertEqual(resp.status_code, 403)
+        resp = self.client.post(
+            "/api/buka", json={"plant": "Snack", "line": "Line 9", "alasan": "uji"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        con = core.connect()
+        plants = {r["plant"] for r in con.execute("SELECT plant FROM sesi")}
+        con.close()
+        self.assertEqual(plants, {"EP"})
+
+    def test_11_rotasi_token_admin_csrf_dan_token_lama_mati(self):
+        csrf = self._login("admin", "EP")
+        resp = self.client.post("/api/dashboard/tv-tokens/rotasi", json={})
+        self.assertEqual(resp.status_code, 403)
+        resp = self.client.post(
+            "/api/dashboard/tv-tokens/rotasi", json={},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        token = resp.get_json()["token"]
+        anonim = server.app.test_client()
+        self.assertEqual(anonim.get(
+            "/api/state?line=Line%209", headers={"X-TV-Token": "tv-ep-123"}
+        ).status_code, 401)
+        self.assertEqual(anonim.get(
+            "/api/state?line=Line%209", headers={"X-TV-Token": token}
+        ).status_code, 200)
+
+    def test_12_dashboard_tv_tidak_berulang_redirect(self):
+        self._login("admin", "EP")
+        pertama = self.client.get("/tv?line=Line%209")
+        self.assertEqual(pertama.status_code, 302)
+        kedua = self.client.get("/tv?line=Line%209")
+        self.assertEqual(kedua.status_code, 200)
+        html = kedua.get_data(as_text=True)
+        self.assertIn("window.DMS_TV_TOKEN", html)
+        token = html.split("window.DMS_TV_TOKEN = ", 1)[1].split(";", 1)[0]
+        token = json.loads(token)
+        state = self.client.get(
+            "/api/state?line=Line%209", headers={"X-TV-Token": token}
+        )
+        self.assertEqual(state.status_code, 200)
+        self.assertEqual(state.get_json()["plant"], "EP")
+
+    def test_13_token_dicabut_tidak_hidup_lagi_setelah_init(self):
+        csrf = self._login("admin", "EP")
+        resp = self.client.post(
+            "/api/dashboard/tv-tokens/rotasi", json={},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        tv_auth.init_tv_auth()
+        anonim = server.app.test_client()
+        self.assertEqual(anonim.get(
+            "/api/state?line=Line%209", headers={"X-TV-Token": "tv-ep-123"}
+        ).status_code, 401)
+
+    def test_14_respons_sensitif_no_store(self):
+        resp = self._state("tv-ep-123")
+        self.assertEqual(resp.headers.get("Cache-Control"), "no-store")
+        self.assertEqual(resp.headers.get("Referrer-Policy"), "no-referrer")
+        self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+
+    def test_15_dashboard_menolak_line_luar_master(self):
+        self._login("admin", "EP")
+        resp = self.client.get(
+            "/api/dashboard/ringkasan?plant=EP&line=Line%20999&tanggal=2026-12-03"
+        )
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.get(
+            "/api/dashboard/ringkasan?plant=Snack&line=Line%209&tanggal=2026-12-03"
+        )
+        self.assertEqual(resp.status_code, 403)
+        resp = self.client.get(
+            "/api/dashboard/ringkasan?plant=EP&line=Line%209&tanggal=2026-12-03&shift=4"
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_16_absensi_dashboard_terikat_shift(self):
+        csrf = self._login("pdca", "EP")
+        satu = self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-03&shift=1"
+        ).get_json()
+        dua = self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-03&shift=2"
+        ).get_json()
+        self.assertNotEqual(satu["sesi"]["sesi_id"], dua["sesi"]["sesi_id"])
+        self.assertEqual((satu["shift"], dua["shift"]), ("1", "2"))
+        resp = self.client.post(
+            "/api/dashboard/absensi/status",
+            json={"plant": "EP", "line": "Line 9", "tanggal": "2026-12-03",
+                  "shift": "2", "nama": "Dhani", "status": "sakit"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        con = core.connect()
+        rows = con.execute(
+            "SELECT s.shift, a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
+            "WHERE a.nama='Dhani' AND s.tanggal='2026-12-03' AND s.line='Line 9'"
+        ).fetchall()
+        con.close()
+        status = {r["shift"]: r["status"] for r in rows}
+        self.assertEqual(status.get("1"), "hadir")
+        self.assertEqual(status.get("2"), "sakit")
+
+    def test_17_line_tanpa_kasus_tetap_dari_master(self):
+        self._login("admin", "EP")
+        resp = self.client.get(
+            "/api/dashboard/lini?plant=EP&tanggal=2000-01-01&shift=*"
+        )
+        self.assertEqual(resp.status_code, 200)
+        lines = resp.get_json()["lines"]
+        self.assertEqual({x["line"] for x in lines}, {"Line 9", "Line 10"})
+        self.assertTrue(all(x["status"] == "belum_diisi" for x in lines))
+        self.assertTrue(all(x["kpi"]["total"] == 0 for x in lines))
+
+    def test_18_roster_production_tidak_memakai_nama_demo(self):
+        from unittest.mock import patch
+        con = core.connect()
+        con.execute("DELETE FROM pegawai WHERE plant='EP'")
+        con.execute("INSERT INTO pegawai(plant,line,nama) VALUES('EP','Line 9','Andi')")
+        con.execute("INSERT INTO pegawai(plant,line,nama) VALUES('EP','*','Sari')")
+        con.commit()
+        with patch.dict(os.environ, {"DMS_DEMO": "0"}):
+            self.assertEqual(
+                set(core.roster_sesi(con, "EP", "Line 9")), {"Andi", "Sari"}
+            )
+            self.assertEqual(core.roster_sesi(con, "EP", "Line 10"), ["Sari"])
+        con.execute("DELETE FROM pegawai WHERE plant='EP'")
+        con.commit()
+        con.close()
+
+    def test_19_halaman_qr_hanya_absensi_sesi(self):
+        state = self._state("tv-ep-123", line="Line 9").get_json()
+        token = state["sesi"]["token"]
+        resp = self.client.get(f"/s/{token}")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Daftar kehadiran", html)
+        self.assertIn("Dhani", html)
+        self.assertIn("Shift 1", html)
+        self.assertNotIn('href="/admin"', html)
+        self.assertNotIn('href="/"', html)
+
+    def test_21_absensi_semua_line_hanya_baca_tanpa_sesi(self):
+        csrf = self._login("admin", "EP")
+        con = core.connect()
+        con.execute("DELETE FROM sesi")
+        con.commit()
+        con.close()
+
+        resp = self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=*&tanggal=2026-12-20&shift=1"
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["butuh_line"])
+        self.assertIsNone(data["sesi"])
+        self.assertEqual(set(data["line_tersedia"]), {"Line 9", "Line 10"})
+
+        for url, payload in (
+            ("/api/dashboard/absensi/status", {
+                "plant": "EP", "line": "*", "tanggal": "2026-12-20",
+                "shift": "1", "nama": "Dhani", "status": "sakit",
+            }),
+            ("/api/dashboard/absensi/konfirmasi", {
+                "plant": "EP", "line": "*", "tanggal": "2026-12-20", "shift": "1",
+            }),
+            ("/api/dashboard/absensi/buka", {
+                "plant": "EP", "line": "*", "tanggal": "2026-12-20",
+                "shift": "1", "alasan": "uji semua line",
+            }),
+        ):
+            resp = self.client.post(
+                url, json=payload, headers={"X-CSRF-Token": csrf},
+            )
+            self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True))
+
+        con = core.connect()
+        jumlah = con.execute("SELECT COUNT(*) c FROM sesi").fetchone()["c"]
+        con.close()
+        self.assertEqual(jumlah, 0)
+
+    def test_22_ringkasan_semua_line_tidak_membuat_sesi_bintang(self):
+        self._login("tl", "Snack")
+        resp = self.client.get(
+            "/api/dashboard/ringkasan?plant=Snack&line=*&tanggal=2026-12-20&shift=1"
+        )
+        self.assertEqual(resp.status_code, 200)
+        con = core.connect()
+        bintang = con.execute(
+            "SELECT COUNT(*) c FROM sesi WHERE line='*'"
+        ).fetchone()["c"]
+        con.close()
+        self.assertEqual(bintang, 0)
+
+    def test_23_tv_semua_line_tanpa_qr_dan_default_line_pertama(self):
+        resp = self.client.get(
+            "/api/state?line=*&demo=1", headers={"X-TV-Token": "tv-ep-123"}
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["butuh_line"])
+        self.assertIsNone(data["sesi"])
+        self.assertEqual(set(data["line_tersedia"]), {"Line 9", "Line 10"})
+
+        resp = self.client.post(
+            "/api/absensi",
+            json={"line": "*", "nama": "Dhani", "status": "hadir"},
+            headers={"X-TV-Token": "tv-ep-123"},
+        )
+        self.assertEqual(resp.status_code, 400)
+
+        resp = self.client.get(
+            "/api/state?demo=1", headers={"X-TV-Token": "tv-ep-123"}
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertEqual(data["line"], "Line 9")
+        self.assertFalse(data["butuh_line"])
+        self.assertTrue(data["sesi"]["token"])
+        self.assertEqual(data["sesi"]["line"], "Line 9")
+
+    def test_24_qr_sesi_semua_line_lama_tidak_berlaku(self):
+        con = core.connect()
+        con.execute(
+            "INSERT INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,"
+            "dibuka_pada,qr_expires_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            ("EP-*-2026-12-20-1", "EP", "*", "2026-12-20", "1", "DIBUKA",
+             "qr-semua-line", core.now(), tv_auth.expiry_qr()),
+        )
+        con.commit()
+        con.close()
+        self.assertEqual(self.client.get("/s/qr-semua-line").status_code, 404)
+        resp = self.client.post("/api/absensi", json={
+            "token": "qr-semua-line", "nama": "Dhani", "status": "sakit",
+        })
+        self.assertEqual(resp.status_code, 404)
+        resp = self.client.get(
+            "/qr/qr-semua-line.png", headers={"X-TV-Token": "tv-ep-123"}
+        )
+        self.assertEqual(resp.status_code, 404)
+
+    def test_26_mutasi_kasus_dan_upload_wajib_line_master(self):
+        import io
+        csrf = self._login("admin", "EP")
+        resp = self.client.post(
+            "/api/dashboard/kasus",
+            json={"plant": "EP", "line": "*", "divisi": "she",
+                  "tanggal": "2026-12-26", "masalah": "Kasus tanpa line"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 400)
+
+        csv = (
+            "tanggal,shift,line,lbn,masalah,status\n"
+            "2026-12-26,1,Line 999,LBN-X,Line di luar master,OPEN\n"
+        ).encode()
+        resp = self.client.post(
+            "/api/dashboard/upload/preview",
+            data={"plant": "EP", "divisi": "she",
+                  "file": (io.BytesIO(csv), "line-invalid.csv")},
+            content_type="multipart/form-data",
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertEqual(data["valid"], 0)
+        self.assertEqual(data["invalid"], 1)
+        self.assertIn("tidak terdaftar", data["errors"][0]["alasan"])
+        resp = self.client.post(
+            f"/api/dashboard/upload/{data['batch_id']}/commit",
+            json={}, headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_27_halaman_baca_tidak_membuat_sesi(self):
+        self._login("tl", "Snack")
+        con = core.connect()
+        con.execute("DELETE FROM sesi")
+        con.commit()
+        con.close()
+        for url in (
+            "/api/dashboard/ringkasan?plant=Snack&line=Line%209&tanggal=2026-12-22&shift=1",
+            "/api/dashboard/lini?plant=Snack&tanggal=2026-12-22&shift=1",
+        ):
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        con = core.connect()
+        self.assertEqual(con.execute("SELECT COUNT(*) c FROM sesi").fetchone()["c"], 0)
+        con.close()
+
+        resp = self.client.get(
+            "/api/dashboard/absensi?plant=Snack&line=Line%209&tanggal=2026-12-22&shift=1"
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()["sesi"])
+        con = core.connect()
+        self.assertEqual(con.execute("SELECT COUNT(*) c FROM sesi").fetchone()["c"], 1)
+        con.close()
+
+    def test_28_status_kpi_mengikuti_tanggal_filter(self):
+        self._login("admin", "EP")
+        resp = self.client.get(
+            "/api/dashboard/kpi?plant=EP&line=Line%209&tanggal=2000-01-01&shift=*"
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["pilar"])
+        status = {p["key"]: p["status"] for p in data["pilar"]}
+        self.assertEqual(status["she"], "belum_diisi")
+        self.assertEqual(status["quality"], "belum_diisi")
+        self.assertEqual(status["produksi"], "belum_diisi")
+        self.assertTrue(all(
+            p["status"] in {"belum_diisi", "menunggu_berkas"} for p in data["pilar"]
+        ))
+        self.assertTrue(all(p["jumlah"] == 0 for p in data["pilar"]))
+
+    def test_29_tv_production_tidak_memutar_tanggal_demo(self):
+        from unittest.mock import patch
+        con = core.connect()
+        con.execute(
+            "INSERT INTO kasus(kunci_baris,sumber_id,plant,line,divisi,tanggal,"
+            "shift,lbn,masalah,status,terhapus) VALUES(?,?,?,?,?,?,?,?,?,?,0)",
+            ("UJI-DEMO-TUA", "DEMO-EP-SHE", "EP", "Line 9", "she",
+             "2000-01-01", "1", "LBN-UJI", "Data uji tanggal lama", "OPEN"),
+        )
+        con.commit()
+        con.close()
+        try:
+            with patch.dict(os.environ, {"DMS_DEMO": "0"}):
+                resp = self.client.get(
+                    "/api/state?line=Line%209&demo=1",
+                    headers={"X-TV-Token": "tv-ep-123"},
+                )
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertEqual(data["tanggal"], data["hari_ini"])
+            self.assertFalse(data["demo"])
+        finally:
+            con = core.connect()
+            con.execute("DELETE FROM kasus WHERE kunci_baris='UJI-DEMO-TUA'")
+            con.commit()
+            con.close()
+
+    def test_30_login_gagal_teraudit_tanpa_password(self):
+        resp = self.client.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "salah-sekali",
+        })
+        self.assertEqual(resp.status_code, 401)
+        self._login("admin", "EP")
+        resp = self.client.get("/api/dashboard/audit?plant=EP")
+        self.assertEqual(resp.status_code, 200)
+        rows = resp.get_json()["rows"]
+        gagal = [r for r in rows if r["aksi"] == "login_gagal"]
+        self.assertTrue(gagal)
+        self.assertEqual(gagal[0]["plant"], "EP")
+        self.assertNotIn("salah-sekali", gagal[0]["rinci"])
+
+    def test_31_password_awal_production_acak(self):
+        from unittest.mock import patch
+        import auth
+        with patch.dict(os.environ, {"DMS_DEMO": "0"}, clear=False):
+            os.environ.pop("DMS_TL_EP_PASSWORD", None)
+            rows = auth._akun_awal()
+        tl_ep = next(r for r in rows if r[0] == "tl" and r[1] == "EP")
+        self.assertTrue(tl_ep[4])
+        self.assertNotEqual(tl_ep[3], "tl-ep-123")
+        self.assertGreaterEqual(len(tl_ep[3]), 12)
+
+    def test_32_demo_seed_melengkapi_hari_ini_semua_plant(self):
+        import datetime as dt
+        import demo_data
+        import auth
+        hari_ini = dt.date.today().isoformat()
+        con = core.connect()
+        con.execute(
+            "DELETE FROM manual_kasus WHERE plant='Dairy' AND divisi='teknik' "
+            "AND tanggal=? AND sumber='demo'", (hari_ini,),
+        )
+        con.commit()
+        demo_data.seed(con)
+        for plant in auth.PLANTS:
+            jumlah = con.execute(
+                "SELECT COUNT(*) c FROM manual_kasus "
+                "WHERE plant=? AND tanggal=? AND sumber='demo'",
+                (plant, hari_ini),
+            ).fetchone()["c"]
+            sumber = con.execute(
+                "SELECT COUNT(*) c FROM sumber WHERE plant=? AND sumber_id LIKE 'DEMO-%'",
+                (plant,),
+            ).fetchone()["c"]
+            self.assertGreater(jumlah, 0, plant)
+            self.assertEqual(sumber, 5, plant)
+        con.close()
+
+    def test_33_tv_demo_memakai_dummy_hari_ini(self):
+        resp = self._state("tv-ep-123")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["demo"])
+        self.assertEqual(data["tanggal"], data["hari_ini"])
+        self.assertTrue(data["halaman"])
+        self.assertTrue(all(h["status"] == "tersinkron" for h in data["halaman"]))
+        self.assertTrue(any(h["jumlah"] > 0 for h in data["halaman"]))
+        resp = self.client.get(
+            "/api/state?line=Line%209&tanggal=2026-12-28&demo=1",
+            headers={"X-TV-Token": "tv-ep-123"},
+        )
+        data = resp.get_json()
+        self.assertEqual(data["tanggal"], "2026-12-28")
+        self.assertEqual(data["sesi"]["tanggal"], "2026-12-28")
+
+    def test_34_demo_request_setelah_ganti_hari_mengisi_semua_plant(self):
+        import datetime as dt
+        import auth
+        hari_ini = dt.date.today().isoformat()
+        con = core.connect()
+        con.execute(
+            "DELETE FROM manual_kasus WHERE tanggal=? AND sumber='demo'", (hari_ini,)
+        )
+        con.commit()
+        con.close()
+
+        # Request dashboard pertama setelah rollover memicu pelengkapan data;
+        # tidak perlu restart server atau memanggil seed secara manual.
+        for plant in auth.PLANTS:
+            self._login("admin", plant)
+            resp = self.client.get(
+                f"/api/dashboard/ringkasan?plant={plant}&line=*&tanggal={hari_ini}&shift=*"
+            )
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertTrue(data["demo"])
+            self.assertGreater(data["kpi"]["total"], 0, plant)
+            self.assertEqual(len(data["pilar"]), 5, plant)
+            self.assertTrue(
+                all(p["status"] == "tersinkron" for p in data["pilar"]), plant
+            )
+
+        resp = self._state("tv-dairy-123")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertEqual(data["tanggal"], hari_ini)
+        self.assertTrue(all(h["status"] == "tersinkron" for h in data["halaman"]))
+        self.assertTrue(all(h["jumlah"] > 0 for h in data["halaman"]))
+
+    def test_35d_tanggal_tersedia_mengikuti_plant_dan_line(self):
+        self._login("admin", "EP")
+        resp = self.client.get(
+            "/api/dashboard/tanggal-tersedia?plant=EP&line=Line%209"
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["plant"], "EP")
+        self.assertEqual(data["line"], "Line 9")
+        self.assertTrue(data["tanggal"])
+        self.assertEqual(data["terakhir"], data["tanggal"][0])
+        self.assertEqual(
+            self.client.get(
+                "/api/dashboard/tanggal-tersedia?plant=EP&line=Line%2099"
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/api/dashboard/tanggal-tersedia?plant=Snack&line=Line%209"
+            ).status_code,
+            403,
+        )
+
+    def test_35e_url_browser_tak_dikenal_tetap_masuk_spa(self):
+        resp = self.client.get(
+            "/halaman-tidak-dikenal", headers={"Accept": "text/html"}
+        )
+        self.assertEqual(resp.status_code, 200)
+        resp.close()
+        api = self.client.get(
+            "/api/tidak-dikenal", headers={"Accept": "text/html"}
+        )
+        self.assertEqual(api.status_code, 404)
+        self.assertTrue(api.is_json)
+
+    def test_35_seed_tidak_aktif_di_production(self):
+        from unittest.mock import patch
+        import demo_data
+        con = core.connect()
+        with patch.dict(os.environ, {"DMS_DEMO": "0"}, clear=False):
+            self.assertEqual(demo_data.seed(con), 0)
+            self.assertEqual(demo_data.pastikan_hari_ini(con), 0)
+        con.close()
+
+    def test_35c_label_demo_tv_tidak_dapat_dimatikan_lewat_query(self):
+        resp = self.client.get(
+            "/api/state?line=Line%209&demo=0",
+            headers={"X-TV-Token": "tv-dairy-123"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["demo"])
+        self.assertEqual(data["tanggal"], data["hari_ini"])
+        self.assertTrue(data["halaman"])
+        self.assertTrue(all(h["status"] == "tersinkron" for h in data["halaman"]))
+        self.assertTrue(all(h["jumlah"] > 0 for h in data["halaman"]))
+
+    def test_35b_seed_idempoten_dan_tidak_menghidupkan_soft_delete(self):
+        import datetime as dt
+        import demo_data
+        hari_ini = dt.date.today().isoformat()
+        con = core.connect()
+        hitung = lambda: con.execute(
+            "SELECT COUNT(*) c FROM manual_kasus WHERE sumber='demo'"
+        ).fetchone()["c"]
+        awal = hitung()
+        self.assertEqual(demo_data.pastikan_hari_ini(con), 0)
+        self.assertEqual(demo_data.seed(con), 0)
+        self.assertEqual(hitung(), awal)
+
+        ids = [r["id"] for r in con.execute(
+            "SELECT id FROM manual_kasus WHERE plant='Snack' AND divisi='she' "
+            "AND tanggal=? AND sumber='demo'", (hari_ini,),
+        )]
+        self.assertTrue(ids)
+        con.execute(
+            "UPDATE manual_kasus SET terhapus=1 WHERE plant='Snack' AND divisi='she' "
+            "AND tanggal=? AND sumber='demo'", (hari_ini,),
+        )
+        con.commit()
+        try:
+            self.assertEqual(demo_data.pastikan_hari_ini(con), 0)
+            self.assertEqual(hitung(), awal)
+        finally:
+            con.execute(
+                "UPDATE manual_kasus SET terhapus=0 WHERE plant='Snack' AND divisi='she' "
+                "AND tanggal=? AND sumber='demo'", (hari_ini,),
+            )
+            con.commit()
+            con.close()
+
+    def test_35c_seed_awal_database_baru_tidak_membutuhkan_server(self):
+        """install.bat dapat seed sebelum Flask pernah dijalankan."""
+        import seed_demo
+        tmp = tempfile.TemporaryDirectory(prefix="dms-seed-baru-")
+        db_lama = core.DB_PATH
+        daftarkan_lama = seed_demo.daftarkan
+        try:
+            core.DB_PATH = os.path.join(tmp.name, "lokal.sqlite3")
+            seed_demo.daftarkan = lambda con: []
+            seed_demo.main()
+            con = core.connect()
+            total = con.execute(
+                "SELECT COUNT(*) c FROM manual_kasus WHERE sumber='demo'"
+            ).fetchone()["c"]
+            kombinasi = con.execute(
+                "SELECT COUNT(*) c FROM ("
+                "SELECT plant,divisi FROM manual_kasus WHERE sumber='demo' "
+                "GROUP BY plant,divisi)"
+            ).fetchone()["c"]
+            con.close()
+            self.assertGreater(total, 0)
+            self.assertEqual(kombinasi, 20)
+        finally:
+            seed_demo.daftarkan = daftarkan_lama
+            core.DB_PATH = db_lama
+            tmp.cleanup()
+
+    def test_36_panel_admin_terproteksi_dan_tidak_ditautkan_dari_tv(self):
+        tamu = server.app.test_client()
+        resp = tamu.get("/admin")
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].endswith("/dashboard/sinkronisasi"))
+
+        self._login("tl", "EP")
+        resp = self.client.get("/admin")
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.headers["Location"].endswith("/dashboard"))
+
+        self._login("admin", "EP")
+        resp = self.client.get("/admin")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Panel sinkronisasi Excel", resp.get_data(as_text=True))
+
+        resp = self.client.get("/tv?token=tv-ep-123&line=Line%209")
+        self.assertEqual(resp.status_code, 302)
+        resp = self.client.get("/tv?line=Line%209")
+        html = resp.get_data(as_text=True)
+        self.assertNotIn('href="/admin"', html)
+        self.assertIn("tv.js?v=3", html)
+
+    def test_37_status_dinas_luar_konsisten_di_dashboard_tv_qr(self):
+        csrf = self._login("admin", "EP")
+        state = self._state("tv-ep-123").get_json()
+        token = state["sesi"]["token"]
+        resp = self.client.post(
+            "/api/dashboard/absensi/status",
+            json={"plant": "EP", "line": "Line 9", "tanggal": state["hari_ini"],
+                  "shift": "1", "nama": "Dhani", "status": "dinas luar"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        state = self._state("tv-ep-123").get_json()
+        nama = {n["nama"]: n["status"] for n in state["absensi"]["nama"]}
+        self.assertEqual(nama["Dhani"], "dinas luar")
+        self.assertEqual(state["absensi"]["hitung"]["dinas luar"], 1)
+
+        resp_js = self.client.get("/static/tv.js")
+        js = resp_js.get_data(as_text=True)
+        resp_js.close()
+        self.assertIn(
+            "const SIKLUS = ['hadir', 'sakit', 'izin', 'dinas luar', "
+            "'alpa', 'terlambat', 'belum pasti'];", js,
+        )
+        html = self.client.get(f"/s/{token}").get_data(as_text=True)
+        self.assertIn(
+            "const siklus = ['hadir','sakit','izin','dinas luar',"
+            "'alpa','terlambat','belum pasti'];", html,
+        )
+        self.assertIn("Dinas luar", html)
+
+    def test_25_tv_route_tanpa_line_memakai_line_pertama(self):
+        resp = self.client.get(
+            "/tv?token=tv-ep-123", follow_redirects=True
+        )
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("window.DMS_TV_LINE", html)
+        self.assertIn('"Line 9"', html)
+
+    def test_20_mutasi_absensi_validasi_nama_dan_konfirmasi_ulang(self):
+        csrf = self._login("admin", "EP")
+        basis = {"plant": "EP", "line": "Line 9", "tanggal": "2026-12-05", "shift": "3"}
+        self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-05&shift=3"
+        )
+        resp = self.client.post(
+            "/api/dashboard/absensi/status",
+            json={**basis, "nama": "Tidak Terdaftar", "status": "sakit"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 404)
+        resp = self.client.post(
+            "/api/dashboard/absensi/konfirmasi", json=basis,
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        resp = self.client.post(
+            "/api/dashboard/absensi/konfirmasi", json=basis,
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 409)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

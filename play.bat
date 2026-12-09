@@ -2,41 +2,99 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-rem --- Port (default 8000): play.bat [port] ---
+rem --- Port opsional: play.bat [port], default 8000 ---
 set "PORT=%~1"
 if not defined PORT set "PORT=8000"
-
-title DMS - Daily Monitoring System (port %PORT%)
-
-rem --- Cari Python 3 (sama seperti install.bat) ---
-set "PY="
-where py >nul 2>nul && set "PY=py -3"
-if not defined PY (where python >nul 2>nul && set "PY=python")
-if not defined PY (
-  echo [ERROR] Python 3 tidak ditemukan di PATH. Jalankan install.bat dulu.
+echo %PORT%| findstr /r /x "[0-9][0-9]*" >nul
+if errorlevel 1 (
+  echo [ERROR] Port tidak valid: "%PORT%"
+  echo         Contoh: play.bat 8000
   pause
   exit /b 1
 )
 
-rem --- Dependency belum terpasang? Jalankan install.bat dulu ---
-%PY% -c "import flask" >nul 2>nul
+title DMS - Mode Lokal (port %PORT%)
+
+rem --- Mode lokal selalu memakai data demo dan database terpisah ---
+set "DMS_DEMO=1"
+set "DMS_DB_PATH=app\var\dms-lokal.sqlite3"
+set "PY=.venv\Scripts\python.exe"
+
+rem --- Instalasi otomatis bila script ini dijalankan lebih dulu ---
+if not exist "%PY%" (
+  echo [INFO] Instalasi lokal belum ada. Menjalankan install.bat ...
+  echo.
+  call install.bat
+  if errorlevel 1 exit /b 1
+)
+if not exist "%PY%" (
+  echo [ERROR] Python virtual environment tidak ditemukan setelah install.
+  pause
+  exit /b 1
+)
+
+"%PY%" -c "import flask, openpyxl, qrcode, PIL" >nul 2>nul
 if errorlevel 1 (
-  echo Dependency belum terpasang - menjalankan install.bat ...
+  echo [INFO] Dependency Python belum lengkap. Menjalankan install.bat ...
+  echo.
   call install.bat
   if errorlevel 1 exit /b 1
 )
 
-rem --- Buka browser ~2 detik kemudian (server sempat start dulu) ---
-start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:%PORT%/"
+where node >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] Node.js tidak ditemukan. Jalankan install.bat setelah memasang Node.js 22 LTS.
+  pause
+  exit /b 1
+)
+where npm >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] npm tidak ditemukan. Jalankan install.bat setelah memperbaiki Node.js.
+  pause
+  exit /b 1
+)
+if not exist "node_modules" (
+  echo [INFO] Dependency frontend belum ada. Menjalankan install.bat ...
+  echo.
+  call install.bat
+  if errorlevel 1 exit /b 1
+)
+
+rem --- Build setiap start agar tampilan lokal selalu mengikuti source terbaru ---
+echo [1/2] Menyiapkan dashboard React ...
+call npm run build
+if errorlevel 1 (
+  echo.
+  echo [ERROR] Build dashboard gagal. Jalankan install.bat lalu coba lagi.
+  pause
+  exit /b 1
+)
 
 echo.
 echo ============================================================
-echo   DMS berjalan di  http://localhost:%PORT%/   (bind 0.0.0.0:%PORT%)
-echo     TV lantai  : http://localhost:%PORT%/
-echo     Admin      : http://localhost:%PORT%/admin
-echo     Health     : http://localhost:%PORT%/healthz
+echo   DMS LOKAL BERJALAN
+echo.
+echo   Dashboard : http://localhost:%PORT%/login
+echo   TV        : http://localhost:%PORT%/tv
+echo   Health    : http://localhost:%PORT%/healthz
+echo.
+echo   Mode      : DMS_DEMO=1 / DATA DUMMY
+echo   Database  : app\var\dms-lokal.sqlite3
+echo   Login     : ^<role^>-^<plant^>-123  ^(contoh: admin-snack-123^)
+echo.
 echo   Tekan CTRL+C untuk berhenti.
 echo ============================================================
 echo.
-set "PORT=%PORT%"
-%PY% app\server.py
+
+rem --- Buka browser setelah server sempat start ---
+start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:%PORT%/login"
+
+echo [2/2] Menjalankan server Flask ...
+"%PY%" app\server.py
+if errorlevel 1 (
+  echo.
+  echo [ERROR] Server lokal berhenti karena kesalahan. Baca pesan di atas.
+  pause
+  exit /b 1
+)
+exit /b 0

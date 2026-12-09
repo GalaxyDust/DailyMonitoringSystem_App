@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DMS · TV Lantai — satu divisi per layar</title>
-<link rel="stylesheet" href="/static/tv.css">
+<link rel="stylesheet" href="/static/tv.css?v=3">
 </head>
 <body>
 <div id="wrap">
@@ -31,7 +31,7 @@
       <div class="f-left">
         <span class="dot"></span>
         <b id="f-sync">—</b>
-        <span class="f-badge" id="f-src">SUMBER: EXCEL</span>
+        <span class="f-badge" id="f-src">SUMBER: —</span>
         <span id="f-extra">—</span>
       </div>
       <div class="f-right">
@@ -41,10 +41,14 @@
     </footer>
   </div>
 </div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="hint">
-  <b>←/→</b> pindah halaman · <b>spasi</b> jeda · <b>A</b> absensi · <b>S</b> sinkron sekarang ·
-  <a href="/admin" target="_blank">panel sinkron</a>
+  <b>←/→</b> pindah divisi · <b>↑/↓</b> halaman kasus · <b>spasi</b> jeda · <b>A</b> absensi · <b>S</b> sinkron sekarang
 </div>
-<script src="/static/tv.js"></script>
+<script>
+window.DMS_TV_TOKEN = {{ tv_token|tojson }};
+window.DMS_TV_LINE = {{ tv_line|tojson }};
+</script>
+<script src="/static/tv.js?v=3"></script>
 </body>
 </html>

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMS · Akses TV</title>
+<style>
+:root{--navy:#1B2C57;--teal:#2E868C;--grey:#5C6472;--rule:#DDE2EA;--soft:#F4F6FA;--red:#B02F2F}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--soft);color:#1E2430;min-height:100vh;display:grid;place-items:center;padding:20px}
+.card{width:min(440px,100%);background:#fff;border:1px solid var(--rule);border-radius:16px;padding:26px;box-shadow:0 16px 40px rgba(27,44,87,.08)}
+h1{font-size:22px;color:var(--navy)} .sub{font-size:13px;color:var(--grey);line-height:1.55;margin:8px 0 20px}
+label{display:block;font-size:12px;font-weight:700;color:var(--navy);margin-bottom:7px}
+input{width:100%;padding:13px 14px;border:1px solid var(--rule);border-radius:9px;font:inherit;font-size:14px}
+button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:9px;background:var(--teal);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.error{background:#FBE9E7;border:1px solid #E5B4AE;color:var(--red);border-radius:9px;padding:11px;font-size:12.5px;line-height:1.45;margin-bottom:14px}
+.note{font-size:12px;color:var(--grey);line-height:1.55;margin-top:16px}.note a{color:var(--teal)}
+code{background:var(--soft);padding:2px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>Akses TV DMS</h1>
+  <p class="sub">Masukkan token TV plant. Plant dan hak akses ditentukan server dari token ini; parameter <code>?plant=</code> tidak lagi menjadi identitas.</p>
+  {% if error %}<div class="error">{{ error }}</div>{% endif %}
+  <form method="post" action="/tv/auth">
+    <input type="hidden" name="line" value="{{ line }}">
+    <label for="token">Token TV plant</label>
+    <input id="token" name="token" type="password" required autocomplete="off" placeholder="Token dari Admin plant">
+    <button type="submit">Buka tampilan TV</button>
+  </form>
+  <p class="note">Token dipasang sekali pada perangkat TV dan disimpan sebagai cookie HttpOnly. Untuk membuka dari akun dashboard, gunakan tombol <b>TV lini</b>. <a href="/login">Login dashboard</a></p>
+</main>
+</body>
+</html>

@@ -321,8 +321,9 @@ Setelah file berada di OneDrive/SharePoint, pemicunya memilih salah satu:
 Keduanya menghasilkan **peristiwa yang sama** (`file_berubah`), jadi pipeline di §5.2 tidak berubah
 bila pemicunya diganti. Opsi 2 dan 3 juga menghasilkan peristiwa yang sama.
 
-> Bukti tenant M365 sudah dipakai: 831 sel PIC di `Resume SHE` EP berisi tautan
-> `garudafood365.sharepoint.com`. Jadi Opsi 1 tidak menuntut pengadaan baru.
+> Bukti tenant M365 sudah dipakai: 831 sel **Picture Before** di `Resume SHE` EP berisi tautan
+> `garudafood365.sharepoint.com`. URL tersebut adalah foto, bukan PIC. Jadi Opsi 1 tidak menuntut
+> pengadaan baru.
 
 ### 5.2 Pipeline ingest (sama untuk semua opsi)
 
@@ -345,14 +346,15 @@ bila pemicunya diganti. Opsi 2 dan 3 juga menghasilkan peristiwa yang sama.
 Kolom `No` di Excel bisa dinomori ulang, jadi **jangan** dipakai sebagai kunci.
 
 ```
-kunci_baris = hash(plant, sheet, tanggal, shift, line_norm, lbn_norm, problem_norm)
+kunci_dasar = hash(plant, sheet, tanggal, shift, line_norm, lbn_norm, problem_norm)
+kunci_baris = kunci_dasar + pembeda nomor baris bila kunci_dasar sama
 sidik_isi   = hash(seluruh kolom yang dipetakan)
 ```
 
 - `kunci_baris` sama + `sidik_isi` beda → **perbarui** (dan catat di audit: sumber Excel).
 - `kunci_baris` baru → **tambah**.
 - Baris hilang dari Excel → **tandai terhapus di sumber**, jangan hapus permanen (retensi ≥5 th).
-- Dua baris berkunci sama dalam satu sheet → masuk karantina "duplikat", Admin yang memutuskan.
+- Dua baris dengan tanggal/problem sama tidak boleh saling menimpa; baris tambahan memperoleh pembeda nomor baris Excel agar tetap terbaca sebagai kasus terpisah.
 
 ### 5.4 Excel tidak pernah dibekukan — pembagian kepemilikan kolom
 
@@ -384,7 +386,7 @@ Konsekuensi yang harus dipegang:
 
 | Masalah | Bukti | Penanganan ingest |
 |---|---|---|
-| PIC berisi URL, bukan nama | 831 sel di `Resume SHE` EP | tandai `PIC tidak valid`, minta nama; jangan tebak |
+| PIC berisi URL, bukan nama | Aturan validasi bila ditemukan di kolom PIC | tandai `PIC tidak valid`, minta nama; jangan tebak. Pada workbook EP, 831 URL berada di Picture Before sehingga tidak memicu flag ini |
 | Nama line tidak seragam | `ws l02` vs `2`; `3&7`; `2,3,4,5,6,7,8` | tabel alias per plant; gabungan multi-line dipecah jadi relasi |
 | Sel error rumus | 153 sel (`#VALUE!`, `#REF!`, `#DIV/0!`) | baca `data_only`; error → kosong + flagged |
 | Ringkasan ≠ tabel | QC EP 993 vs 2.338 | **abaikan sheet rekap**, hitung dari baris kasus |
@@ -499,8 +501,10 @@ Rancangan ini sudah dibuktikan sebagian oleh prototipe di **`app/`** (lihat `app
 parser tahan geser header, upsert idempoten, karantina, pengawas folder, TV per divisi dengan KPI
 dihitung dari log kasus, absensi sebagai gerbang, dan QR sesi yang bisa dipindai.
 
-Hasil baca 9 berkas-divisi (3 plant × SHE/QC/Produksi): **15.940 kasus**, header terdeteksi otomatis
-pada baris 17/19/24/25, **61 baris dikarantina**, **708 baris bertanda** karena PIC berisi tautan.
+Hasil baca 9 berkas-divisi (3 plant × SHE/QC/Produksi): **16.740 baris kasus**, header terdeteksi otomatis
+pada baris 17/19/24/25, **61 baris dikarantina**. Setelah pemetaan header diperbaiki, **0 baris
+memperoleh flag PIC tautan palsu**; 831 URL yang sebelumnya dianggap PIC ternyata berada di kolom
+**Picture Before**.
 Delivery & Teknik menampilkan "menunggu berkas" karena berkasnya belum diserahkan — bukan angka karangan.
 
 ---

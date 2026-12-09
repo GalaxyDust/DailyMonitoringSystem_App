@@ -17,9 +17,16 @@ import os
 import re
 import sqlite3
 import unicodedata
+import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(ROOT, "app", "var", "dms.sqlite3")
+_db_env = os.environ.get("DMS_DB_PATH", "").strip()
+if _db_env:
+    # Jalur relatif dihitung dari root repo agar script lokal/produksi dapat
+    # memakai database terpisah tanpa mengubah source code.
+    DB_PATH = _db_env if os.path.isabs(_db_env) else os.path.join(ROOT, _db_env)
+else:
+    DB_PATH = os.path.join(ROOT, "app", "var", "dms.sqlite3")
 
 DIVISI = [
     ("she", "SHE / SAFETY", "#B02F2F"),
@@ -56,7 +63,8 @@ CREATE TABLE IF NOT EXISTS ingest_log (
 );
 CREATE TABLE IF NOT EXISTS sesi (
     sesi_id TEXT PRIMARY KEY, plant TEXT, line TEXT, tanggal TEXT, shift TEXT,
-    status TEXT DEFAULT 'DIBUKA', token TEXT, dibuka_pada TEXT, dikonfirmasi_pada TEXT
+    status TEXT DEFAULT 'DIBUKA', token TEXT, dibuka_pada TEXT, dikonfirmasi_pada TEXT,
+    mode TEXT NOT NULL DEFAULT 'demo'
 );
 CREATE TABLE IF NOT EXISTS absensi (
     sesi_id TEXT, nama TEXT, status TEXT DEFAULT 'hadir',
@@ -169,6 +177,33 @@ def norm_line(v):
     return norm_text(v) or "-"
 
 
+def roster_sesi(con, plant, line="*"):
+    """Daftar nama untuk satu sesi absensi, tanpa mengarang pegawai production.
+
+    Mode demo memakai nama contoh. Di luar demo, nama hanya berasal dari master
+    ``pegawai`` pada plant dan line terkait. Jika master belum diisi, hasilnya
+    kosong dan UI wajib menampilkan empty state.
+    """
+    if os.environ.get("DMS_DEMO", "1") == "1":
+        from seed_demo import NAMA_DEMO
+        return list(NAMA_DEMO)
+    try:
+        if line == "*":
+            rows = con.execute(
+                "SELECT DISTINCT nama FROM pegawai WHERE plant=? AND aktif=1 ORDER BY nama",
+                (plant,),
+            ).fetchall()
+        else:
+            rows = con.execute(
+                "SELECT DISTINCT nama FROM pegawai WHERE plant=? AND aktif=1 "
+                "AND line IN (?, '*') ORDER BY nama",
+                (plant, line),
+            ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    return [r["nama"] for r in rows]
+
+
 def is_url(v):
     return "http://" in str(v).lower() or "https://" in str(v).lower() or "sharepoint" in str(v).lower()
 
@@ -183,14 +218,20 @@ ALIASES = [
     ("line", ("line",)),
     ("lbn", ("lbn name", "lbn")),
     ("area", ("location", "area")),
-    ("kategori", ("category safety", "category", "kategori")),
+    # Category Problem harus dipetakan sebelum alias umum "category" agar
+    # tidak tertukar dengan Category Safety.
+    ("category_problem", ("category problem",)),
+    ("kategori", ("category safety", "kategori safety", "category", "kategori")),
     ("prioritas", ("priority level", "priority")),
     ("masalah", ("problem statement", "problem", "masalah")),
     ("validasi", ("validasi hasil pengecekan qcp", "validasi")),
     ("dt_min", ("dt (min)", "dt(min)", "dt min")),
     ("sebab", ("rootcause", "root cause", "sebab")),
     ("tindakan", ("corrective or preventive action", "corrective", "action plan", "tindakan")),
+    ("tindakan_detail", ("detail action plan", "action plan detail", "uraian tindakan")),
     ("due", ("due date", "due")),
+    ("foto_before", ("picture before",)),
+    ("foto_after", ("picture after",)),
     ("pic", ("pic",)),
     ("progress", ("progress",)),
     ("status", ("status",)),
@@ -202,24 +243,77 @@ ALIASES = [
     ("am", ("am",)),
     ("crmo", ("crmo",)),
     ("training", ("training",)),
-    ("foto_before", ("picture before",)),
-    ("foto_after", ("picture after",)),
+    ("near_miss", ("near miss", "nearmiss")),
+    ("jenis_paparan", ("jenis paparan", "paparan")),
+    ("operator", ("nama operator", "operator")),
 ]
+
+
+def _alias_cocok(key, alias):
+    """Cocokkan nama header tanpa membuat PIC menangkap Picture Before.
+
+    Alias boleh diikuti spasi atau tanda baca pembuka subjudul, tetapi tidak
+    boleh menjadi awalan kata lain (pic != picture, pm != pmxxxx).
+    """
+    if not key or not alias:
+        return False
+    if key == alias:
+        return True
+    if not key.startswith(alias):
+        return False
+    return key[len(alias)] in " (/:_-."
 
 
 def map_columns(header_row):
     """Kembalikan {kolom_kanonik: index} dari satu baris header apa pun."""
     keys = [header_key(c) for c in header_row]
     out = {}
-    for canon, prefixes in ALIASES:
-        for p in prefixes:
-            for i, k in enumerate(keys):
-                if k.startswith(p) and i not in out.values():
-                    out[canon] = i
-                    break
+    terpakai = set()
+    for canon, aliases in ALIASES:
+        for alias in aliases:
+            for i, key in enumerate(keys):
+                if i in terpakai or not _alias_cocok(key, alias):
+                    continue
+                out[canon] = i
+                terpakai.add(i)
+                break
             if canon in out:
                 break
     return out
+
+
+def map_columns_span(header_row, merge_ranges=()):
+    """Peta kolom kanonik ke seluruh sel di bawah header gabungan.
+
+    Workbook DMS menggabungkan header seperti ``Action Plan`` (N:O), sehingga
+    nilai pada kolom lanjutan adalah bagian dari field yang sama, bukan kolom
+    yang boleh diabaikan.
+    """
+    dasar = map_columns(header_row)
+    spans = {kanon: [index] for kanon, index in dasar.items()}
+    for awal, akhir in merge_ranges:
+        for kanon, index in dasar.items():
+            if index == awal - 1:
+                spans[kanon] = list(range(awal - 1, akhir))
+    return spans
+
+
+def merged_header_ranges(wb, ws, baris_header):
+    """Rentang header horizontal pada baris header dari worksheet read-only."""
+    try:
+        from openpyxl.utils.cell import range_boundaries
+
+        root = ET.fromstring(wb._archive.read(ws._worksheet_path))
+        ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+        hasil = []
+        for sel in root.findall(".//m:mergeCells/m:mergeCell", ns):
+            min_col, min_row, max_col, max_row = range_boundaries(sel.attrib["ref"])
+            if min_row == max_row == baris_header and max_col > min_col:
+                hasil.append((min_col, max_col))
+        return hasil
+    except (AttributeError, KeyError, ET.ParseError):
+        # Format/workbook lain tetap dapat dibaca sebagai kolom tunggal.
+        return []
 
 
 def find_header(ws, max_row=60):
@@ -247,8 +341,84 @@ def pick_sheet(wb, hinted):
     return wb.sheetnames[0]
 
 
-def read_rows(path, sheet_hint=None):
-    """Baca satu berkas divisi -> (nama_sheet, baris_header, [dict], [karantina])."""
+PAPARAN_POLA = [
+    ("Radiasi", r"radiasi|x[\s-]?ray|sinar\s*x"),
+    # "panas" pada problem statement adalah penanda paparan panas. Jangan
+    # membatasi ke frasa "paparan panas" karena workbook juga menulis
+    # "terkena panas", "tersengat panas", "suhu panas", dan "permukaan panas".
+    ("Panas", r"\bpanas\b|thermal|termal"),
+    # "tersengat" saja tidak cukup: "tersengat panas" adalah panas, bukan
+    # listrik. Kata eksplisit listrik/konslet tetap menjadi penanda utama.
+    ("Listrik", r"listrik|elektri[kc]|konslet|konsleting|korsleting|"
+                r"\bsetrum\b|tegangan|\btersengat(?!\s+panas)\b|"
+                r"\bsengatan(?!\s+panas)\b"),
+    ("Kimia", r"paparan\s+kimia|cairan\s+kimia|bahan\s+kimia|"
+              r"\btinner\b|\basam\b|\bsoda\b"),
+    ("Bising", r"paparan\s+bising|kebisingan|\bbising\b|ear\s*muff|\bnoise\b"),
+    ("Debu", r"paparan\s+debu|\bdebu\b"),
+    ("Asap", r"paparan\s+asap|\basap\b|\bsmoke\b"),
+    ("Uap", r"paparan\s+uap|\buap\b|\bsteam\b"),
+    ("Getaran", r"paparan\s+getaran|\bgetaran\b|\bvibrasi\b"),
+    ("Ergonomi", r"\bergonomi\b"),
+]
+
+# Variasi penulisan yang benar-benar ditemukan di workbook: near miss,
+# nearmiss, nearmis, near-miss, dan near meas. Typo tidak boleh membuat
+# nilai near miss berubah menjadi "Tidak".
+NEAR_MISS_POLA = re.compile(
+    r"\bnear[\s_-]*m(?:i|ea)s{1,2}(?:e?s)?\b|"
+    r"\b(?:hampir|nyaris)(?:\s+saja)?(?:\s+\w+){0,2}?\s+"
+    r"(?:terjadi|kecelakaan|celaka|terpeleset|terpleset|terpeseleset|"
+    r"tergelincir|terjepit|tersengat|terjatuh|jatuh|terbakar|terlindas|"
+    r"tertabrak|terbentur|tersayat|terpotong|tertimpa|tertusuk|terkena|"
+    r"kena|nyangkut|terbawa|mengenai|terkilir|patah|luka)\b",
+    re.I,
+)
+
+
+OPERATOR_POLA = re.compile(
+    r"\b(?:operator|opertor|opreator|oprator|oprt|opr|op|packer)\b\.?", re.I
+)
+BUKAN_OPERATOR_POLA = re.compile(
+    r"\bnon[\s-]*operator\b|\bbukan\s+operator\b", re.I
+)
+
+
+def _klasifikasi_she(teks, teks_operator=None, teks_paparan=None):
+    """Klasifikasi bantu dari teks SHE; tidak menggantikan kolom sumber.
+
+    ``teks`` dipakai untuk near miss. ``teks_paparan`` khusus problem statement
+    agar kata "panas"/"asap" pada uraian penyebab atau tindakan tidak menambah
+    jenis paparan yang bukan kejadiannya. ``teks_operator`` dapat memuat LBN,
+    area, dan teks kejadian agar kelompok operator/non-operator terbaca tanpa
+    terbawa kata "operator" yang hanya muncul di action plan.
+    """
+    hasil = {"near_miss": "Ya" if NEAR_MISS_POLA.search(teks) else "Tidak"}
+
+    teks_jenis = teks if teks_paparan is None else teks_paparan
+    jenis = [nama for nama, pola in PAPARAN_POLA if re.search(pola, teks_jenis, re.I)]
+    if jenis:
+        hasil["jenis_paparan"] = ", ".join(jenis)
+    elif re.search(r"\bpaparan\b|\bterpapar\b", teks_jenis, re.I):
+        hasil["jenis_paparan"] = "Paparan tidak dirinci"
+
+    teks_op = teks if teks_operator is None else teks_operator
+    if BUKAN_OPERATOR_POLA.search(teks_op):
+        hasil["operator"] = "Non-operator/umum"
+    elif OPERATOR_POLA.search(teks_op):
+        hasil["operator"] = "Operator"
+    else:
+        hasil["operator"] = "Non-operator/umum"
+    return hasil
+
+
+def read_rows(path, sheet_hint=None, divisi=None):
+    """Baca satu berkas divisi -> (nama_sheet, baris_header, [dict], [karantina]).
+
+    Header gabungan dibaca sebagai satu field. Dengan begitu detail pada kolom
+    lanjutan (mis. Action Plan N:O) tidak hilang dan kolom Picture Before tidak
+    lagi tertukar dengan PIC.
+    """
     from openpyxl import load_workbook
 
     wb = load_workbook(path, read_only=True, data_only=True)
@@ -258,7 +428,7 @@ def read_rows(path, sheet_hint=None):
         hrow, header = find_header(ws)
         if hrow is None:
             raise ValueError(f"baris header tidak ditemukan di sheet '{sn}'")
-        cmap = map_columns(header)
+        cmap = map_columns_span(header, merged_header_ranges(wb, ws, hrow))
         if "tanggal" not in cmap or "masalah" not in cmap:
             raise ValueError(f"kolom wajib (tanggal/masalah) tidak ada di '{sn}'")
         rows, bad = [], []
@@ -268,12 +438,25 @@ def read_rows(path, sheet_hint=None):
             if row is None or all(c is None or norm_text(c) == "" for c in row):
                 continue
 
+            def nilai(k):
+                return [row[i] for i in cmap.get(k, ()) if i < len(row)]
+
             def g(k):
-                i = cmap.get(k)
-                return row[i] if i is not None and i < len(row) else None
+                for value in nilai(k):
+                    if norm_text(value):
+                        return value
+                return None
+
+            def gabung(k, pemisah=" | "):
+                bagian = []
+                for value in nilai(k):
+                    teks = norm_text(value)
+                    if teks and teks not in bagian:
+                        bagian.append(teks)
+                return pemisah.join(bagian)
 
             tgl = parse_date(g("tanggal"))
-            masalah = norm_text(g("masalah"))
+            masalah = gabung("masalah")
             if not tgl or not masalah:
                 if norm_text(g("lbn")) or masalah:
                     bad.append((ridx, "tanggal atau masalah tidak terbaca",
@@ -284,26 +467,48 @@ def read_rows(path, sheet_hint=None):
             if is_url(pic):
                 flags.append("PIC berupa tautan, bukan nama")
                 pic = "(tautan SharePoint)"
+            tindakan = gabung("tindakan", " — ")
+            detail_tindakan = gabung("tindakan_detail")
+            if detail_tindakan and detail_tindakan not in tindakan:
+                tindakan = " — ".join(x for x in (tindakan, detail_tindakan) if x)
+            progress = gabung("progress")
+            extras = {
+                k: norm_text(g(k))
+                for k in ("area", "kategori", "category_problem", "prioritas", "validasi",
+                          "dt_min", "occurrence", "case_category", "running_day", "opl",
+                          "pm", "am", "crmo", "training", "near_miss", "jenis_paparan",
+                          "operator")
+                if g(k) is not None
+            }
+            if (divisi or "").lower() == "she" or "she" in sn.lower():
+                sebab = gabung("sebab")
+                teks_she = " ".join((masalah, sebab, progress))
+                teks_operator = " ".join((
+                    norm_text(g("lbn")), norm_text(g("area")),
+                    norm_text(g("kategori")), norm_text(g("category_problem")),
+                    masalah, sebab,
+                ))
+                klasifikasi = _klasifikasi_she(
+                    teks_she, teks_operator=teks_operator, teks_paparan=masalah,
+                )
+                for kunci, nilai_klas in klasifikasi.items():
+                    if not extras.get(kunci):
+                        extras[kunci] = nilai_klas
             rec = {
                 "tanggal": tgl,
                 "shift": norm_shift(g("shift")),
                 "line": norm_line(g("line")),
                 "lbn": norm_text(g("lbn")) or "-",
                 "masalah": masalah,
-                "sebab": norm_text(g("sebab")),
-                "tindakan": norm_text(g("tindakan")),
+                "sebab": gabung("sebab"),
+                "tindakan": tindakan,
                 "pic": pic or "-",
                 "due": parse_date(g("due")) or "",
-                "status": norm_status(g("status")),
-                "progress": norm_text(g("progress")),
-                "extras": {
-                    k: norm_text(g(k))
-                    for k in ("area", "kategori", "prioritas", "validasi", "dt_min",
-                              "occurrence", "case_category", "running_day", "opl", "pm",
-                              "am", "crmo", "training")
-                    if g(k) is not None
-                },
-                "foto": bool(norm_text(g("foto_before")) or norm_text(g("foto_after"))),
+                # Sebagian workbook SHE mengisi Status lewat kolom Progress.
+                "status": norm_status(g("status") or g("progress")),
+                "progress": progress,
+                "extras": extras,
+                "foto": bool(gabung("foto_before") or gabung("foto_after")),
                 "baris_excel": ridx,
                 "flagged": "; ".join(flags),
             }
@@ -335,7 +540,7 @@ def ingest_file(con, sumber_id, path=None, force=False):
         return {"ok": True, "skip": True, "tambah": 0, "ubah": 0, "pesan": "tidak ada perubahan"}
 
     try:
-        sheet, hrow, rows, bad = read_rows(path, src["sheet"])
+        sheet, hrow, rows, bad = read_rows(path, src["sheet"], src["divisi"])
     except Exception as exc:  # satu berkas gagal tidak menahan divisi lain (R-86)
         msg = f"gagal baca: {exc}"
         cur.execute("UPDATE sumber SET status=?, pesan=?, sinkron_terakhir=? WHERE sumber_id=?",
@@ -347,9 +552,27 @@ def ingest_file(con, sumber_id, path=None, force=False):
 
     tambah = ubah = 0
     seen = set()
+    # Kunci dasar tidak memuat area/root cause, sehingga beberapa kejadian
+    # berbeda pada tanggal dan problem yang sama bisa saling menimpa. Pada
+    # workbook nyata ini menghilangkan baris near miss yang kebetulan memiliki
+    # tanggal/problem sama dengan baris lain. Satu baris terakhir tetap memakai
+    # kunci dasar agar data lama tidak berubah identitas; baris lain pada grup
+    # yang sama mendapat pembeda nomor baris Excel.
+    grup_kunci = {}
     for r in rows:
-        kunci = sha(src["plant"], src["divisi"], r["tanggal"], r["shift"], r["line"],
-                    r["lbn"], r["masalah"])
+        kunci_dasar = sha(src["plant"], src["divisi"], r["tanggal"], r["shift"],
+                          r["line"], r["lbn"], r["masalah"])
+        grup_kunci.setdefault(kunci_dasar, []).append(r)
+    kunci_baris = {}
+    for kunci_dasar, anggota in grup_kunci.items():
+        pemilik_dasar = anggota[-1]
+        for r in anggota:
+            kunci_baris[r["baris_excel"]] = (
+                kunci_dasar if r is pemilik_dasar
+                else sha(kunci_dasar, "baris", r["baris_excel"])
+            )
+    for r in rows:
+        kunci = kunci_baris[r["baris_excel"]]
         seen.add(kunci)
         extras = dict(r["extras"], foto=r["foto"])
         sidik = sha(*[r[k] for k in ("tanggal", "shift", "line", "lbn", "masalah", "sebab",
@@ -411,15 +634,75 @@ def ingest_file(con, sumber_id, path=None, force=False):
 # ------------------------------------------------------------------ query untuk TV
 
 
-def tanggal_tersedia(con, plant=None):
-    q = "SELECT DISTINCT tanggal FROM kasus WHERE terhapus=0"
-    a = []
-    if plant:
-        q += " AND plant=?"
-        a.append(plant)
-    q += " ORDER BY tanggal DESC LIMIT 400"
-    return [r["tanggal"] for r in con.execute(q, a)]
+def mode_demo():
+    return os.environ.get("DMS_DEMO", "1") == "1"
 
+
+def _manual_sebagai_kasus(con, divisi=None, plant=None, line=None, tanggal=None):
+    """Baris manual/upload dalam bentuk kasus untuk TV.
+
+    Mode demo memakai sumber dummy yang sama dengan dashboard agar seluruh alur
+    dapat diperlihatkan. Mode production menggabungkan entri manual dan upload
+    fallback, tetapi tidak pernah mengikutsertakan sisa baris demo.
+    """
+    if mode_demo():
+        q = ("SELECT * FROM manual_kasus WHERE terhapus=0 "
+             "AND (sumber='demo' OR sumber='manual' OR sumber LIKE 'upload:%')")
+    else:
+        q = ("SELECT * FROM manual_kasus WHERE terhapus=0 "
+             "AND (sumber='manual' OR sumber LIKE 'upload:%')")
+    a = []
+    if divisi:
+        q += " AND divisi=?"; a.append(divisi)
+    if plant:
+        q += " AND plant=?"; a.append(plant)
+    if line and line != "*":
+        q += " AND line=?"; a.append(line)
+    if tanggal:
+        q += " AND tanggal=?"; a.append(tanggal)
+    try:
+        rows = [dict(r) for r in con.execute(q, a)]
+    except sqlite3.OperationalError:
+        return []
+    for row in rows:
+        row["kunci_baris"] = f"manual:{row['id']}"
+        row["sumber_id"] = row["sumber"]
+        row["flagged"] = ""
+        row["baris_excel"] = None
+    return rows
+
+
+def tanggal_tersedia(con, plant=None, line=None):
+    """Tanggal yang memiliki data pada plant dan, bila diminta, line tertentu."""
+    pilih_line = bool(line and line != "*")
+    if mode_demo():
+        q = ("SELECT DISTINCT tanggal FROM manual_kasus WHERE terhapus=0 "
+             "AND (sumber='demo' OR sumber='manual' OR sumber LIKE 'upload:%')")
+        a = []
+        if plant:
+            q += " AND plant=?"
+            a.append(plant)
+        if pilih_line:
+            q += " AND line=?"
+            a.append(line)
+        q += " ORDER BY tanggal DESC LIMIT 400"
+    else:
+        # Tanggal yang hanya berasal dari kasus manual atau upload fallback juga
+        # harus bisa dipilih; jangan sembunyikan karena workbook tidak memilikinya.
+        q = ("SELECT tanggal FROM kasus WHERE terhapus=0 AND sumber_id NOT LIKE 'DEMO-%' "
+             + ("AND plant=? " if plant else "")
+             + ("AND line=? " if pilih_line else "")
+             + "UNION SELECT tanggal FROM manual_kasus WHERE terhapus=0 "
+             "AND (sumber='manual' OR sumber LIKE 'upload:%') "
+             + ("AND plant=? " if plant else "")
+             + ("AND line=? " if pilih_line else "")
+             + "ORDER BY tanggal DESC LIMIT 400")
+        a = ([plant] if plant else []) + ([line] if pilih_line else [])
+        a = a * 2
+    try:
+        return [r["tanggal"] for r in con.execute(q, a)]
+    except sqlite3.OperationalError:
+        return []
 
 def kpi_divisi(rows, target_completion=0.80):
     """KPI dihitung dari log kasus itu sendiri — tidak ada angka karangan."""
@@ -452,25 +735,36 @@ def kpi_divisi(rows, target_completion=0.80):
 
 
 def ambil_divisi(con, divisi, tanggal, plant=None, line=None, limit=8):
-    q = "SELECT * FROM kasus WHERE divisi=? AND terhapus=0"
-    a = [divisi]
-    if tanggal:
-        q += " AND tanggal=?"
-        a.append(tanggal)
-    if plant:
-        q += " AND plant=?"
-        a.append(plant)
-    if line:
-        q += " AND line=?"
-        a.append(line)
-    rows = [dict(r) for r in con.execute(q, a)]
+    if mode_demo():
+        rows = _manual_sebagai_kasus(con, divisi, plant, line, tanggal)
+    else:
+        q = "SELECT * FROM kasus WHERE divisi=? AND terhapus=0 AND sumber_id NOT LIKE 'DEMO-%'"
+        a = [divisi]
+        if tanggal:
+            q += " AND tanggal=?"; a.append(tanggal)
+        if plant:
+            q += " AND plant=?"; a.append(plant)
+        if line:
+            q += " AND line=?"; a.append(line)
+        rows = [dict(r) for r in con.execute(q, a)]
+        # Dashboard dan TV harus menampilkan cakupan data yang sama. Excel tetap
+        # sumber utama; manual dan upload fallback ikut terlihat dengan label
+        # sumber masing-masing, tanpa pernah memasukkan baris demo.
+        rows += _manual_sebagai_kasus(con, divisi, plant, line, tanggal)
     rows.sort(key=lambda r: ({"OPEN": 0, "PROGRESS": 1, "CLOSE": 2}.get(r["status"], 3),
                              r["due"] or "9999"))
-    sumber = [dict(r) for r in con.execute("SELECT * FROM sumber WHERE divisi=?", (divisi,))]
+    sq = "SELECT * FROM sumber WHERE divisi=?"
+    sa = [divisi]
+    if mode_demo():
+        sq += " AND sumber_id LIKE 'DEMO-%'"
+    else:
+        sq += " AND sumber_id NOT LIKE 'DEMO-%'"
+    if plant:
+        sq += " AND plant=?"; sa.append(plant)
+    if line and line != "*":
+        sq += " AND (line=? OR line='*')"; sa.append(line)
+    sumber = [dict(r) for r in con.execute(sq, sa)]
     return {"rows": rows[:limit], "semua": rows, "kpi": kpi_divisi(rows), "sumber": sumber}
-
-# ------------------------------------------------------------------ KPI per periode
-
 
 def _agg(rows):
     total = len(rows)
@@ -488,14 +782,20 @@ def _agg(rows):
             "comp": (close / total) if total else None}
 
 
-def kpi_periode(con, divisi, tanggal, plant=None):
+def kpi_periode(con, divisi, tanggal, plant=None, line=None):
     """Grid KPI: S1 · S2 · S3 · Harian · Minggu · Bulan — semuanya dihitung dari log kasus."""
-    q = "SELECT tanggal,shift,status,due,extras FROM kasus WHERE divisi=? AND terhapus=0"
-    a = [divisi]
-    if plant:
-        q += " AND plant=?"
-        a.append(plant)
-    rows = [dict(r) for r in con.execute(q, a)]
+    if mode_demo():
+        rows = _manual_sebagai_kasus(con, divisi, plant, line)
+    else:
+        q = ("SELECT tanggal,shift,status,due,extras FROM kasus "
+             "WHERE divisi=? AND terhapus=0 AND sumber_id NOT LIKE 'DEMO-%'")
+        a = [divisi]
+        if plant:
+            q += " AND plant=?"; a.append(plant)
+        if line and line != "*":
+            q += " AND line=?"; a.append(line)
+        rows = [dict(r) for r in con.execute(q, a)]
+        rows += _manual_sebagai_kasus(con, divisi, plant, line)
     try:
         d0 = dt.date.fromisoformat(tanggal)
     except (TypeError, ValueError):
@@ -529,11 +829,20 @@ def kpi_periode(con, divisi, tanggal, plant=None):
                             lambda v, x: 2 if v else 0))
     return out
 
-
 def tanggal_terpadat(con, plant=None):
     """Tanggal dengan kasus terbanyak — dipakai mode demo agar papan terisi representatif."""
-    q = ("SELECT tanggal, COUNT(*) c FROM kasus WHERE terhapus=0" +
-         (" AND plant=?" if plant else "") +
-         " GROUP BY tanggal ORDER BY c DESC, tanggal DESC LIMIT 1")
-    r = con.execute(q, [plant] if plant else []).fetchone()
+    if mode_demo():
+        q = ("SELECT tanggal, COUNT(*) c FROM manual_kasus WHERE terhapus=0 "
+             "AND (sumber='demo' OR sumber='manual' OR sumber LIKE 'upload:%')" +
+             (" AND plant=?" if plant else "") +
+             " GROUP BY tanggal ORDER BY c DESC, tanggal DESC LIMIT 1")
+    else:
+        q = ("SELECT tanggal, COUNT(*) c FROM kasus WHERE terhapus=0 "
+             "AND sumber_id NOT LIKE 'DEMO-%'" +
+             (" AND plant=?" if plant else "") +
+             " GROUP BY tanggal ORDER BY c DESC, tanggal DESC LIMIT 1")
+    try:
+        r = con.execute(q, [plant] if plant else []).fetchone()
+    except sqlite3.OperationalError:
+        return None
     return r["tanggal"] if r else None

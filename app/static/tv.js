@@ -3,16 +3,25 @@
 const PAGES = ['absensi', 'she', 'quality', 'produksi', 'delivery', 'teknik', 'ringkasan'];
 const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const SIKLUS = ['hadir', 'sakit', 'izin', 'alpa', 'terlambat', 'belum pasti'];
+const SIKLUS = ['hadir', 'sakit', 'izin', 'dinas luar', 'alpa', 'terlambat', 'belum pasti'];
 const LABEL = { 'belum pasti': 'belum pasti', 'dinas luar': 'dinas luar' };
 
-let S = null, idx = 0, paused = false, timer = null;
+let S = null, idx = 0, paused = false, timer = null, offline = false;
+let rowPages = {}, busyNama = '', konfirmasiBusy = false, syncBusy = false, toastTimer = null;
 const qs = new URLSearchParams(location.search);
-const PLANT = qs.get('plant') || 'Snack', LINE = qs.get('line') || '*';
+const LINE = qs.get('line') || window.DMS_TV_LINE || '*';
+const TV_TOKEN = window.DMS_TV_TOKEN || '';
+const tvHeaders = (json = false) => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), 'X-TV-Token': TV_TOKEN });
 
 function el(t, c, txt) { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; }
 function tglID(iso) { const d = new Date(iso + 'T00:00:00'); return `${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`; }
 function gridCols(w) { return w.map(x => x + 'fr').join(' '); }
+function labelSumber(s) {
+  if (s === 'manual') return 'Manual';
+  if (s === 'demo') return 'Dummy';
+  if (String(s || '').startsWith('upload:')) return 'Upload #' + String(s).split(':')[1];
+  return 'Excel';
+}
 
 function fit() {
   const s = Math.min(innerWidth / 1600, (innerHeight - 26) / 900);
@@ -20,20 +29,70 @@ function fit() {
 }
 addEventListener('resize', fit); fit();
 
+function gagal(pesan) {
+  const body = document.getElementById('body');
+  body.innerHTML = '';
+  const box = el('div', 'loading', pesan);
+  body.appendChild(box);
+}
+
+function toast(pesan, galat = false) {
+  const node = document.getElementById('toast');
+  clearTimeout(toastTimer);
+  node.textContent = pesan;
+  node.className = galat ? 'on error' : 'on';
+  toastTimer = setTimeout(() => { node.className = ''; }, 4500);
+}
+
 async function load(keepPage) {
-  const r = await fetch(`/api/state?plant=${encodeURIComponent(PLANT)}&line=${encodeURIComponent(LINE)}&demo=${qs.get('demo') ?? '1'}${qs.get('tanggal') ? '&tanggal=' + qs.get('tanggal') : ''}`);
-  S = await r.json();
-  if (!keepPage) idx = S.absensi.dikonfirmasi ? 1 : 0;
-  render(); schedule();
+  try {
+    const r = await fetch(`/api/state?line=${encodeURIComponent(LINE)}&demo=${qs.get('demo') ?? '1'}${qs.get('tanggal') ? '&tanggal=' + encodeURIComponent(qs.get('tanggal')) : ''}&shift=${encodeURIComponent(qs.get('shift') || '1')}`, { headers: tvHeaders() });
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      offline = false;
+      gagal(d.pesan || 'Gagal memuat data TV. Periksa token TV plant.');
+      return;
+    }
+    S = await r.json();
+    offline = false;
+    if (!keepPage) idx = S.absensi.dikonfirmasi ? 1 : 0;
+    render(); schedule();
+  } catch {
+    // Pertahankan data terakhir, tetapi jangan menyamarkannya sebagai data
+    // terbaru. Percobaan berikutnya tetap berjalan setiap 15 detik.
+    offline = true;
+    if (S) { render(); schedule(); }
+    else gagal('Koneksi ke server terputus. TV akan mencoba menghubungkan ulang otomatis.');
+  }
 }
 
 function schedule() {
   clearTimeout(timer);
   if (paused || !S) return;
-  if (!S.absensi.dikonfirmasi) { idx = 0; render(); return; }
+  // Absensi adalah gerbang rotasi otomatis. Halaman lain tetap bisa
+  // diperiksa manual dengan tombol panah sebelum konfirmasi.
+  if (!S.absensi.dikonfirmasi) return;
   const key = PAGES[idx];
   const dur = (key === 'absensi' ? 5 : (S.durasi[key] || 25)) * 1000;
-  timer = setTimeout(() => { idx = idx >= PAGES.length - 1 ? 1 : idx + 1; render(); schedule(); }, dur);
+  timer = setTimeout(() => {
+    const key = PAGES[idx];
+    const h = S?.halaman.find(x => x.key === key);
+    if (h && h.baris.length > 6) {
+      const pages = Math.ceil(h.baris.length / 6);
+      rowPages[key] = ((rowPages[key] || 0) + 1) % pages;
+    }
+    idx = idx >= PAGES.length - 1 ? 1 : idx + 1;
+    render(); schedule();
+  }, dur);
+}
+
+function ubahHalamanKasus(delta) {
+  const key = PAGES[idx];
+  const h = S?.halaman.find(x => x.key === key);
+  if (!h || h.baris.length <= 6) return;
+  const pages = Math.ceil(h.baris.length / 6);
+  rowPages[key] = ((rowPages[key] || 0) + delta + pages) % pages;
+  render(); schedule();
 }
 
 function head() {
@@ -48,10 +107,19 @@ function head() {
   else { badge.textContent = h.nama; badge.style.background = h.warna; badge.style.color = key === 'quality' ? '#2B2B28' : '#fff'; sub.textContent = 'SATU DIVISI PER LAYAR'; }
   if (key !== 'quality') badge.style.color = '#fff';
   document.getElementById('h-date').textContent = tglID(S.tanggal);
-  document.getElementById('h-shift').textContent = `Shift ${S.sesi.shift} · PKI 08.30 · sesi ${S.sesi.status}`;
+  document.getElementById('h-shift').textContent = S.sesi
+    ? `Shift ${S.sesi.shift} · ${S.jam} · sesi ${S.sesi.status}`
+    : `${S.label_line} · pilih line untuk absensi`;
   const b = document.getElementById('banner');
-  if (S.demo) { b.className = 'on'; b.textContent = `MODE DEMO · memutar ulang data ${tglID(S.tanggal)} dari reference/ — bukan data hari ini (${tglID(S.hari_ini)}). Angka dihitung dari log kasus asli.`; }
-  else { b.className = ''; }
+  if (offline) {
+    b.className = 'on offline';
+    b.textContent = 'KONEKSI TERPUTUS · menampilkan data terakhir yang berhasil dimuat. TV mencoba menghubungkan ulang otomatis.';
+  } else if (S.demo) {
+    b.className = 'on';
+    b.textContent = S.tanggal === S.hari_ini
+      ? 'MODE DEMO · data contoh, bukan data produksi. Seluruh angka berasal dari data dummy yang sama dengan dashboard.'
+      : `MODE DEMO · menampilkan data contoh ${tglID(S.tanggal)}, bukan data hari ini (${tglID(S.hari_ini)}).`;
+  } else { b.className = ''; }
 }
 
 function foot() {
@@ -59,12 +127,12 @@ function foot() {
   const h = S.halaman.find(x => x.key === key);
   const syncs = S.halaman.map(x => x.sinkron_terakhir).filter(Boolean).sort();
   const last = syncs.length ? syncs[syncs.length - 1].slice(11, 16).replace(':', '.') : '—';
-  document.getElementById('f-sync').textContent = `Sinkron Excel ${last}`;
-  document.getElementById('f-src').textContent = 'SUMBER: EXCEL';
+  document.getElementById('f-sync').textContent = `${S.demo ? 'Sinkron dummy' : 'Sinkron Excel'} ${last}`;
+  document.getElementById('f-src').textContent = S.demo ? 'SUMBER: DUMMY' : 'SUMBER: EXCEL';
   const a = S.absensi.hitung;
-  let extra = `·  Hadir ${a.hadir || 0}/${S.absensi.total}`;
+  let extra = S.sesi ? `·  Hadir ${a.hadir || 0}/${S.absensi.total}` : '·  pilih line untuk absensi';
   if (h && h.status !== 'tersinkron') extra += `  ·  ${h.status.replace(/_/g, ' ')}`;
-  if (!S.absensi.dikonfirmasi) extra += '  ·  absensi belum dikonfirmasi';
+  if (S.sesi && !S.absensi.dikonfirmasi) extra += '  ·  absensi belum dikonfirmasi';
   document.getElementById('f-extra').textContent = extra;
   document.getElementById('f-page').textContent = `Halaman ${idx + 1}/${PAGES.length}`;
   const dots = document.getElementById('f-dots'); dots.innerHTML = '';
@@ -77,7 +145,9 @@ function kpiBlock(h) {
   const periods = ['Target', 'S1', 'S2', 'S3', 'Harian', 'Minggu', 'Bulan'];
   const cols = '1fr ' + periods.map(() => '96px').join(' ');
   const hd = el('div', 'kpi-head'); hd.style.gridTemplateColumns = cols; hd.style.background = h.warna;
-  hd.appendChild(el('div', null, 'KPI · dihitung dari log kasus Excel'));
+  hd.appendChild(el('div', null, S.demo
+    ? 'KPI · dihitung dari log kasus dummy'
+    : 'KPI · dihitung dari log kasus Excel'));
   periods.forEach(p => hd.appendChild(el('div', null, p)));
   if (h.key === 'quality') hd.style.color = '#2B2B28';
   wrap.appendChild(hd);
@@ -98,15 +168,23 @@ function tableBlock(h) {
   const t = el('div', 'tbl');
   const title = el('div', 'tbl-title');
   const sheets = [...new Set(h.berkas.map(b => b.sheet).filter(Boolean))].join(', ');
-  title.appendChild(el('span', null, `KASUS · sheet ${sheets || '—'} · ${h.jumlah} baris pada tanggal ini`));
-  title.appendChild(el('small', null, 'kolom mengikuti Excel (R-83) · angka tidak diubah dari TV'));
+  const pages = Math.max(1, Math.ceil(h.baris.length / 6));
+  const page = Math.min(rowPages[h.key] || 0, pages - 1);
+  rowPages[h.key] = page;
+  const rows = h.baris.slice(page * 6, page * 6 + 6);
+  const awal = h.baris.length ? page * 6 + 1 : 0;
+  const akhir = page * 6 + rows.length;
+  const nonExcel = h.baris.filter(r => r.sumber && r.sumber !== 'excel').length;
+  title.appendChild(el('span', null, `KASUS · sheet ${sheets || '—'} · ${h.jumlah} baris · tampil ${awal}–${akhir}${nonExcel ? ` · ${nonExcel} manual/upload` : ''}`));
+  title.appendChild(el('small', null, pages > 1
+    ? `halaman kasus ${page + 1}/${pages} · ↑/↓ untuk membuka`
+    : (nonExcel ? 'Excel + manual/upload · baca saja' : (S.demo ? 'angka dummy · baca saja' : 'mengikuti Excel · baca saja'))));
   t.appendChild(title);
   const cols = gridCols(h.kolom.map(c => c.bobot));
   const hd = el('div', 'tbl-head'); hd.style.gridTemplateColumns = cols;
   h.kolom.forEach(c => hd.appendChild(el('div', null, c.nama)));
   t.appendChild(hd);
   const body = el('div', 'tbl-body');
-  const rows = h.baris.slice(0, 6);
   const rh = rows.length ? Math.max(38, Math.floor(300 / rows.length)) : 44;
   rows.forEach(r => {
     const row = el('div', 'tbl-row'); row.style.gridTemplateColumns = cols; row.style.height = rh + 'px';
@@ -116,27 +194,28 @@ function tableBlock(h) {
       else if (['Tgl', 'Tanggal', 'Date', 'Shift', 'LBN', 'PIC', 'Due', 'PO', 'Mesin'].includes(c.nama)) cls = 'blue';
       else if (['Prioritas', 'Umur', 'DT (min)', 'O / R'].includes(c.nama) && !['—', '0', 'Rendah'].includes(r.sel[i])) cls = 'red';
       const cell = el('div', cls, r.sel[i]);
-      cell.title = r.sel[i] + (r.flag ? '  ⚠ ' + r.flag : '');
+      cell.title = `${r.sel[i]} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
       if (r.flag && c.nama === 'PIC') cell.className += ' flagged';
       row.appendChild(cell);
     });
     body.appendChild(row);
   });
   t.appendChild(body);
-  return t;
+  return { node: t, rows };
 }
 
-function picaBlock(h) {
+function picaBlock(h, barisHalaman) {
   const p = el('div', 'pica');
-  const cols = '0.9fr 1.5fr 1.5fr 0.5fr 0.4fr 0.5fr';
+  const cols = '0.8fr 1.35fr 1.25fr 1.25fr 0.45fr 0.45fr 0.55fr';
   const hd = el('div', 'pica-head'); hd.style.gridTemplateColumns = cols;
   ['PICA TERBUKA', 'Problem', 'Rootcause', 'Action', 'PIC', 'Due', 'Status'].forEach(x => hd.appendChild(el('div', null, x)));
   p.appendChild(hd);
-  const open = h.baris.filter(b => b.status !== 'CLOSE').slice(0, 2);
+  const open = barisHalaman.filter(b => b.status !== 'CLOSE').slice(0, 2);
   const gi = n => h.kolom.findIndex(c => c.nama === n);
-  open.forEach(b => {
+  open.forEach((b, i) => {
     const row = el('div', 'pica-row'); row.style.gridTemplateColumns = cols;
     const pick = names => { for (const n of names) { const i = gi(n); if (i >= 0) return b.sel[i]; } return '—'; };
+    row.appendChild(el('div', 'b', `PICA ${i + 1}`));
     row.appendChild(el('div', null, pick(['Problem Statement', 'Problem'])));
     row.appendChild(el('div', null, pick(['RootCause', 'Root Cause'])));
     row.appendChild(el('div', null, pick(['Action Plan', 'Corrective / Preventive'])));
@@ -145,7 +224,7 @@ function picaBlock(h) {
     row.appendChild(el('div', 'r', b.status));
     p.appendChild(row);
   });
-  if (!open.length) { const row = el('div', 'pica-row'); row.style.gridTemplateColumns = '1fr'; row.appendChild(el('div', null, 'Tidak ada PICA terbuka pada tanggal ini.')); p.appendChild(row); }
+  if (!open.length) { const row = el('div', 'pica-row'); row.style.gridTemplateColumns = '1fr'; row.appendChild(el('div', null, 'Tidak ada PICA terbuka pada halaman kasus ini.')); p.appendChild(row); }
   return p;
 }
 
@@ -165,38 +244,83 @@ function pageDivisi(h) {
   const f = document.createDocumentFragment();
   if (h.status !== 'tersinkron') { f.appendChild(emptyBlock(h)); return f; }
   f.appendChild(kpiBlock(h));
-  f.appendChild(tableBlock(h));
-  f.appendChild(picaBlock(h));
+  const halaman = tableBlock(h);
+  f.appendChild(halaman.node);
+  f.appendChild(picaBlock(h, halaman.rows));
   return f;
 }
 
 function pageAbsensi() {
   const a = S.absensi, hit = a.hitung;
+  if (!S.sesi) {
+    const pilih = el('div', 'empty');
+    const lines = S.line_tersedia || [];
+    pilih.appendChild(el('div', 'tag tag-belum_diisi', 'ABSENSI PER LINE'));
+    pilih.appendChild(el('h2', null, lines.length
+      ? 'Pilih line untuk membuka sesi'
+      : 'Master line belum diisi'));
+    pilih.appendChild(el('p', null, lines.length
+      ? 'Tampilan TV dapat memuat semua line, tetapi QR dan konfirmasi kehadiran harus terikat pada satu line, tanggal, dan shift.'
+      : 'Belum ada line aktif pada plant ini. Impor master line dan pegawai production agar absensi serta QR dapat digunakan.'));
+    const nav = el('div', 'line-switch');
+    lines.forEach(nama => {
+      const link = el('a', null, nama);
+      const params = new URLSearchParams(location.search);
+      params.set('line', nama);
+      link.href = '?' + params.toString();
+      nav.appendChild(link);
+    });
+    pilih.appendChild(nav);
+    return pilih;
+  }
   const w = el('div', 'abs-wrap');
   const left = el('div', 'abs-left');
   const sum = el('div', 'abs-sum');
   sum.appendChild(el('div', 'big', String(hit.hadir || 0)));
   const txt = el('div');
   txt.appendChild(el('div', 'lbl', `hadir dari ${a.total} orang`));
-  txt.appendChild(el('div', 'det', `${hit.sakit || 0} sakit · ${hit.izin || 0} izin · ${hit.alpa || 0} alpa · ${hit['belum pasti'] || 0} belum pasti`));
+  txt.appendChild(el('div', 'det', `${hit.sakit || 0} sakit · ${hit.izin || 0} izin · ${hit['dinas luar'] || 0} dinas luar · ${hit.alpa || 0} alpa · ${hit.terlambat || 0} terlambat · ${hit['belum pasti'] || 0} belum pasti`));
   sum.appendChild(txt);
-  const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = (100 * (hit.hadir || 0) / a.total) + '%'; bar.appendChild(fill);
+  const bar = el('div', 'bar'); const fill = el('i');
+  fill.style.width = (a.total ? 100 * (hit.hadir || 0) / a.total : 0) + '%';
+  bar.appendChild(fill);
   sum.appendChild(bar);
   left.appendChild(sum);
   const g = el('div', 'abs-grid');
+  if (!a.nama.length) {
+    const kosong = el('div', 'abs-empty');
+    kosong.appendChild(el('b', null, 'Master pegawai belum diisi'));
+    kosong.appendChild(el('span', null, `Belum ada pegawai untuk ${S.plant} · ${S.label_line || S.line}. Isi master pegawai agar absensi dan QR dapat digunakan.`));
+    g.appendChild(kosong);
+  }
   a.nama.forEach(n => {
-    const cls = n.status === 'hadir' ? '' : (n.status === 'sakit' ? 'sakit' : (n.status === 'belum pasti' ? 'belum' : 'izin'));
-    const c = el('div', 'chip ' + cls);
-    c.appendChild(el('div', 'av', n.nama.slice(0, 2).toUpperCase()));
-    const box = el('div');
-    box.appendChild(el('div', 'nm', n.nama));
-    box.appendChild(el('div', 'stt', LABEL[n.status] || n.status));
+    const cls = n.status === 'hadir' ? '' : (n.status === 'sakit' ? 'sakit' : (n.status === 'belum pasti' ? 'belum' : (n.status === 'dinas luar' ? 'dinas' : 'izin')));
+    const c = el('button', 'chip ' + cls + (busyNama === n.nama ? ' busy' : ''));
+    c.type = 'button';
+    c.dataset.nama = n.nama;
+    c.disabled = S.absensi.dikonfirmasi || Boolean(busyNama);
+    c.setAttribute('aria-label', `${n.nama}, ${LABEL[n.status] || n.status}. Aktifkan untuk mengganti status.`);
+    c.appendChild(el('span', 'av', n.nama.slice(0, 2).toUpperCase()));
+    const box = el('span');
+    box.appendChild(el('span', 'nm', n.nama));
+    box.appendChild(el('span', 'stt', LABEL[n.status] || n.status));
     c.appendChild(box);
     c.onclick = async () => {
-      if (S.absensi.dikonfirmasi) return;
+      if (S.absensi.dikonfirmasi || busyNama) return;
       const next = SIKLUS[(SIKLUS.indexOf(n.status) + 1) % SIKLUS.length];
-      await fetch('/api/absensi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nama: n.nama, status: next, plant: PLANT, line: LINE, perangkat: 'tv' }) });
-      await load(true);
+      busyNama = n.nama; render();
+      try {
+        const r = await fetch('/api/absensi', { method: 'POST', headers: tvHeaders(true), body: JSON.stringify({ nama: n.nama, status: next, line: LINE, sesi_id: S.sesi.sesi_id, perangkat: 'tv' }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.pesan || 'Perubahan absensi gagal');
+        toast(`${n.nama} → ${LABEL[next] || next}`);
+        await load(true);
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        busyNama = '';
+        if (S) render();
+      }
     };
     g.appendChild(c);
   });
@@ -209,7 +333,8 @@ function pageAbsensi() {
   const img = el('img'); img.src = `/qr/${S.sesi.token}.png`; img.alt = 'QR sesi DMS';
   inside.appendChild(img);
   inside.appendChild(el('div', 'u', 'Pindai untuk absen & masuk DMS'));
-  inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${S.label_line || S.line} · token berputar tiap shift`));
+  const exp = S.sesi.qr_expires_at ? ` · QR s.d. ${S.sesi.qr_expires_at.slice(11, 16)}` : '';
+  inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${S.label_line || S.line}${exp}`));
   const steps = el('div', 'steps');
   [['1', 'Absensi', S.absensi.dikonfirmasi ? 'SELESAI' : 'AKTIF · wajib dulu', true],
    ['2', 'Data divisi', S.absensi.dikonfirmasi ? 'TERBUKA' : 'terkunci', S.absensi.dikonfirmasi],
@@ -219,14 +344,31 @@ function pageAbsensi() {
     steps.appendChild(s);
   });
   inside.appendChild(steps);
-  const btn = el('button', 'go', S.absensi.dikonfirmasi ? 'KEHADIRAN TERKONFIRMASI' : 'KONFIRMASI KEHADIRAN');
-  btn.disabled = S.absensi.dikonfirmasi;
+  const btn = el('button', 'go', konfirmasiBusy
+    ? 'MENGONFIRMASI…'
+    : (S.absensi.dikonfirmasi ? 'KEHADIRAN TERKONFIRMASI' : 'KONFIRMASI KEHADIRAN'));
+  btn.disabled = S.absensi.dikonfirmasi || konfirmasiBusy;
   btn.onclick = async () => {
-    await fetch('/api/konfirmasi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plant: PLANT, line: LINE, pelaku: 'leader' }) });
-    await load(false); idx = 1; render(); schedule();
+    if (konfirmasiBusy || S.absensi.dikonfirmasi) return;
+    konfirmasiBusy = true; render();
+    try {
+      const r = await fetch('/api/konfirmasi', { method: 'POST', headers: tvHeaders(true), body: JSON.stringify({ line: LINE, sesi_id: S.sesi.sesi_id, pelaku: 'leader' }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 409) throw new Error(d.pesan || 'Konfirmasi kehadiran gagal');
+      await load(false);
+      idx = 1; render(); schedule();
+      toast('Kehadiran terkonfirmasi · rotasi data divisi terbuka');
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      konfirmasiBusy = false;
+      if (S) render();
+    }
   };
   inside.appendChild(btn);
-  inside.appendChild(el('div', 'note', 'Data divisi sudah masuk dari Excel masing-masing — tidak perlu isi ulang (R-88). Isian divisi terbuka setelah kehadiran dikonfirmasi (R-81). Supervisor/DH dapat membuka ulang dengan alasan tercatat.'));
+  inside.appendChild(el('div', 'note', S.demo
+    ? 'Data divisi contoh memakai sumber dummy yang sama dengan dashboard. Isian terbuka setelah kehadiran dikonfirmasi (R-81). Admin/PDCA dapat membuka ulang sesi melalui dashboard dengan alasan tercatat.'
+    : 'Data divisi sudah masuk dari Excel masing-masing — tidak perlu isi ulang (R-88). Isian divisi terbuka setelah kehadiran dikonfirmasi (R-81). Admin/PDCA dapat membuka ulang sesi melalui dashboard dengan alasan tercatat.'));
   right.appendChild(inside);
   w.appendChild(right);
   return w;
@@ -254,13 +396,16 @@ function pageRingkasan() {
   });
   f.appendChild(g);
   const note = el('div', 'rfoot');
-  note.textContent = `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88).Kolom milik Excel baca-saja; koreksi dilakukan di Excel lalu layar ini menyusul otomatis (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
+  note.textContent = S.demo
+    ? `Seluruh angka dihitung dari data dummy yang sama dengan dashboard — bukan hasil sinkronisasi Excel produksi. Gunakan DMS_DEMO=0 untuk membaca workbook. Pengawas folder: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`
+    : `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88). Kolom milik Excel baca-saja; koreksi dilakukan di Excel lalu layar ini menyusul otomatis (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
   f.appendChild(note);
   return f;
 }
 
 function render() {
   if (!S) return;
+  const fokus = document.activeElement?.dataset?.nama || '';
   head();
   const body = document.getElementById('body');
   body.innerHTML = '';
@@ -269,14 +414,54 @@ function render() {
   else if (key === 'ringkasan') body.appendChild(pageRingkasan());
   else body.appendChild(pageDivisi(S.halaman.find(x => x.key === key)));
   foot();
+  if (fokus) {
+    const kembali = [...body.querySelectorAll('.chip')].find(x => x.dataset.nama === fokus);
+    kembali?.focus({ preventScroll: true });
+  }
+}
+
+async function sinkronTv() {
+  if (syncBusy) return;
+  syncBusy = true;
+  toast('Membaca ulang sumber data…');
+  try {
+    const r = await fetch('/api/sync', { method: 'POST', headers: tvHeaders(true), body: '{}' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.pesan || 'Sinkronisasi gagal');
+    await load(true);
+    if (S?.demo) toast('Sinkronisasi dummy selesai · tidak ada workbook yang dibaca');
+    else {
+      const gagalSumber = (d.hasil || []).filter(x => x.ok === false).length;
+      toast(gagalSumber
+        ? `Sinkronisasi selesai dengan ${gagalSumber} sumber gagal`
+        : `Sinkronisasi selesai · ${(d.hasil || []).length} sumber diperiksa`, Boolean(gagalSumber));
+    }
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    syncBusy = false;
+  }
 }
 
 addEventListener('keydown', async e => {
-  if (e.key === 'ArrowRight') { idx = (idx + 1) % PAGES.length; render(); schedule(); }
-  if (e.key === 'ArrowLeft') { idx = (idx - 1 + PAGES.length) % PAGES.length; render(); schedule(); }
+  const kontrol = e.target instanceof HTMLElement && e.target.closest('button, input, textarea, select');
+  if (kontrol && e.key === ' ') return;
+  if (e.key === 'ArrowRight') {
+    idx = (idx + 1) % PAGES.length; render();
+    if (S?.absensi.dikonfirmasi) schedule();
+  }
+  if (e.key === 'ArrowLeft') {
+    idx = (idx - 1 + PAGES.length) % PAGES.length; render();
+    if (S?.absensi.dikonfirmasi) schedule();
+  }
+  if (e.key === 'ArrowDown') { e.preventDefault(); ubahHalamanKasus(1); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); ubahHalamanKasus(-1); }
   if (e.key === ' ') { e.preventDefault(); paused = !paused; render(); schedule(); }
-  if (e.key.toLowerCase() === 'a') { idx = 0; render(); schedule(); }
-  if (e.key.toLowerCase() === 's') { await fetch('/api/sync', { method: 'POST' }); await load(true); }
+  if (e.key.toLowerCase() === 'a') {
+    idx = 0; render();
+    if (S?.absensi.dikonfirmasi) schedule();
+  }
+  if (e.key.toLowerCase() === 's') { await sinkronTv(); }
 });
 
 load(false);
