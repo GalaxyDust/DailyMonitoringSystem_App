@@ -1,20 +1,5 @@
-/**
- * Data tampilan halaman pilar — contoh statis.
- *
- * FASE TAMPILAN: belum ada pengambilan data. Isi di bawah adalah cuplikan
- * nyata dari `GET /api/state?plant=Snack` (tanggal 2023-10-27) yang dibekukan,
- * supaya bentuk tabel & grid KPI persis seperti data sebenarnya.
- *
- * Saat integrasi, sumber diganti `state.halaman.find(h => h.key === key)`
- * (API_CONTRACT §3.2.1). Bentuk objek di bawah SUDAH mengikuti kontrak itu,
- * jadi penggantiannya cuma soal sumber — komponen tidak perlu diubah.
- *
- * Catatan kejujuran:
- * - Delivery & Teknik `menunggu_berkas` → EmptyState, bukan "0 kasus".
- * - `st` (0..3) adalah kode warna KPI dari API (§1.8), bukan hiasan.
- */
+// Cuplikan data untuk tampilan pilar dan legenda KPI.
 
-/** Header papan untuk halaman pilar. */
 export const PAPAN_PILAR = {
   plant: 'SNACK',
   line: 'LINE 9',
@@ -24,13 +9,11 @@ export const PAPAN_PILAR = {
   pengawas: 'Sinkron 06.31',
 }
 
-/** Kolom kiri grid KPI — urutan tetap (§4.6 KpiGrid). */
 export const KOLOM_KPI = ['Target', 'S1', 'S2', 'S3', 'Harian', 'Minggu', 'Bulan']
 
-/** Kolom yang ditandai "sekarang" — kolom Harian. */
 export const INDEKS_HARIAN = 3 // 0-based di dalam vals (S1,S2,S3,Harian,Minggu,Bulan)
 
-/** Warna sel KPI — §1.8. */
+// Warna sel KPI (st 0..3).
 export const ST_WARNA = {
   0: '#1C3E8A', // sesuai target
   1: '#C22A26', // di bawah target
@@ -54,9 +37,6 @@ const berkasSnack = (id, sheet, path) => ({
   pesan: '',
 })
 
-/**
- * Isi per pilar. Kunci = PILAR_KEYS. Bentuk = item `halaman[]`.
- */
 export const HALAMAN_PILAR = {
   she: {
     key: 'she',
@@ -489,8 +469,7 @@ export const HALAMAN_PILAR = {
     berkas: [],
   },
 }
-
-/** Legenda warna sel KPI — ditampilkan di bawah grid. */
+// Legenda warna sel KPI.
 export const LEGENDA_KPI = [
   { st: 0, label: 'Sesuai target' },
   { st: 1, label: 'Di bawah target' },

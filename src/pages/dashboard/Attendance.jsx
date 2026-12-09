@@ -17,9 +17,7 @@ const LABEL = {
 export default function Attendance() {
   const { user } = useAuth()
   const { plant, line, setLine, setShift, tanggal, shift, demo } = useDashboard()
-  // Absensi selalu terikat satu shift. Saat filter masih '*' (belum dipilih),
-  // gunakan shift yang sedang berjalan agar QR hari ini tidak tampak tertutup
-  // hanya karena default lama selalu Shift 1.
+  // Absensi terikat satu shift; gunakan shift berjalan saat filter masih '*'.
   const sekarang = new Date()
   const tanggalHariIni = tanggalLokal(sekarang)
   const qrHariIni = tanggal === tanggalHariIni

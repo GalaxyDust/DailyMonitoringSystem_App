@@ -1,5 +1,5 @@
 import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
+  Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart,
   ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 
@@ -49,12 +49,13 @@ export function CompletionChart({ data }) {
   const rows = data.map((p) => ({
     nama: p.nama.replace(' / PRODUCTIVITY', '').replace(' / SAFETY', ''),
     completion: p.completion == null ? 0 : Math.round(p.completion * 100),
+    tampil: p.completion == null ? '—' : `${Math.round(p.completion * 100)}%`,
     warna: p.warna,
     kosong: p.completion == null,
   }))
   return (
     <ResponsiveContainer width="100%" height={270}>
-      <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 24, left: 12, bottom: 0 }}>
+      <BarChart data={rows} layout="vertical" margin={{ top: 26, right: 42, left: 12, bottom: 0 }}>
         <CartesianGrid stroke="#edf1f6" horizontal={false} />
         <XAxis type="number" domain={[0, 100]} unit="%" tick={axisTick} axisLine={false} tickLine={false} />
         <YAxis type="category" dataKey="nama" width={92} tick={{ fontSize: 11, fill: '#4a5568' }} axisLine={false} tickLine={false} />
@@ -62,6 +63,7 @@ export function CompletionChart({ data }) {
         <ReferenceLine x={80} stroke="#c8a52b" strokeDasharray="5 4" label={{ value: 'Target 80%', position: 'top', fill: '#8a6c10', fontSize: 10 }} />
         <Bar dataKey="completion" radius={[0, 6, 6, 0]} barSize={17}>
           {rows.map((r) => <Cell key={r.nama} fill={r.kosong ? '#d9dee7' : r.warna} />)}
+          <LabelList dataKey="tampil" position="right" style={{ fontSize: 10, fill: '#52677b' }} />
         </Bar>
       </BarChart>
     </ResponsiveContainer>
@@ -70,7 +72,7 @@ export function CompletionChart({ data }) {
 
 export function DowntimeChart({ data }) {
   return (
-    <ResponsiveContainer width="100%" height={250}>
+    <ResponsiveContainer width="100%" height={270}>
       <BarChart data={data} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
         <CartesianGrid stroke="#edf1f6" vertical={false} />
         <XAxis dataKey="line" tick={axisTick} axisLine={false} tickLine={false} />

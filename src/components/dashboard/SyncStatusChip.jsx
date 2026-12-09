@@ -8,13 +8,7 @@ function jamSinkron(value) {
   return String(value).slice(11, 16).replace(':', '.')
 }
 
-/**
- * Chip status sinkronisasi di topbar dashboard.
- *
- * Sumber kebenarannya sama dengan TV (`sync_service.status_plant`), jadi
- * tombol di sini, tombol S di TV, dan watcher folder menaikkan revisi yang
- * sama. Dashboard mendengarkan revisi itu dan memuat ulang halaman aktif.
- */
+// Status sinkronisasi memakai sumber dan revisi yang sama dengan TV.
 export default function SyncStatusChip() {
   const { syncStatus, syncBusy, syncError, sinkronkan, canSync } = useDashboard()
   const [open, setOpen] = useState(false)

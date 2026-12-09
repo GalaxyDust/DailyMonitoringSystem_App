@@ -6,13 +6,14 @@ export function Card({ className = '', children, ...props }) {
   return <section className={`ds-card ${className}`.trim()} {...props}>{children}</section>
 }
 
-export function PageHeader({ eyebrow, title, description, actions }) {
+export function PageHeader({ eyebrow, title, description, meta, actions }) {
   return (
     <div className="ds-page-head">
-      <div>
+      <div className="ds-page-heading">
         {eyebrow && <span className="ds-page-eyebrow">{eyebrow}</span>}
         <h1>{title}</h1>
         {description && <p>{description}</p>}
+        {meta && <div className="ds-page-meta">{meta}</div>}
       </div>
       {actions && <div className="ds-page-actions">{actions}</div>}
     </div>
@@ -112,7 +113,7 @@ export function Modal({ title, children, onClose, footer }) {
     document.body.style.overflow = 'hidden'
 
     const selectorFokus = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-    // Utamakan isian pada body; tombol tutup tetap menjadi fallback.
+    // Fokuskan isian body; tombol tutup hanya fallback.
     const fokusPertama = panel.current?.querySelector(
       selectorFokus.split(', ').map((s) => `.ds-modal-body ${s}`).join(', '),
     ) || panel.current?.querySelector(selectorFokus)

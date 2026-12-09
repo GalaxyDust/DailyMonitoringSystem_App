@@ -48,8 +48,7 @@ export default function FilterBar({
   }, [plant, line, showDate])
 
   useEffect(() => {
-    // Tautan lama/salah line jangan menyisakan seluruh halaman dalam status
-    // galat. Setelah master selesai dimuat, kembali ke "Semua line".
+    // Line yang tidak ada di master dikembalikan ke "Semua line".
     if (!lineLoading && line !== '*' && lineOptions.length && !lineOptions.includes(line)) {
       setLine('*')
     }
@@ -87,8 +86,6 @@ export default function FilterBar({
             type="date"
             value={tanggal}
             onChange={(e) => {
-              // Input tanggal yang dikosongkan jangan membuat filter tampil
-              // kosong sementara API diam-diam memakai hari ini.
               if (e.target.value) { setTanggal(e.target.value); return }
               const d = new Date()
               setTanggal(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)

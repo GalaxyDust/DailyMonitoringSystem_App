@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarDays, Info, Table2 } from 'lucide-react'
+import { CalendarDays, Table2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
 import { useDashboard } from '../../context/DashboardContext'
@@ -12,14 +12,7 @@ import {
   StatusBadge,
 } from '../../components/dashboard/ui'
 
-/**
- * KPI harian — format papan DMS EP yang dipakai pada EP_3Nov:
- * Target · S1 · S2 · S3 · Harian · Minggu · Bulan.
- *
- * Angka diturunkan dari log kasus terfilter, bukan angka karangan. Target KPI
- * proses (OEE/yield/defect/man power) dibaca dari blok KPI workbook; realisasi
- * periode yang tidak ada tetap "—".
- */
+// KPI harian mengikuti format papan EP; periode tanpa realisasi tetap "—".
 export default function Kpi() {
   const { plant, line, tanggal, shift, demo, setDemo } = useDashboard()
   const { data, loading, error, reload } = useAsync(
@@ -52,16 +45,15 @@ export default function Kpi() {
       </span>
     </div>
 
-    <Card className="ds-kpi-note">
-      <Info size={17} />
-      <p>
-        <b>Cara membaca:</b> biru sesuai target, merah di bawah target/lewat batas,
-        abu-abu belum ada data. Baris PICA dihitung dari log kasus Excel/manual.
-        Target proses (yield, OEE, man power) dibaca dari blok KPI workbook.
-        Kolom periode yang tidak tersedia tetap “—”, jadi tidak ada angka proses
-        karangan.
-      </p>
-    </Card>
+    <ul className="legend ds-kpi-legend ds-kpi-legend-top">
+      {LEGENDA_KPI.map((item) => (
+        <li key={item.st}>
+          <i style={{ background: ST_WARNA[item.st] }} aria-hidden="true" />
+          {item.label}
+        </li>
+      ))}
+      <li><CalendarDays size={13} /> periode mengikuti tanggal filter</li>
+    </ul>
 
     {!data.pilar.length ? (
       <Card><EmptyState title="Belum ada KPI" message="Tidak ada data pilar pada ruang dan tanggal ini." /></Card>
@@ -80,16 +72,6 @@ export default function Kpi() {
         <KpiGrid kpi={pilar.kpi} warna={pilar.warna} />
       </section>
     ))}
-
-    <ul className="legend ds-kpi-legend">
-      {LEGENDA_KPI.map((item) => (
-        <li key={item.st}>
-          <i style={{ background: ST_WARNA[item.st] }} aria-hidden="true" />
-          {item.label}
-        </li>
-      ))}
-      <li><CalendarDays size={13} /> periode mengikuti tanggal filter</li>
-    </ul>
   </>
 }
 

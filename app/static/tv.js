@@ -1,5 +1,4 @@
-/* TV DMS — satu divisi per layar (R-80), absensi di awal (R-81), QR satu pintu (R-82).
-   Panggung tetap 1600x900 lalu diskalakan agar tidak ada tumpang tindih di layar apa pun. */
+/* Panggung tetap 1600x900, diskalakan mengikuti layar TV. */
 const PAGES = ['absensi', 'she', 'quality', 'produksi', 'delivery', 'teknik', 'ringkasan'];
 const TAB_LABEL = {
   absensi: 'Absensi', she: 'SHE', quality: 'Quality', produksi: 'Produksi',
@@ -25,7 +24,7 @@ function labelSumber(s) {
 }
 
 function fit() {
-  const s = Math.min(innerWidth / 1600, (innerHeight - 26) / 900);
+  const s = Math.min(innerWidth / 1600, (innerHeight - 40) / 900);
   document.getElementById('stage').style.transform = `scale(${s})`;
 }
 addEventListener('resize', fit); fit();
@@ -56,8 +55,7 @@ async function load(keepPage, paksa = false) {
       return;
     }
     const baru = await r.json();
-    // Revisi data berubah saat sync/override/absensi. Hanya render ulang bila
-    // memang ada perubahan supaya TV tidak berkedip pada polling rutin.
+    // Render ulang hanya saat revisi berubah agar TV tidak berkedip.
     const berubah = paksa || !S || baru.revisi !== S.revisi;
     S = baru;
     offline = false;
@@ -68,8 +66,7 @@ async function load(keepPage, paksa = false) {
       if (tadiOffline) toast('Koneksi pulih · data terbaru dimuat');
     }
   } catch {
-    // Pertahankan data terakhir, tetapi jangan menyamarkannya sebagai data
-    // terbaru. Polling berikutnya tetap berjalan.
+    // Pertahankan data terakhir, tetapi tandai koneksi sedang terputus.
     offline = true;
     if (S) { if (!tadiOffline) render(); }
     else gagal('Koneksi ke server terputus. TV akan mencoba menghubungkan ulang otomatis.');
@@ -79,8 +76,7 @@ async function load(keepPage, paksa = false) {
 function schedule() {
   clearTimeout(timer);
   if (paused || !S) return;
-  // Absensi adalah gerbang rotasi otomatis. Halaman lain tetap bisa
-  // diperiksa manual dengan tombol panah sebelum konfirmasi.
+  // Rotasi otomatis menunggu konfirmasi absensi.
   if (!S.absensi.dikonfirmasi) return;
   const key = PAGES[idx];
   const dur = (key === 'absensi' ? 5 : (S.durasi[key] || 25)) * 1000;
@@ -236,6 +232,14 @@ function tableBlock(h) {
     });
     body.appendChild(row);
   });
+  if (rows.length < 6) {
+    const rest = el('div', 'tbl-rest');
+    rest.appendChild(el('b', null, h.baris.length ? 'Tidak ada kasus lain' : 'Belum ada kasus'));
+    rest.appendChild(el('span', null, h.baris.length
+      ? 'Semua kasus pada filter ini sudah ditampilkan.'
+      : 'Menunggu isian berkas divisi pada filter ini.'));
+    body.appendChild(rest);
+  }
   t.appendChild(body);
   return { node: t, rows };
 }
@@ -334,18 +338,27 @@ function pageAbsensi() {
   sum.appendChild(bar);
   left.appendChild(sum);
 
-  // Layar TV adalah perangkat bersama. Jangan pernah merender nama pegawai di
-  // sini: daftar nama hanya dibuka pada dashboard Admin/PDCA dan TL. TV tetap
-  // menampilkan QR sesi + angka agregat agar leader bisa mengawasi kehadiran
-  // tanpa membocorkan identitas ke semua orang yang lewat.
+  // TV adalah layar bersama: jangan pernah merender nama pegawai di sini.
   const privasi = el('div', 'abs-private');
   const ikonPrivasi = el('div', 'lock-ico');
   ikonPrivasi.setAttribute('aria-hidden', 'true');
   ikonPrivasi.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1"/></svg>';
   privasi.appendChild(ikonPrivasi);
-  privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA DILINDUNGI'));
+  privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA TIDAK DITAMPILKAN'));
   privasi.appendChild(el('p', null, 'Layar TV hanya menampilkan QR dan ringkasan angka. Daftar nama hari ini dapat dibuka oleh Admin/PDCA dan TL melalui dashboard pada menu Absensi & Sesi.'));
   privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${S.label_line || S.line}`));
+  const fakta = el('div', 'abs-facts');
+  [
+    ['QR sesi', 'Satu QR untuk absen dan masuk DMS'],
+    ['Angka agregat', 'Hadir, sakit, izin, alpa per shift'],
+    ['Tanpa nama', 'Identitas hanya di dashboard berizin'],
+  ].forEach(([judul, isi]) => {
+    const item = el('div', 'abs-fact');
+    item.appendChild(el('b', null, judul));
+    item.appendChild(el('span', null, isi));
+    fakta.appendChild(item);
+  });
+  privasi.appendChild(fakta);
   if (!a.total) {
     privasi.appendChild(el('div', 'warn', `Master pegawai untuk ${S.plant} · ${S.label_line || S.line} belum diisi. Lengkapi master pegawai agar QR absensi dapat digunakan.`));
   }
@@ -358,7 +371,6 @@ function pageAbsensi() {
   right.appendChild(el('div', 'hd', qrBuka ? 'SATU PINTU · QR SESI' : 'QR DITUTUP'));
   const inside = el('div', 'in');
   if (!qrBuka) {
-    // QR sengaja tidak dirender setelah jadwal DMS atau untuk sesi historis.
     const batas = S.sesi.qr_expires_at ? S.sesi.qr_expires_at.slice(11, 16) : 'jadwal shift';
     inside.appendChild(el('div', 'u', sesiHariIni ? `QR absensi ditutup pukul ${batas}` : 'QR hanya berlaku pada tanggal sesi'));
     inside.appendChild(el('div', 'v', sesiHariIni
@@ -415,19 +427,50 @@ function pageAbsensi() {
 function pageRingkasan() {
   const f = document.createDocumentFragment();
   const g = el('div', 'ring');
-  S.ringkasan.forEach(r => {
+  const angka = (v) => Number(String(v ?? 0).replace(',', '.')) || 0;
+  const semuaSinkron = S.ringkasan.every(r => r.status === 'tersinkron');
+  const totalJumlah = S.ringkasan.reduce((a, r) => a + angka(r.jumlah), 0);
+  const totalOpen = S.ringkasan.reduce((a, r) => a + angka(r.open), 0);
+  const totalLewat = S.ringkasan.reduce((a, r) => a + angka(r.lewat), 0);
+  const bobot = S.ringkasan.reduce((a, r) => a + angka(r.completion) * angka(r.jumlah), 0);
+  const totalPersen = totalJumlah ? Math.round(bobot / totalJumlah * 100) : 0;
+  const total = {
+    key: 'total', nama: S.line && S.line !== '*' ? 'TOTAL LINE' : 'TOTAL PLANT', warna: '#1B2C57',
+    status: semuaSinkron ? 'tersinkron' : 'belum_tersinkron',
+    jumlah: totalJumlah, open: totalOpen, lewat: totalLewat,
+    completion: (totalPersen / 100).toFixed(2).replace('.', ','),
+    keterangan: semuaSinkron ? 'gabungan lima divisi' : 'sebagian belum tersinkron',
+  };
+
+  [...S.ringkasan, total].forEach(r => {
     const c = el('div', 'rcard');
     const h = el('div', 'rh', r.nama.split(' / ')[0]); h.style.background = r.warna;
     if (r.key === 'quality') h.style.color = '#2B2B28';
     c.appendChild(h);
     const b = el('div', 'rb');
-    b.appendChild(el('div', 'num', r.status === 'tersinkron' ? String(r.jumlah) : '—'));
-    b.appendChild(el('div', 'cap', 'kasus tanggal ini'));
-    [['Open', r.open], ['Completion', r.completion], ['Lewat tenggat', r.lewat]].forEach(([k, v]) => {
+    const sinkron = r.status === 'tersinkron';
+    const rasio = angka(r.completion);
+    const persen = Math.round(rasio * 100);
+    b.appendChild(el('div', 'num', sinkron ? String(r.jumlah) : '—'));
+    b.appendChild(el('div', 'cap', r.key === 'total' ? 'kasus lima divisi' : 'kasus tanggal ini'));
+    const comp = el('div', 'comp');
+    const cl = el('div', 'cl');
+    cl.appendChild(el('span', null, 'PICA completion'));
+    cl.appendChild(el('b', null, sinkron ? `${persen}%` : '—'));
+    comp.appendChild(cl);
+    const track = el('div', 'track');
+    const fill = el('i');
+    fill.style.width = sinkron ? `${Math.min(100, persen)}%` : '0%';
+    fill.style.background = persen >= 80 ? 'var(--ok)' : 'var(--gold-d)';
+    track.appendChild(fill);
+    const target = el('em'); target.title = 'Target 80%'; track.appendChild(target);
+    comp.appendChild(track);
+    b.appendChild(comp);
+    [['Open', r.open], ['Lewat tenggat', r.lewat]].forEach(([k, v]) => {
       const kv = el('div', 'kv'); kv.appendChild(el('span', null, k)); kv.appendChild(el('b', null, v)); b.appendChild(kv);
     });
     c.appendChild(b);
-    const st = el('div', 'stt', r.status.replace(/_/g, ' '));
+    const st = el('div', 'stt', r.keterangan || r.status.replace(/_/g, ' '));
     st.style.color = r.status === 'tersinkron' ? '#1E6B3A' : (r.status === 'belum_tersinkron' ? '#B02F2F' : '#8A6C10');
     c.appendChild(st);
     g.appendChild(c);

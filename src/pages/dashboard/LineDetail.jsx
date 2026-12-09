@@ -14,8 +14,7 @@ export default function LineDetail() {
   const line = params.line || ''
   const { plant, tanggal, shift, demo, setLine } = useDashboard()
 
-  // Detail lini menjadi konteks aktif: menu KPI, kasus, atau absensi yang
-  // dibuka sesudahnya tetap membawa line yang sedang diperiksa.
+  // Line detail menjadi konteks untuk menu berikutnya.
   useEffect(() => { if (line) setLine(line) }, [line, setLine])
 
   const { data, loading, error, reload } = useAsync(
