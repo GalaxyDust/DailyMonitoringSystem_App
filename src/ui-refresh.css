@@ -292,7 +292,7 @@ select:focus-visible, textarea:focus-visible {
 .ds-select-wrap select:hover, .ds-date-wrap:hover { background: #fff; border-color: #b8c7d7; }
 .ds-select-wrap select:focus, .ds-date-wrap:focus-within { border-color: var(--ui-teal); box-shadow: 0 0 0 3px rgba(43, 127, 131, .1); }
 .ds-date-wrap input { font-size: 11.5px; }
-.ds-refresh { min-height: 37px; padding: 9px 13px; background: #eaf3f3; border: 1px solid #d5e7e7; border-radius: 8px; }
+.ds-refresh { min-height: 37px; padding: 9px 13px; background: #eaf3f3; border: 1px solid #d5e7e7; border-radius: 8px; white-space: nowrap; }
 .ds-refresh:hover { background: #deeded; border-color: #bcd7d7; }
 .ds-plant-locked select { color: #183b5b; background: #f2f7f8; }
 .ds-scope-banner { padding: 12px 14px; background: linear-gradient(90deg, #edf5f6, #f3f7fa); border-color: #d7e6e8; border-radius: 10px; }
@@ -741,7 +741,6 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 
 .ds-filter-title { display: flex; align-items: center; align-self: stretch; gap: 7px; padding: 0 7px 0 0; margin-right: 2px; color: #425a70; border-right: 1px solid #e6ecf1; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .ds-filter-title svg { color: var(--ui-teal); }
-.ds-filter-scope { align-self: center; margin-left: auto; color: #5b6b7a; font-size: 9px; white-space: nowrap; }
 
 .ds-loading-card {
   display: flex;
@@ -772,7 +771,6 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 
 @media (max-width: 1100px) {
   .ds-filter-title { display: none; }
-  .ds-filter-scope { display: none; }
 }
 
 @media (max-width: 900px) {
@@ -789,7 +787,7 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   .ds-overview-actions .ds-btn { flex: 1; padding-right: 10px; padding-left: 10px; }
   .ds-scope-banner { align-items: flex-start; flex-wrap: wrap; }
   .ds-scope-banner small { width: 100%; margin-left: 25px; }
-  .ds-filter-title, .ds-filter-scope { display: none; }
+  .ds-filter-title { display: none; }
   .ds-filters { padding-bottom: 13px; }
   .ds-refresh { flex: 1; justify-content: center; }
   .ds-loading-card { min-height: 220px; padding: 25px 18px; }
@@ -1106,8 +1104,6 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   letter-spacing: .04em;
 }
 .ds-qr-closed { border-color: #ead8a5; background: #fffdf6; }
-
-.ds-refresh { white-space: nowrap; }
 
 /* Tombol sekunder filter tidak boleh menggantung sendirian di baris kedua
    pada layar ponsel; beri lebar penuh agar jelas sebagai aksi tambahan. */

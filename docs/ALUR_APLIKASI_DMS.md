@@ -822,6 +822,11 @@ stateDiagram-v2
 | `DIBUKA` | Sesi dibuka, absensi belum dikonfirmasi | Terkunci di halaman Absensi; chip bisa diklik; tombol Konfirmasi aktif |
 | `DIKONFIRMASI` | Kehadiran dikonfirmasi | Rotasi 7 halaman berjalan; chip terkunci; tombol nonaktif |
 
+Jika URL halaman Absensi belum membawa parameter `shift`, dashboard memilih shift yang sedang
+berjalan menurut jam plant — 06.00–14.00 Shift 1, 14.00–22.00 Shift 2, 22.00–06.00 Shift 3 —
+lalu menuliskannya ke URL agar tautan yang dibagikan konsisten. Batas buka/tutup QR tetap
+ditentukan server, bukan oleh pilihan tampilan ini.
+
 ### 7.2 Status absensi per nama
 
 | Status | Arti | Cara terjadi |
