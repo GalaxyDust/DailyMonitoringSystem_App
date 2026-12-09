@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardList,
-  Clock3, Database, LockKeyhole, RefreshCw, Timer, Users,
+  AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList,
+  Clock3, Database, Gauge, LockKeyhole, RefreshCw, Timer, Users,
 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
@@ -11,7 +11,7 @@ import { PILARS } from '../../constants'
 import FilterBar from '../../components/dashboard/FilterBar'
 import { CompletionChart, DowntimeChart, StatusPilarChart, TrendChart } from '../../components/dashboard/Charts'
 import {
-  Button, Card, DemoBanner, EmptyState, ErrorState, formatDate, formatDateTime,
+  Card, DemoBanner, EmptyState, ErrorState, formatDate, formatDateTime,
   KpiCard, Loading, pct, SourceBadge, StatusBadge,
 } from '../../components/dashboard/ui'
 
@@ -50,10 +50,8 @@ export default function Overview() {
           </div>
         </div>
         <div className="ds-overview-actions">
-          <Link className="ds-btn ds-btn-primary" to="/dashboard/kpi">Lihat KPI harian <ArrowRight size={15} /></Link>
-          <Button variant="secondary" onClick={reload} disabled={loading}>
-            <RefreshCw size={15} className={loading ? 'spin' : ''} /> {loading ? 'Memuat…' : 'Muat ulang'}
-          </Button>
+          <Link className="ds-btn ds-btn-primary" to="/dashboard/absensi"><ClipboardCheck size={15} /> Absensi &amp; QR</Link>
+          <Link className="ds-btn ds-btn-secondary" to="/dashboard/kpi"><Gauge size={15} /> KPI harian <ArrowRight size={15} /></Link>
         </div>
       </section>
 

@@ -1,6 +1,7 @@
 """Uji isolasi TV/QR: plant berasal dari kredensial, bukan query string."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import sys
@@ -79,7 +80,7 @@ class TvQrSecurityTest(unittest.TestCase):
         self.client.get("/tv?token=tv-ep-123&line=Line%209")
         html = self.client.get("/tv?line=Line%209").get_data(as_text=True)
         self.assertIn('id="tv-tabs"', html)
-        self.assertIn("tv.css?v=5", html)
+        self.assertIn("tv.css?v=6", html)
         resp_js = self.client.get("/static/tv.js")
         js = resp_js.get_data(as_text=True)
         resp_js.close()
@@ -164,6 +165,21 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertEqual((row["plant"], row["status"]), ("EP", "sakit"))
         # Token QR bukan kredensial TV.
         self.assertEqual(self._state(token).status_code, 401)
+
+    def test_04b_nama_dari_qr_tidak_peka_huruf_besar(self):
+        state = self._state("tv-ep-123").get_json()
+        token = state["sesi"]["token"]
+        resp = self.client.post("/api/absensi", json={
+            "token": token, "nama": "dhani", "status": "izin",
+        })
+        self.assertEqual(resp.status_code, 200)
+        con = core.connect()
+        row = con.execute(
+            "SELECT a.nama, a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
+            "WHERE s.token=? AND a.nama='Dhani'", (token,),
+        ).fetchone()
+        con.close()
+        self.assertEqual((row["nama"], row["status"]), ("Dhani", "izin"))
 
     def test_05_qr_kedaluwarsa_ditolak(self):
         token = self._state("tv-ep-123").get_json()["sesi"]["token"]
@@ -355,11 +371,79 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get(f"/s/{token}")
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
-        self.assertIn("Daftar kehadiran", html)
-        self.assertIn("Dhani", html)
+        # Halaman publik QR tidak boleh membocorkan daftar nama. Peserta
+        # mengetik namanya sendiri; ringkasan angka tetap tersedia.
+        self.assertIn("Catat kehadiran saya", html)
+        self.assertIn("tidak menampilkan daftar nama", html)
         self.assertIn("Shift 1", html)
+        self.assertNotIn("Daftar kehadiran", html)
+        self.assertNotIn("Dhani", html)
         self.assertNotIn('href="/admin"', html)
         self.assertNotIn('href="/"', html)
+
+    def test_19b_layar_tv_tidak_merender_nama_pegawai(self):
+        resp_js = self.client.get("/static/tv.js")
+        js = resp_js.get_data(as_text=True)
+        resp_js.close()
+        self.assertIn("DAFTAR NAMA DILINDUNGI", js)
+        self.assertNotIn("a.nama", js)
+        self.assertNotIn("dataset.nama", js)
+        self.assertNotIn("chip", js)
+        # Bukan hanya disembunyikan di DOM: API TV juga tidak mengirim nama.
+        state = self._state("tv-ep-123").get_json()
+        self.assertNotIn("nama", state["absensi"])
+        self.assertEqual(state["absensi"]["total"], 28)
+
+    def test_20_qr_kemarin_tidak_berlaku_hari_ini(self):
+        state = self._state("tv-ep-123", line="Line 9").get_json()
+        token = state["sesi"]["token"]
+        con = core.connect()
+        con.execute(
+            "UPDATE sesi SET tanggal='2000-01-01', qr_expires_at='2999-01-01 00:00:00' "
+            "WHERE token=?", (token,),
+        )
+        con.commit()
+        con.close()
+        self.assertEqual(self.client.get(f"/s/{token}").status_code, 410)
+        resp = self.client.post("/api/absensi", json={
+            "token": token, "nama": "Dhani", "status": "hadir",
+        })
+        self.assertEqual(resp.status_code, 410)
+
+    def test_20d_token_qr_berbeda_antar_tanggal(self):
+        hari_ini = self._state("tv-ep-123", line="Line 9").get_json()
+        besok = (dt.date.fromisoformat(hari_ini["hari_ini"]) + dt.timedelta(days=1)).isoformat()
+        besok_state = self._state("tv-ep-123", line="Line 9").get_json()
+        # Sesi hari ini memakai token sendiri; sesi tanggal lain tidak pernah
+        # mewarisi token tersebut.
+        resp = self.client.get(
+            f"/api/state?line=Line%209&demo=1&tanggal={besok}&shift=1",
+            headers={"X-TV-Token": "tv-ep-123"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        token_besok = resp.get_json()["sesi"]["token"]
+        self.assertNotEqual(hari_ini["sesi"]["token"], token_besok)
+        self.assertNotEqual(besok_state["sesi"]["token"], token_besok)
+        self.assertEqual(self.client.get(f"/s/{token_besok}").status_code, 410)
+
+    def test_20b_pdca_memegang_kemampuan_admin(self):
+        csrf = self._login("pdca", "EP")
+        resp = self.client.get("/api/auth/accounts")
+        self.assertEqual(resp.status_code, 200)
+        roles = {a["role"] for a in resp.get_json()["accounts"]}
+        self.assertEqual(roles, {"pdca", "tl"})
+        self.assertEqual(self.client.get("/api/dashboard/tv-tokens").status_code, 200)
+        resp = self.client.post(
+            "/api/dashboard/tv-tokens/rotasi", json={},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()["token"])
+
+    def test_20c_tl_tetap_tidak_memegang_admin(self):
+        self._login("tl", "EP")
+        self.assertEqual(self.client.get("/api/auth/accounts").status_code, 403)
+        self.assertEqual(self.client.get("/api/dashboard/tv-tokens").status_code, 403)
 
     def test_21_absensi_semua_line_hanya_baca_tanpa_sesi(self):
         csrf = self._login("admin", "EP")
@@ -805,7 +889,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=6", html)
+        self.assertIn("tv.js?v=7", html)
         self.assertIn("f-sync-btn", html)
         self.assertIn("SINKRON", html)
 
@@ -821,23 +905,21 @@ class TvQrSecurityTest(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         state = self._state("tv-ep-123").get_json()
-        nama = {n["nama"]: n["status"] for n in state["absensi"]["nama"]}
-        self.assertEqual(nama["Dhani"], "dinas luar")
+        con = core.connect()
+        baris = con.execute(
+            "SELECT a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
+            "WHERE s.token=? AND a.nama='Dhani'", (token,),
+        ).fetchone()
+        con.close()
+        self.assertEqual(baris["status"], "dinas luar")
         self.assertEqual(state["absensi"]["hitung"]["dinas luar"], 1)
+        self.assertNotIn("nama", state["absensi"])
 
-        resp_js = self.client.get("/static/tv.js")
-        js = resp_js.get_data(as_text=True)
-        resp_js.close()
-        self.assertIn(
-            "const SIKLUS = ['hadir', 'sakit', 'izin', 'dinas luar', "
-            "'alpa', 'terlambat', 'belum pasti'];", js,
-        )
         html = self.client.get(f"/s/{token}").get_data(as_text=True)
-        self.assertIn(
-            "const siklus = ['hadir','sakit','izin','dinas luar',"
-            "'alpa','terlambat','belum pasti'];", html,
-        )
-        self.assertIn("Dinas luar", html)
+        # Status tetap dapat dipilih lewat QR tanpa membuka daftar nama.
+        self.assertIn('<option value="dinas luar">Dinas luar</option>', html)
+        self.assertNotIn("Dhani", html)
+        self.assertNotIn("Daftar kehadiran", html)
 
     def test_25_tv_route_tanpa_line_memakai_line_pertama(self):
         resp = self.client.get(

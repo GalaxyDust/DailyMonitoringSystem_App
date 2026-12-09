@@ -69,9 +69,13 @@ export const STATUS_KASUS = {
 }
 
 /** Role interim v1 (A-02). */
-export const ROLES = { TV: 'tv', PDCA: 'pdca', TL: 'tl' }
+export const ROLES = { TV: 'tv', ADMIN: 'admin', PDCA: 'pdca', TL: 'tl' }
 
 /** Hanya dua role ini yang boleh melihat /dashboard (A-02). */
 export const ROLE_DASHBOARD = [ROLES.PDCA, ROLES.TL]
 
-export const ROLE_LABEL = { tv: 'TV Device', pdca: 'PDCA', tl: 'TL' }
+/** Admin adalah PDCA. Akun admin lama tetap kompatibel, tetapi PDCA memegang
+ * seluruh kemampuan administrasi plant. */
+export const ROLE_ADMIN = [ROLES.ADMIN, ROLES.PDCA]
+
+export const ROLE_LABEL = { tv: 'TV Device', admin: 'Admin lama', pdca: 'PDCA (Admin)', tl: 'TL' }

@@ -17,6 +17,7 @@ from flask import Blueprint, jsonify, request
 import dms_core as core
 from auth import (
     PLANTS,
+    ROLES_ADMIN,
     current_user,
     plant_diizinkan,
     plants_untuk_user,
@@ -1080,7 +1081,7 @@ def upload_commit(batch_id):
 
 
 @bp.post("/upload/<int:batch_id>/rollback")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def upload_rollback(batch_id):
     con = core.connect()
@@ -1159,7 +1160,7 @@ def status():
 
 
 @bp.post("/sync")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def sync():
     """Sinkronkan plant dari dashboard; jalur dan hasilnya sama dengan TV."""
@@ -1288,7 +1289,7 @@ def absensi_konfirmasi():
 
 
 @bp.post("/absensi/buka")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def absensi_buka():
     data = request.get_json(silent=True) or {}
@@ -1319,7 +1320,7 @@ def absensi_buka():
 
 
 @bp.get("/tv-tokens")
-@require_roles("admin")
+@require_roles(*ROLES_ADMIN)
 def tv_tokens():
     plant = current_user()["plant"]
     lingkungan = tv_auth.token_demo(plant)
@@ -1334,7 +1335,7 @@ def tv_tokens():
 
 
 @bp.post("/tv-tokens/rotasi")
-@require_roles("admin")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def rotasi_tv_token():
     plant = current_user()["plant"]

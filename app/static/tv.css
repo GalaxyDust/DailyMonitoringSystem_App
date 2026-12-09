@@ -102,7 +102,7 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .tag-belum_tersinkron{background:var(--bad-bg);color:var(--red)}
 
 /* ---------- absensi ---------- */
-.abs-wrap{flex:1;display:grid;grid-template-columns:1fr 430px;gap:18px;min-height:0}
+.abs-wrap{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 460px;gap:18px;min-height:0}
 .abs-left{display:flex;flex-direction:column;gap:12px;min-height:0}
 .abs-sum{border:2px solid var(--rule);border-radius:12px;padding:14px 18px;display:flex;align-items:center;gap:18px}
 .abs-sum .big{font-size:40px;font-weight:700;color:var(--ok)}
@@ -110,23 +110,15 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .abs-sum .det{font-size:14px;font-weight:700;color:var(--gold-d);margin-top:6px}
 .abs-sum .bar{flex:1;height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
 .abs-sum .bar i{display:block;height:100%;background:var(--teal)}
-.abs-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;flex:1;min-height:0;align-content:start}
-.abs-empty{grid-column:1/-1;border:2px dashed var(--rule);border-radius:10px;padding:22px;background:var(--soft);display:flex;flex-direction:column;gap:7px}
-.abs-empty b{font-size:18px;color:var(--navy)}.abs-empty span{font-size:14px;line-height:1.5;color:var(--grey)}
-.chip{border:2px solid var(--ok);background:var(--ok-bg);border-radius:9px;padding:8px 10px;
-  display:flex;align-items:center;gap:10px;cursor:pointer;height:52px;user-select:none}
-.chip .av{width:32px;height:32px;border-radius:50%;background:var(--ok);color:#fff;font-size:13px;
-  font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 32px}
-.chip .nm{font-size:16px;font-weight:700;line-height:1.15}
-.chip .stt{font-size:11px;font-weight:700;color:var(--ok)}
-.chip.sakit{border-color:var(--red);background:var(--bad-bg)} .chip.sakit .av{background:var(--red)} .chip.sakit .stt{color:var(--red)}
-.chip.izin,.chip.dinas,.chip.alpa,.chip.terlambat{border-color:var(--lgrey);background:var(--soft)}
-.chip.izin .av,.chip.dinas .av,.chip.alpa .av,.chip.terlambat .av{background:var(--lgrey)} .chip.izin .stt,.chip.dinas .stt,.chip.alpa .stt,.chip.terlambat .stt{color:var(--grey)}
-.chip.belum{border-color:var(--gold);background:var(--warn-bg)} .chip.belum .av{background:var(--gold)} .chip.belum .stt{color:var(--gold-d)}
+.abs-private{flex:1;border:2px solid var(--rule);border-radius:12px;padding:24px;background:var(--soft);display:flex;flex-direction:column;justify-content:center;gap:12px}
+.abs-private .hd{font-size:16px;font-weight:700;letter-spacing:.04em;color:var(--teal)}
+.abs-private p{font-size:19px;line-height:1.55;color:var(--ink);max-width:760px}
+.abs-private .meta{font-size:15px;font-weight:700;color:var(--grey)}
+.abs-private .warn{font-size:14px;line-height:1.5;color:var(--gold-d);background:var(--warn-bg);border:1px solid var(--gold);border-radius:8px;padding:10px 12px}
 .abs-right{border:2px solid var(--rule);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 .abs-right .hd{background:var(--teal);color:#fff;font-size:18px;font-weight:700;padding:12px 16px}
 .abs-right .in{padding:14px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;flex:1}
-.abs-right img{width:196px;height:196px;image-rendering:pixelated}
+.abs-right img{width:228px;height:228px;image-rendering:pixelated}
 .abs-right .u{font-size:15px;font-weight:700;color:var(--navy);text-align:center}
 .abs-right .v{font-size:12px;color:var(--grey);text-align:center}
 .steps{width:100%;display:flex;flex-direction:column;gap:7px;margin-top:4px}
@@ -181,13 +173,7 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .line-switch a:hover{background:var(--teal);color:#fff}
 
 /* ---------- kontrol interaktif dan umpan balik ---------- */
-button.chip{font:inherit;text-align:left;color:inherit;width:100%}
-button.chip:not(:disabled):hover{border-color:var(--teal);box-shadow:0 3px 10px rgba(27,44,87,.1)}
-button.chip:focus-visible,.go:focus-visible,.line-switch a:focus-visible{outline:4px solid rgba(46,134,140,.28);outline-offset:2px}
-button.chip:disabled{cursor:default;opacity:.78}
-button.chip.busy{border-style:dashed;cursor:wait}
-button.chip>span:not(.av){min-width:0;flex:1}
-.chip .nm,.chip .stt{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.go:focus-visible,.line-switch a:focus-visible{outline:4px solid rgba(46,134,140,.28);outline-offset:2px}
 #banner.offline{background:var(--red);color:#fff;letter-spacing:.2px}
 #toast{position:fixed;z-index:20;left:50%;bottom:38px;transform:translate(-50%,12px);
   max-width:min(780px,90vw);padding:12px 20px;border-radius:10px;background:#173C3F;color:#fff;

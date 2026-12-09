@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, CheckCircle2, Eye, EyeOff, Factory, LockKeyhole, ShieldCheck,
+  ArrowLeft, CheckCircle2, Eye, EyeOff, LockKeyhole, ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
@@ -9,7 +9,7 @@ export default function Login() {
   const { login, demo } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [role, setRole] = useState('tl')
+  const [role, setRole] = useState('pdca')
   const [plant, setPlant] = useState('Snack')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -41,9 +41,8 @@ export default function Login() {
         <h1>Selamat datang kembali.</h1>
         <p>Pilih peran, plant kerja, dan password bersama. Tidak perlu username — ruang data Anda langsung mengikuti plant pada sesi.</p>
         <ul className="login-benefits">
-          <li><ShieldCheck size={19} /><span>Admin — kelola akses dan konfigurasi plant</span></li>
-          <li><CheckCircle2 size={19} /><span>PDCA — pantau dan tindak lanjuti kasus</span></li>
-          <li><Factory size={19} /><span>Team Leader — absensi dan monitoring lini</span></li>
+          <li><ShieldCheck size={19} /><span>PDCA — admin plant: akses, password, dan tindak lanjut kasus</span></li>
+          <li><CheckCircle2 size={19} /><span>Team Leader — absensi, kasus, dan monitoring lini</span></li>
           <li><LockKeyhole size={19} /><span>Satu sesi hanya membuka satu plant</span></li>
         </ul>
       </div>
@@ -60,9 +59,8 @@ export default function Login() {
 
         <label htmlFor="login-role">Peran</label>
         <select id="login-role" value={role} onChange={(e) => setRole(e.target.value)}>
+          <option value="pdca">PDCA · Admin plant</option>
           <option value="tl">Team Leader</option>
-          <option value="pdca">PDCA</option>
-          <option value="admin">Admin</option>
         </select>
 
         <label htmlFor="login-plant">Plant kerja</label>

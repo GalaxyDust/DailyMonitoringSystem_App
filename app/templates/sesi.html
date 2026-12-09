@@ -1,114 +1,163 @@
 <!doctype html>
 <html lang="id">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
 <title>Absensi Sesi DMS</title>
 <style>
 :root{--navy:#1B2C57;--teal:#2E868C;--grey:#5C6472;--rule:#DDE2EA;--soft:#F4F6FA;--gold:#8A6C10;--red:#A52727}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--soft);color:#1E2430;padding:16px;max-width:620px;margin:auto;line-height:1.45}
-.card{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 5px 18px rgba(20,35,74,.04)}
-h1{font-size:20px;color:var(--navy)} h2{font-size:15px;color:var(--navy);margin-bottom:10px}
+body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--soft);color:#1E2430;padding:14px;max-width:620px;margin:auto;line-height:1.45;-webkit-text-size-adjust:100%}
+.card{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:18px;margin-bottom:12px;box-shadow:0 5px 18px rgba(20,35,74,.04)}
+.hero{background:linear-gradient(135deg,#173F43,#2E868C);color:#fff;border:0}
+.hero h1{font-size:20px;line-height:1.25}
+.badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:4px 9px;font-size:10px;font-weight:800;letter-spacing:.08em;margin-bottom:10px}
+.hero .sub{color:#D9EFED;font-size:12.5px;margin-top:7px;line-height:1.55}
+.hero b{color:#fff}
+h2{font-size:15px;color:var(--navy);margin-bottom:8px}
 .sub{font-size:13px;color:var(--grey);margin-top:7px;line-height:1.55}
 .scope{display:flex;gap:9px;align-items:flex-start;background:#EDF6F5;border-color:#C9E1DF;color:#23575B;font-size:12.5px}
 .scope b{color:#173F43}
-.person{width:100%;display:flex;align-items:center;gap:10px;padding:11px 12px;margin-top:8px;border:1px solid var(--rule);border-radius:10px;background:#fff;color:#1E2430;text-align:left;font:inherit;cursor:pointer}
-.person:not(:disabled):active{transform:translateY(1px)}
-.person:disabled{cursor:default;opacity:.78}
-.avatar{width:32px;height:32px;flex:0 0 32px;border-radius:50%;display:grid;place-items:center;background:#E7F2F1;color:#22666C;font-size:11px;font-weight:800}
-.person b{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.status{font-size:11px;font-weight:800;color:#22666C;text-transform:capitalize}
-.status.sakit,.status.izin,.status.dinas-luar{color:#8A6C10}.status.alpa{color:var(--red)}.status.terlambat{color:#87429B}.status.belum-pasti{color:#697386}
-.legend{display:flex;flex-wrap:wrap;gap:7px 13px;margin-top:14px;color:var(--grey);font-size:10.5px}
-button.primary{width:100%;padding:14px;margin-top:15px;border:0;border-radius:10px;background:var(--teal);color:#fff;font-size:14px;font-weight:800;font-family:inherit;cursor:pointer}
+.counts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:14px}
+.counts div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:8px}
+.counts span{display:block;color:#CFE8E5;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.counts strong{display:block;font-size:19px;line-height:1.2;margin-top:2px}
+.field{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.field label{font-size:11px;font-weight:800;color:#34445A;text-transform:uppercase;letter-spacing:.05em}
+.field input,.field select{width:100%;min-height:48px;border:1px solid #CBD6E2;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:#1E2430}
+.field input:focus,.field select:focus{outline:3px solid rgba(46,134,140,.18);border-color:var(--teal)}
+button.primary{width:100%;min-height:50px;padding:13px;margin-top:14px;border:0;border-radius:11px;background:var(--teal);color:#fff;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer}
+button.primary:not(:disabled):active{transform:translateY(1px)}
 button.primary:disabled{background:#8B93A1;cursor:default}
+button.secondary{width:100%;min-height:46px;padding:11px;margin-top:10px;border:1px solid #CBD6E2;border-radius:10px;background:#fff;color:var(--navy);font-size:13px;font-weight:800;font-family:inherit}
 .warn{background:#FBF0D6;border:1px solid #E4CD83;color:var(--gold);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.55}
-.error{display:none;margin-top:12px;padding:10px 12px;border:1px solid #F1C4C4;border-radius:9px;background:#FFF1F1;color:var(--red);font-size:12px}
-.small{font-size:11px;color:var(--grey);margin-top:11px}
+.error{display:none;margin-top:11px;padding:11px 12px;border:1px solid #F1C4C4;border-radius:9px;background:#FFF1F1;color:var(--red);font-size:12.5px}
+.success{display:none;margin-top:11px;padding:11px 12px;border:1px solid #BFDEC9;border-radius:9px;background:#EEF8F1;color:#1E6B3A;font-size:12.5px;font-weight:700}
+.summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.summary div{border:1px solid var(--rule);background:#F8FAFC;border-radius:9px;padding:9px 11px;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--grey)}
+.summary b{color:var(--navy)}
+.small{font-size:11px;color:var(--grey);margin-top:11px;line-height:1.5}
 code{overflow-wrap:anywhere}
+@media(max-width:420px){body{padding:10px}.card{padding:15px}.counts{grid-template-columns:repeat(3,1fr)}.summary{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 {% if sesi %}
-<div class="card">
+<section class="card hero">
+  <span class="badge">QR ABSENSI · BERLAKU HARI INI</span>
   <h1>DMS · {{ sesi.plant }} · {{ 'Semua line' if sesi.line == '*' else sesi.line }}</h1>
-  <div class="sub">{{ sesi.tanggal }} · Shift {{ sesi.shift }} · status sesi <b>{{ sesi.status }}</b></div>
-  <div class="sub">QR ini hanya memberi akses absensi untuk sesi di atas{% if sesi.qr_expires_at %} sampai <b>{{ sesi.qr_expires_at[11:16] }}</b>{% endif %}. Tidak membuka papan TV, dashboard, atau plant lain.</div>
-</div>
+  <div class="sub">{{ sesi.tanggal }} · Shift {{ sesi.shift }} · status sesi <b>{{ sesi.status }}</b>{% if sesi.qr_expires_at %} · QR s.d. <b>{{ sesi.qr_expires_at[11:16] }}</b>{% endif %}</div>
+  <div class="counts">
+    <div><span>Total</span><strong>{{ total }}</strong></div>
+    <div><span>Hadir</span><strong>{{ hitung.get('hadir', 0) }}</strong></div>
+    <div><span>Perlu cek</span><strong>{{ total - hitung.get('hadir', 0) }}</strong></div>
+  </div>
+</section>
 
 <div class="card scope">
   <span>✓</span>
-  <span><b>Cakupan terkunci di server.</b><br>Perubahan nama hanya berlaku pada plant, line, tanggal, dan shift sesi ini.</span>
+  <span><b>Cakupan terkunci di server.</b><br>Perubahan hanya berlaku untuk plant, line, tanggal, dan shift sesi ini. Halaman ini tidak menampilkan daftar nama.</span>
 </div>
 
 <div class="card">
-  <h2>Daftar kehadiran</h2>
-  <div class="sub">Ketuk nama untuk mengganti status. Secara awal semua tercatat hadir; tandai hanya pengecualian.</div>
-  <div id="daftar" style="margin-top:12px">
-    {% for n in nama %}
-    <button class="person" data-i="{{ loop.index0 }}" {% if sesi.dikonfirmasi_pada %}disabled{% endif %}>
-      <span class="avatar">{{ n.nama[:2]|upper }}</span>
-      <b>{{ n.nama }}</b>
-      <span class="status {{ n.status.replace(' ', '-') }}">{{ n.status }}</span>
-    </button>
-    {% else %}
-    <div class="warn">Belum ada pegawai pada sesi ini. Isi master pegawai terlebih dahulu; tidak ada nama produksi yang dikarang.</div>
-    {% endfor %}
-  </div>
-  {% if nama %}
-  <div class="legend">
-    <span>Hadir</span><span>Sakit</span><span>Izin</span><span>Dinas luar</span><span>Alpa</span><span>Terlambat</span><span>Belum pasti</span>
-  </div>
-  {% endif %}
+  <h2>Catat kehadiran saya</h2>
+  <p class="sub">Ketik nama sesuai master pegawai. Nama yang tidak terdaftar akan ditolak. Daftar nama lengkap hanya dibuka untuk Admin/PDCA dan TL melalui dashboard.</p>
+  <form id="form-absen" autocomplete="off">
+    <div class="field">
+      <label for="nama">Nama pegawai</label>
+      <input id="nama" name="nama" type="text" maxlength="120" required autocomplete="off" autocapitalize="words" placeholder="Ketik nama lengkap" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+    </div>
+    <div class="field">
+      <label for="status">Status kehadiran</label>
+      <select id="status" name="status" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+        <option value="hadir">Hadir</option>
+        <option value="sakit">Sakit</option>
+        <option value="izin">Izin</option>
+        <option value="dinas luar">Dinas luar</option>
+        <option value="terlambat">Terlambat</option>
+      </select>
+    </div>
+    <button class="primary" type="submit" id="simpan" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>{% if sesi.dikonfirmasi_pada %}SESI SUDAH DIKONFIRMASI{% elif not total %}MASTER PEGAWAI BELUM DIISI{% else %}CATAT KEHADIRAN SAYA{% endif %}</button>
+  </form>
   <div class="error" id="galat" role="alert"></div>
+  <div class="success" id="sukses" role="status" aria-live="polite"></div>
+  {% if not total %}<div class="warn" style="margin-top:12px">Belum ada pegawai pada sesi ini. Hubungi leader untuk melengkapi master pegawai; tidak ada nama produksi yang dikarang.</div>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Ringkasan sesi</h2>
+  <div class="summary">
+    <div><span>Hadir</span><b>{{ hitung.get('hadir', 0) }}</b></div>
+    <div><span>Sakit</span><b>{{ hitung.get('sakit', 0) }}</b></div>
+    <div><span>Izin</span><b>{{ hitung.get('izin', 0) }}</b></div>
+    <div><span>Dinas luar</span><b>{{ hitung.get('dinas luar', 0) }}</b></div>
+    <div><span>Terlambat</span><b>{{ hitung.get('terlambat', 0) }}</b></div>
+    <div><span>Belum pasti</span><b>{{ hitung.get('belum pasti', 0) }}</b></div>
+  </div>
+  <div class="error" id="galat-konfirmasi" role="alert"></div>
   {% if not sesi.dikonfirmasi_pada %}
-  <button class="primary" id="ok" {% if not nama %}disabled{% endif %}>{% if nama %}KONFIRMASI KEHADIRAN{% else %}MASTER PEGAWAI BELUM DIISI{% endif %}</button>
+  <button class="primary" id="ok" {% if not total %}disabled{% endif %}>{% if total %}KONFIRMASI KEHADIRAN{% else %}MASTER PEGAWAI BELUM DIISI{% endif %}</button>
   {% else %}
   <button class="primary" disabled>KEHADIRAN SUDAH DIKONFIRMASI</button>
   {% endif %}
-  <p class="small">Konfirmasi mengubah sisa “belum pasti” menjadi hadir dan mengunci absensi sesi ini.</p>
+  <p class="small">Konfirmasi mengubah sisa “belum pasti” menjadi hadir dan mengunci absensi sesi ini. Hanya leader/Admin-PDCA yang perlu menekan tombol ini.</p>
 </div>
 
 <div class="card">
   <h2>Akses data kasus</h2>
-  <div class="warn">QR ini bukan akses data kasus. Data kasus dikelola pada workbook sumber atau dashboard berwenang. TV dan dashboard menggunakan kredensial masing-masing.</div>
+  <div class="warn">QR ini hanya untuk absensi sesi, bukan akses data kasus atau papan TV. Data kasus dikelola pada workbook sumber atau dashboard berwenang.</div>
 </div>
 <script>
 const token = {{ token|tojson }};
-const daftar = {{ nama|tojson }};
-const siklus = ['hadir','sakit','izin','dinas luar','alpa','terlambat','belum pasti'];
+const form = document.getElementById('form-absen');
 const galat = document.getElementById('galat');
-function tampilGalat(pesan) { galat.textContent = pesan; galat.style.display = 'block'; }
-document.getElementById('daftar')?.addEventListener('click', async (event) => {
-  const tombol = event.target.closest('button[data-i]');
-  if (!tombol || tombol.disabled) return;
-  const item = daftar[Number(tombol.dataset.i)];
-  const berikut = siklus[(siklus.indexOf(item.status) + 1) % siklus.length];
-  tombol.disabled = true; galat.style.display = 'none';
+const sukses = document.getElementById('sukses');
+const namaInput = document.getElementById('nama');
+const statusInput = document.getElementById('status');
+const simpan = document.getElementById('simpan');
+function tampilGalat(pesan) { galat.textContent = pesan; galat.style.display = 'block'; sukses.style.display = 'none'; }
+form?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const nama = namaInput.value.trim();
+  if (!nama) { tampilGalat('Nama pegawai wajib diisi.'); namaInput.focus(); return; }
+  galat.style.display = 'none'; sukses.style.display = 'none';
+  simpan.disabled = true; simpan.textContent = 'MENCATAT…';
   try {
-    const r = await fetch('/api/absensi', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({token, nama:item.nama, status:berikut, perangkat:'QR sesi'})});
+    const r = await fetch('/api/absensi', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({token, nama, status: statusInput.value, perangkat: 'QR sesi'})
+    });
     const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.pesan || 'Perubahan absensi gagal');
-    location.reload();
-  } catch (e) { tampilGalat(e.message); tombol.disabled = false; }
+    if (!r.ok) throw new Error(data.pesan || 'Kehadiran gagal dicatat');
+    sukses.textContent = `Kehadiran ${nama} tercatat sebagai ${statusInput.options[statusInput.selectedIndex].text.toLowerCase()}.`;
+    sukses.style.display = 'block';
+    form.reset();
+    statusInput.value = 'hadir';
+    namaInput.focus();
+  } catch (e) {
+    tampilGalat(e.message);
+  } finally {
+    simpan.disabled = false;
+    simpan.textContent = 'CATAT KEHADIRAN SAYA';
+  }
 });
 const ok = document.getElementById('ok');
+const galatKonfirmasi = document.getElementById('galat-konfirmasi');
 if (ok && !ok.disabled) ok.onclick = async () => {
-  ok.disabled = true; ok.textContent = 'Mengonfirmasi…'; galat.style.display = 'none';
+  ok.disabled = true; ok.textContent = 'Mengonfirmasi…'; galatKonfirmasi.style.display = 'none';
   try {
     const r = await fetch('/api/konfirmasi', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({token, pelaku:'QR sesi'})});
     const data = await r.json().catch(() => ({}));
     if (!r.ok && r.status !== 409) throw new Error(data.pesan || 'Konfirmasi gagal');
     location.reload();
-  } catch (e) { tampilGalat(e.message); ok.disabled = false; ok.textContent = 'KONFIRMASI KEHADIRAN'; }
+  } catch (e) { galatKonfirmasi.textContent = e.message; galatKonfirmasi.style.display = 'block'; ok.disabled = false; ok.textContent = 'KONFIRMASI KEHADIRAN'; }
 };
 </script>
 {% else %}
 <div class="card">
   <h1>{{ 'QR kedaluwarsa' if kedaluwarsa else 'Sesi tidak berlaku' }}</h1>
-  <div class="sub">Token <code>{{ token }}</code> {{ 'sudah melewati masa berlaku' if kedaluwarsa else 'tidak dikenal' }}. Minta QR terbaru di TV — halaman ini sengaja tidak menampilkan form kosong.</div>
+  <div class="sub">Token <code>{{ token }}</code> {{ 'sudah melewati masa berlaku atau bukan untuk tanggal hari ini' if kedaluwarsa else 'tidak dikenal' }}. Minta QR terbaru di TV — halaman ini sengaja tidak menampilkan form kosong.</div>
 </div>
 {% endif %}
 </body>

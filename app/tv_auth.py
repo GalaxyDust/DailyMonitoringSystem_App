@@ -109,6 +109,29 @@ def init_tv_auth() -> None:
         except Exception:
             pass
     con.execute("CREATE INDEX IF NOT EXISTS ix_sesi_token ON sesi(token)")
+    # Satu token hanya boleh menunjuk satu sesi. Database prototipe lama bisa
+    # memiliki token ganda; putar token yang lebih lama sebelum indeks unik
+    # dipasang agar QR hari ini tidak pernah menimpa sesi lain.
+    ganda = con.execute(
+        "SELECT token FROM sesi WHERE token IS NOT NULL AND token<>'' "
+        "GROUP BY token HAVING COUNT(*) > 1"
+    ).fetchall()
+    for baris in ganda:
+        sesi_ids = [r["sesi_id"] for r in con.execute(
+            "SELECT sesi_id FROM sesi WHERE token=? ORDER BY dibuka_pada DESC",
+            (baris["token"],),
+        )]
+        for sesi_id in sesi_ids[1:]:
+            con.execute(
+                "UPDATE sesi SET token=? WHERE sesi_id=?",
+                (secrets.token_urlsafe(16), sesi_id),
+            )
+    try:
+        con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_sesi_token ON sesi(token)")
+    except Exception:
+        # Data lama yang tidak dapat dideduplikasi tidak boleh mematikan server;
+        # validasi tanggal di cari_qr() tetap menjadi pengaman utama.
+        pass
     con.execute(
         "UPDATE tv_kredensial SET aktif=0 "
         "WHERE berlaku_sampai IS NOT NULL AND berlaku_sampai < ?", (core.now(),),
@@ -235,7 +258,13 @@ def expiry_qr(jam: int = 12) -> str:
 
 
 def cari_qr(con, token: str | None):
-    """Kembalikan (sesi, status): ok | tidak_ditemukan | kedaluwarsa."""
+    """Kembalikan (sesi, status): ok | tidak_ditemukan | kedaluwarsa.
+
+    QR adalah capability untuk satu sesi pada satu hari. Selain masa berlaku
+    jam, tanggal sesi harus sama dengan tanggal server hari ini. Dengan begitu
+    QR kemarin tidak dapat dipakai lagi besok meskipun tokennya masih tersimpan
+    di riwayat perangkat atau screenshot.
+    """
     token = (token or "").strip()
     if not token:
         return None, "tidak_ditemukan"
@@ -250,6 +279,8 @@ def cari_qr(con, token: str | None):
     # plant + line + tanggal + shift. Jangan dihidupkan kembali.
     if sesi.get("line") == "*":
         return None, "tidak_ditemukan"
+    if str(sesi.get("tanggal") or "") != dt.date.today().isoformat():
+        return sesi, "kedaluwarsa"
     if (sesi.get("qr_revoked_at") or not sesi.get("qr_expires_at")
             or sesi["qr_expires_at"] < core.now()):
         return sesi, "kedaluwarsa"

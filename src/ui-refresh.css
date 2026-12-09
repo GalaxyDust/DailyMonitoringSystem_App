@@ -992,3 +992,98 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 /* Pintasan tanggal ketika workbook berisi riwayat, bukan hanya hari ini. */
 .ds-date-available { background: #e8f1f8; color: #1c4f78; }
 .ds-date-available:hover { background: #dbeaf5; }
+
+/* ── Operasional mobile ────────────────────────────────────────────────── */
+/* Navigasi bawah hanya muncul di layar kecil. Tujuannya memberi satu ketukan
+   ke pekerjaan harian tanpa membuka drawer, sementara layar PC tetap memakai
+   sidebar penuh. Tidak ada dependensi atau pustaka tambahan. */
+.ds-mobile-nav { display: none; }
+
+@media (max-width: 760px) {
+  .ds-content { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .ds-mobile-nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 21;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, .97);
+    border-top: 1px solid #dbe4ec;
+    box-shadow: 0 -8px 24px rgba(18, 38, 70, .08);
+    backdrop-filter: blur(8px);
+  }
+  .ds-mobile-nav-item {
+    display: flex;
+    min-height: 52px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    color: #5d6f80;
+    border-radius: 10px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .01em;
+    text-decoration: none;
+  }
+  .ds-mobile-nav-item svg { color: #678096; }
+  .ds-mobile-nav-item.active { color: var(--ui-teal-dark); background: #eaf4f4; }
+  .ds-mobile-nav-item.active svg { color: var(--ui-teal-dark); }
+
+  /* Status tidak boleh disembunyikan di ponsel: tanpa ini pengguna tidak tahu
+     status apa yang sedang aktif saat mengetuk nama. */
+  .ds-person { min-height: 54px; padding: 11px 12px; }
+  .ds-person-status { display: inline-flex; flex: 0 0 auto; margin-left: auto; font-size: 10px; }
+  .ds-person-name { overflow: visible; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  .ds-attendance-grid { gap: 8px; }
+  .ds-attendance-legend { gap: 9px 13px; }
+
+  .ds-btn, .ds-refresh, .ds-select-wrap select, .ds-date-wrap, .ds-search { min-height: 44px; }
+  .ds-filter-actions .ds-btn { min-height: 44px; }
+  .login-card input, .login-card select { min-height: 48px; font-size: 16px; }
+  .login-card .btn { min-height: 48px; }
+  .login-password button { width: 40px; height: 40px; }
+  .ds-sidebar .ds-nav-item { min-height: 46px; }
+  .ds-row-actions button { width: 36px; height: 36px; }
+  .ds-dialog, .ds-modal { max-height: calc(100dvh - 24px); }
+}
+
+@media (max-width: 480px) {
+  .ds-content { padding-right: 12px; padding-left: 12px; }
+  .ds-filters label { min-width: 100%; }
+  .ds-kpi-grid, .ds-kpi-grid.ds-kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-kpi { min-height: 108px; padding: 12px; }
+  .ds-kpi > strong { font-size: 20px; }
+  .ds-table-toolbar > select { width: 100%; }
+  .ds-page-actions { flex-wrap: wrap; }
+  .ds-page-actions .ds-btn { min-width: calc(50% - 5px); }
+  .ds-access-grid article { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .ds-access-grid article > div { min-width: 0; }
+}
+
+/* Layar PC lebar: tabel dan tombol aksi lebih mudah diklik, tanpa mengubah
+   kepadatan informasi yang sudah ada. */
+@media (min-width: 1200px) {
+  .ds-row-actions button { width: 34px; height: 34px; }
+  .ds-table tbody tr { scroll-margin-top: 80px; }
+}
+
+/* Meja kerja PC: header tabel tetap terlihat saat daftar kasus panjang
+   digulir, sehingga kolom status/tenggat tidak perlu diingat. */
+@media (min-width: 1000px) {
+  .ds-table-wrap { max-height: 68vh; overflow: auto; }
+  .ds-table thead th { position: sticky; top: 0; z-index: 2; }
+}
+
+/* Ringan dan nyaman: hormati preferensi pengguna yang meminta animasi minimal. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

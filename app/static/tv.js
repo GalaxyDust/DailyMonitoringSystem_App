@@ -7,11 +7,8 @@ const TAB_LABEL = {
 };
 const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const SIKLUS = ['hadir', 'sakit', 'izin', 'dinas luar', 'alpa', 'terlambat', 'belum pasti'];
-const LABEL = { 'belum pasti': 'belum pasti', 'dinas luar': 'dinas luar' };
-
 let S = null, idx = 0, paused = false, timer = null, offline = false;
-let rowPages = {}, busyNama = '', konfirmasiBusy = false, syncBusy = false, toastTimer = null;
+let rowPages = {}, konfirmasiBusy = false, syncBusy = false, toastTimer = null;
 const qs = new URLSearchParams(location.search);
 const LINE = qs.get('line') || window.DMS_TV_LINE || '*';
 const TV_TOKEN = window.DMS_TV_TOKEN || '';
@@ -217,7 +214,7 @@ function tableBlock(h) {
   title.appendChild(el('span', null, `KASUS · sheet ${sheets || '—'} · ${h.jumlah} baris · tampil ${awal}–${akhir} · ${open} PICA terbuka${nonExcel ? ` · ${nonExcel} manual/upload` : ''}${koreksi ? ` · ${koreksi} koreksi web` : ''}`));
   title.appendChild(el('small', null, pages > 1
     ? `halaman kasus ${page + 1}/${pages} · ↑/↓ untuk membuka`
-    : (koreksi ? 'termasuk koreksi web Admin/TL · baca saja' : (nonExcel ? 'Excel + manual/upload · baca saja' : (S.demo ? 'angka dummy · baca saja' : 'mengikuti Excel · baca saja')))));
+    : (koreksi ? 'termasuk koreksi web Admin/PDCA/TL · baca saja' : (nonExcel ? 'Excel + manual/upload · baca saja' : (S.demo ? 'angka dummy · baca saja' : 'mengikuti Excel · baca saja')))));
   t.appendChild(title);
   const cols = gridCols(h.kolom.map(c => c.bobot));
   const hd = el('div', 'tbl-head'); hd.style.gridTemplateColumns = cols;
@@ -336,50 +333,34 @@ function pageAbsensi() {
   bar.appendChild(fill);
   sum.appendChild(bar);
   left.appendChild(sum);
-  const g = el('div', 'abs-grid');
-  if (!a.nama.length) {
-    const kosong = el('div', 'abs-empty');
-    kosong.appendChild(el('b', null, 'Master pegawai belum diisi'));
-    kosong.appendChild(el('span', null, `Belum ada pegawai untuk ${S.plant} · ${S.label_line || S.line}. Isi master pegawai agar absensi dan QR dapat digunakan.`));
-    g.appendChild(kosong);
+
+  // Layar TV adalah perangkat bersama. Jangan pernah merender nama pegawai di
+  // sini: daftar nama hanya dibuka pada dashboard Admin/PDCA dan TL. TV tetap
+  // menampilkan QR sesi + angka agregat agar leader bisa mengawasi kehadiran
+  // tanpa membocorkan identitas ke semua orang yang lewat.
+  const privasi = el('div', 'abs-private');
+  privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA DILINDUNGI'));
+  privasi.appendChild(el('p', null, 'Layar TV hanya menampilkan QR dan ringkasan angka. Daftar nama hari ini dapat dibuka oleh Admin/PDCA dan TL melalui dashboard pada menu Absensi & Sesi.'));
+  privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${S.label_line || S.line}`));
+  if (!a.total) {
+    privasi.appendChild(el('div', 'warn', `Master pegawai untuk ${S.plant} · ${S.label_line || S.line} belum diisi. Lengkapi master pegawai agar QR absensi dapat digunakan.`));
   }
-  a.nama.forEach(n => {
-    const cls = n.status === 'hadir' ? '' : (n.status === 'sakit' ? 'sakit' : (n.status === 'belum pasti' ? 'belum' : (n.status === 'dinas luar' ? 'dinas' : 'izin')));
-    const c = el('button', 'chip ' + cls + (busyNama === n.nama ? ' busy' : ''));
-    c.type = 'button';
-    c.dataset.nama = n.nama;
-    c.disabled = S.absensi.dikonfirmasi || Boolean(busyNama);
-    c.setAttribute('aria-label', `${n.nama}, ${LABEL[n.status] || n.status}. Aktifkan untuk mengganti status.`);
-    c.appendChild(el('span', 'av', n.nama.slice(0, 2).toUpperCase()));
-    const box = el('span');
-    box.appendChild(el('span', 'nm', n.nama));
-    box.appendChild(el('span', 'stt', LABEL[n.status] || n.status));
-    c.appendChild(box);
-    c.onclick = async () => {
-      if (S.absensi.dikonfirmasi || busyNama) return;
-      const next = SIKLUS[(SIKLUS.indexOf(n.status) + 1) % SIKLUS.length];
-      busyNama = n.nama; render();
-      try {
-        const r = await fetch('/api/absensi', { method: 'POST', headers: tvHeaders(true), body: JSON.stringify({ nama: n.nama, status: next, line: LINE, sesi_id: S.sesi.sesi_id, perangkat: 'tv' }) });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.pesan || 'Perubahan absensi gagal');
-        toast(`${n.nama} → ${LABEL[next] || next}`);
-        await load(true);
-      } catch (e) {
-        toast(e.message, true);
-      } finally {
-        busyNama = '';
-        if (S) render();
-      }
-    };
-    g.appendChild(c);
-  });
-  left.appendChild(g);
+  left.appendChild(privasi);
   w.appendChild(left);
 
+  const sesiHariIni = S.sesi.tanggal === S.hari_ini;
   const right = el('div', 'abs-right');
-  right.appendChild(el('div', 'hd', 'SATU PINTU · QR SESI'));
+  right.appendChild(el('div', 'hd', sesiHariIni ? 'SATU PINTU · QR SESI' : 'QR TIDAK AKTIF'));
   const inside = el('div', 'in');
+  if (!sesiHariIni) {
+    // QR sengaja tidak dirender untuk sesi historis. Token kemarin tidak boleh
+    // dipakai lagi, jadi TV juga tidak boleh menampilkan gambar yang mati.
+    inside.appendChild(el('div', 'u', 'QR hanya berlaku pada tanggal sesi'));
+    inside.appendChild(el('div', 'v', `Anda sedang melihat ${tglID(S.sesi.tanggal)}. Kembali ke tanggal hari ini (${tglID(S.hari_ini)}) untuk menampilkan QR baru.`));
+    right.appendChild(inside);
+    w.appendChild(right);
+    return w;
+  }
   const img = el('img'); img.src = `/qr/${S.sesi.token}.png`; img.alt = 'QR sesi DMS';
   inside.appendChild(img);
   inside.appendChild(el('div', 'u', 'Pindai untuk absen & masuk DMS'));
@@ -448,14 +429,13 @@ function pageRingkasan() {
   const note = el('div', 'rfoot');
   note.textContent = S.demo
     ? `Seluruh angka dihitung dari data dummy yang sama dengan dashboard — bukan hasil sinkronisasi Excel produksi. Gunakan DMS_DEMO=0 untuk membaca workbook. Pengawas folder: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`
-    : `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88). Admin/TL dapat mengoreksi baris dari web sebagai lapisan override; TV tetap baca-saja dan menampilkan penanda koreksi (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
+    : `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88). Admin/PDCA dan TL dapat mengoreksi baris dari web sebagai lapisan override; TV tetap baca-saja dan menampilkan penanda koreksi (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
   f.appendChild(note);
   return f;
 }
 
 function render() {
   if (!S) return;
-  const fokus = document.activeElement?.dataset?.nama || '';
   const fokusTab = document.activeElement?.dataset?.tab || '';
   tabs();
   head();
@@ -466,10 +446,7 @@ function render() {
   else if (key === 'ringkasan') body.appendChild(pageRingkasan());
   else body.appendChild(pageDivisi(S.halaman.find(x => x.key === key)));
   foot();
-  if (fokus) {
-    const kembali = [...body.querySelectorAll('.chip')].find(x => x.dataset.nama === fokus);
-    kembali?.focus({ preventScroll: true });
-  } else if (fokusTab) {
+  if (fokusTab) {
     document.querySelector(`.tv-tab[data-tab="${fokusTab}"]`)?.focus({ preventScroll: true });
   }
 }

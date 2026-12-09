@@ -163,7 +163,7 @@ export default function Cases() {
       <PageHeader
         eyebrow="OPERASIONAL · DATA KASUS"
         title="Data Kasus"
-        description="Excel tetap sumber utama. Admin dan TL dapat mengoreksi baris Excel langsung dari web; koreksi disimpan sebagai lapisan edit dan tidak menimpa workbook."
+        description="Excel tetap sumber utama. PDCA (Admin) dan TL dapat mengoreksi baris Excel langsung dari web; koreksi disimpan sebagai lapisan edit dan tidak menimpa workbook."
         actions={<Button onClick={bukaTambah} disabled={!linePilihan.length} title={linePilihan.length ? undefined : 'Master line belum tersedia'}><Plus size={17} /> Tambah kasus manual</Button>}
       />
       <FilterBar onRefresh={reload} loading={loading} />

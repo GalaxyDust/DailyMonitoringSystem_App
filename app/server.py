@@ -28,7 +28,8 @@ app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
 
 # Fullstack dashboard: autentikasi password bersama + API dashboard terproteksi.
 from auth import (
-    PLANTS, current_user, init_auth, require_csrf, require_roles, tulis_audit,
+    PLANTS, ROLES_ADMIN, current_user, init_auth, require_csrf, require_roles,
+    tulis_audit,
 )
 from dashboard_api import init_dashboard
 import demo_data
@@ -343,7 +344,9 @@ def api_state():
         "butuh_line": line == "*",
         "line_tersedia": line_tersedia,
         "sesi": s,
-        "absensi": {"nama": ab, "total": len(ab), "hitung": hit,
+        # Nama pegawai tidak pernah dikirim ke perangkat TV. Layar bersama
+        # hanya memperoleh agregat; daftar nama ada di dashboard berlogin.
+        "absensi": {"total": len(ab), "hitung": hit,
                     "dikonfirmasi": bool(s and s["dikonfirmasi_pada"])},
         "halaman": halaman, "ringkasan": ring,
         "durasi": DURASI,
@@ -435,11 +438,14 @@ def api_absensi():
         con.close()
         return jsonify({"ok": False, "pesan": "Nama atau status absensi tidak valid"}), 400
     ada = con.execute(
-        "SELECT 1 FROM absensi WHERE sesi_id=? AND nama=?", (s["sesi_id"], nama)
+        "SELECT nama FROM absensi WHERE sesi_id=? AND nama=? COLLATE NOCASE "
+        "ORDER BY rowid LIMIT 1", (s["sesi_id"], nama),
     ).fetchone()
     if not ada:
         con.close()
         return jsonify({"ok": False, "pesan": "Nama tidak terdaftar pada sesi ini"}), 404
+    # Gunakan ejaan dari master, bukan ketikan pengguna, agar audit konsisten.
+    nama = ada["nama"]
     con.execute("UPDATE absensi SET status=?, diubah_pada=?, perangkat=? WHERE sesi_id=? AND nama=?",
                 (status, core.now(), d.get("perangkat", "tv"), s["sesi_id"], nama))
     tulis_audit(con, pelaku, "absensi", {"nama": nama, "status": status}, s["plant"])
@@ -486,7 +492,7 @@ def api_konfirmasi():
 
 
 @app.route("/api/buka", methods=["POST"])
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def api_buka():
     """Supervisor/DH membuka ulang sesi plant-nya (alasan tercatat, R-81)."""
@@ -516,7 +522,7 @@ def _auth_sync():
         return konteks["plant"], None
     user = current_user()
     if user:
-        if user["role"] not in {"admin", "pdca"}:
+        if user["role"] not in ROLES_ADMIN:
             return None, (jsonify({"ok": False, "pesan": "Akses role tidak diizinkan"}), 403)
         if request.headers.get("X-CSRF-Token") != session.get("dms_csrf"):
             return None, (jsonify({"ok": False, "pesan": "Token keamanan tidak valid"}), 403)
@@ -552,7 +558,7 @@ def api_sync():
 
 
 @app.route("/api/admin")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 def api_admin():
     plant = current_user()["plant"]
     mode_demo = os.environ.get("DMS_DEMO", "1") == "1"
@@ -633,12 +639,20 @@ def landing_sesi(token):
     if not sesi:
         con.close()
         return render_template("sesi.html", sesi=None, token=token, kedaluwarsa=False), 404
-    nama = [dict(r) for r in con.execute(
-        "SELECT nama,status FROM absensi WHERE sesi_id=? ORDER BY rowid", (sesi["sesi_id"],)
-    )]
+    # Halaman QR publik sengaja tidak mengirim daftar nama. Ringkasan angka
+    # cukup untuk memberi umpan balik, sedangkan daftar lengkap hanya ada di
+    # dashboard setelah login role berwenang.
+    hitung = {row["status"]: row["jumlah"] for row in con.execute(
+        "SELECT status, COUNT(*) AS jumlah FROM absensi WHERE sesi_id=? "
+        "GROUP BY status", (sesi["sesi_id"],)
+    )}
+    total = sum(hitung.values())
     con.close()
     # QR adalah capability absensi untuk satu sesi, bukan kredensial TV/dashboard.
-    return render_template("sesi.html", sesi=sesi, token=token, nama=nama, kedaluwarsa=False)
+    return render_template(
+        "sesi.html", sesi=sesi, token=token, hitung=hitung, total=total,
+        kedaluwarsa=False,
+    )
 
 
 @app.route("/fonts/<path:name>")
@@ -826,7 +840,7 @@ def admin():
     user = current_user()
     if not user:
         return redirect("/dashboard/sinkronisasi")
-    if user["role"] not in {"admin", "pdca"}:
+    if user["role"] not in ROLES_ADMIN:
         return redirect("/dashboard")
     return render_template("admin.html", csrf=session.get("dms_csrf", ""))
 

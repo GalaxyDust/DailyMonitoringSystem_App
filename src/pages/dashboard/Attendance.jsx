@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
+import { ROLE_ADMIN } from '../../constants'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../context/DashboardContext'
 import FilterBar from '../../components/dashboard/FilterBar'
@@ -18,6 +19,9 @@ export default function Attendance() {
   const { plant, line, setLine, tanggal, shift, demo } = useDashboard()
   // Absensi selalu terikat satu shift; filter umum '*' dibaca sebagai Shift 1.
   const shiftSesi = shift === '*' ? '1' : shift
+  const sekarang = new Date()
+  const tanggalHariIni = `${sekarang.getFullYear()}-${String(sekarang.getMonth() + 1).padStart(2, '0')}-${String(sekarang.getDate()).padStart(2, '0')}`
+  const qrHariIni = tanggal === tanggalHariIni
   const { data, loading, error, reload } = useAsync(
     () => api.absensi({ plant, line, tanggal, shift: shiftSesi }), [plant, line, tanggal, shiftSesi],
   )
@@ -91,7 +95,7 @@ export default function Attendance() {
 
   const hitung = data.hitung
   const persen = data.total ? Math.round(((hitung.hadir || 0) / data.total) * 100) : 0
-  const bolehBuka = ['admin', 'pdca'].includes(user.role)
+  const bolehBuka = ROLE_ADMIN.includes(user.role)
 
   return (
     <>
@@ -168,10 +172,10 @@ export default function Attendance() {
             </dl>
             <p className="ds-muted-note">Absensi digunakan untuk menjelaskan konteks output, bukan untuk menilai orang.</p>
           </Card>
-          {data.sesi?.token && (
+          {data.sesi?.token && qrHariIni && (
             <Card className="ds-qr-card">
               <h3>QR absensi sesi ini</h3>
-              <p>Pindai untuk menandai kehadiran dan mengonfirmasi sesi pada line, tanggal, serta shift yang sama.</p>
+              <p>Pindai untuk menandai kehadiran dan mengonfirmasi sesi pada line, tanggal, serta shift yang sama. QR ini hanya berlaku hari ini.</p>
               <img className="ds-qr-image" src={`/qr/${data.sesi.token}.png`} alt={`QR absensi ${line} shift ${data.shift}`} />
               <span className="ds-qr-expiry">Berlaku sampai {data.sesi.qr_expires_at ? data.sesi.qr_expires_at.slice(0, 16) : '—'} · token tidak membuka data plant lain</span>
               <div className="ds-copy-row">
@@ -181,13 +185,20 @@ export default function Attendance() {
               <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Tampilkan di TV</a>
             </Card>
           )}
+          {data.sesi?.token && !qrHariIni && (
+            <Card className="ds-qr-card">
+              <h3>QR historis tidak aktif</h3>
+              <p>QR hanya dibuat dan berlaku untuk tanggal sesi hari ini. Tanggal <b>{tanggal}</b> tidak dapat memakai QR lama; pilih tanggal hari ini untuk membuka sesi baru.</p>
+              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggalHariIni)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Buka TV hari ini</a>
+            </Card>
+          )}
         </div>
       </div>
 
       {konfirmasiBuka && (
         <ConfirmModal
           title="Konfirmasi kehadiran?"
-          message='Sisa status "belum pasti" akan menjadi hadir dan absensi terkunci. Admin/PDCA dapat membuka ulang dengan alasan tercatat.'
+          message='Sisa status "belum pasti" akan menjadi hadir dan absensi terkunci. Admin (PDCA) dan TL dapat membuka ulang dengan alasan tercatat.'
           confirmLabel="Konfirmasi kehadiran"
           busy={busy === 'konfirmasi'}
           onClose={() => { if (busy !== 'konfirmasi') setKonfirmasiBuka(false) }}

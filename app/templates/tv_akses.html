@@ -32,7 +32,7 @@ code{background:var(--soft);padding:2px 5px;border-radius:4px}
       {% for p in plants or [] %}<option value="{{ p }}"{% if plant == p %} selected{% endif %}>{{ p|upper }}</option>{% endfor %}
     </select>
     <label for="token">Token / password TV</label>
-    <input id="token" name="token" type="password" required autocomplete="off" placeholder="Token dari Admin plant">
+    <input id="token" name="token" type="password" required autocomplete="off" placeholder="Token dari PDCA/Admin plant">
     <button type="submit">Buka tampilan TV</button>
   </form>
   <p class="note">Token dipasang sekali pada perangkat TV dan disimpan sebagai cookie HttpOnly. Untuk memilih plant/line sekaligus, gunakan tombol <b>Tampilkan TV</b> di landing. <a href="/login">Login dashboard</a></p>

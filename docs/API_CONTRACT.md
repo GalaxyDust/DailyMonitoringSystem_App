@@ -178,9 +178,6 @@ tanggal tampil ≠ hari ini.
     "dikonfirmasi_pada": null
   },
   "absensi": {
-    "nama": [
-      {"nama": "Ahmad Fauzi", "status": "hadir"}
-    ],
     "total": 28,
     "hitung": {
       "hadir": 25, "sakit": 1, "izin": 0, "alpa": 0,
@@ -532,7 +529,7 @@ Item `hasil[]` — field umum:
 |---|---|
 | `GET /` | HTML TV (`tv.html`). Data via `GET /api/state` |
 | `GET /admin` | HTML panel admin (`admin.html`). Data via `GET /api/admin` |
-| `GET /s/<token>` | HTML landing sesi; **404** `"Sesi tidak berlaku"` bila token tidak ada di tabel `sesi` |
+| `GET /s/<token>` | HTML absensi sesi tanpa daftar nama; **410** bila token kedaluwarsa atau tanggal sesi bukan hari ini; **404** bila token tidak dikenal |
 | `GET /qr/<token>.png` | PNG QR (`box_size=8, border=2`) berisi `https://<host>/s/<token>` |
 | `GET /fonts/<nama>` | Berkas dari `docs/assets/fonts/` untuk mockup; TV memakai sans-serif sistem |
 | `GET /healthz` | `{"ok": true, "pengawas": <bool>}` |
@@ -614,12 +611,13 @@ GET /api/state?plant=Snack&line=*&demo=1
 
 ```
 GET /s/<token>  (HTML)
-  → tampilkan plant/line/tanggal/shift dan daftar absensi sesi
-  → ketuk nama → POST /api/absensi {token, nama, status, perangkat:"QR sesi"}
+  → tampilkan plant/line/tanggal/shift + ringkasan angka (tanpa daftar nama)
+  → ketik nama sendiri → POST /api/absensi {token, nama, status, perangkat:"QR sesi"}
   → konfirmasi → POST /api/konfirmasi {token, pelaku:"QR sesi"}
   → reload
 
 Token QR tidak dapat dipakai sebagai kredensial GET /api/state atau dashboard.
+Token hanya berlaku pada tanggal sesi; QR hari lain ditolak 410.
 ```
 
 ### 13.3 Panel admin
@@ -719,8 +717,9 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
   problem, dan root cause, bukan action plan. Keduanya tidak mengubah workbook. Klasifikasi
   `operator` bernilai `Operator` atau `Non-operator/umum`; variasi salah ketik seperti
   `Nearmis`, `Near meas`, `Oprt`, dan `Op BwS` dikenali.
-- `GET /s/<token>` adalah halaman absensi QR. Tidak ada lagi tautan TV/admin/data divisi. QR
-  hanya dapat memutasi sesi yang disebut token dan tidak dapat membaca `/api/state`.
+- `GET /s/<token>` adalah halaman absensi QR tanpa daftar nama. Peserta mengetik namanya sendiri;
+  daftar lengkap hanya ada di dashboard setelah login PDCA (Admin)/TL. QR hanya dapat memutasi
+  sesi yang disebut token, hanya berlaku pada tanggal sesi, dan tidak dapat membaca `/api/state`.
 - Siklus status absensi konsisten pada dashboard, TV, dan QR: hadir, sakit, izin, dinas luar,
   alpa, terlambat, belum pasti. Panel lama `/admin` mengarahkan tamu ke alur login dashboard dan
   hanya dapat dibuka Admin/PDCA; TV tidak lagi menautkan panel yang membutuhkan sesi dashboard.

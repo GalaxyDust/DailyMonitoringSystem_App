@@ -22,6 +22,9 @@ import dms_core as core
 
 PLANTS = ("Snack", "EP", "NP", "Dairy")
 ROLES = ("admin", "pdca", "tl")
+# Admin adalah PDCA. Akun "admin" lama tetap dipertahankan untuk kompatibilitas
+# data, tetapi seluruh kemampuan administrasi dibuka untuk role PDCA.
+ROLES_ADMIN = ("admin", "pdca")
 
 
 def demo_aktif() -> bool:
@@ -413,18 +416,20 @@ def auth_blueprint():
         })
 
     @bp.get("/accounts")
-    @require_roles("admin")
+    @require_roles(*ROLES_ADMIN)
     def accounts():
         con = core.connect()
+        pengguna = current_user()
         rows = [dict(r) for r in con.execute(
             "SELECT id,role,plant,label,aktif,dibuat_pada,login_terakhir FROM akun "
-            "WHERE plant=? ORDER BY role,plant", (current_user()["plant"],)
+            "WHERE plant=? AND (role<>'admin' OR ?='admin') ORDER BY role,plant",
+            (pengguna["plant"], pengguna["role"]),
         )]
         con.close()
         return jsonify({"ok": True, "accounts": rows})
 
     @bp.post("/accounts/<int:akun_id>/password")
-    @require_roles("admin")
+    @require_roles(*ROLES_ADMIN)
     @require_csrf
     def ganti_password(akun_id: int):
         data = request.get_json(silent=True) or {}
@@ -433,9 +438,13 @@ def auth_blueprint():
             return jsonify({"ok": False, "pesan": "Password baru minimal 10 karakter"}), 400
         con = core.connect()
         akun = con.execute("SELECT * FROM akun WHERE id=?", (akun_id,)).fetchone()
-        if not akun or akun["plant"] != current_user()["plant"]:
+        pengguna = current_user()
+        if not akun or akun["plant"] != pengguna["plant"]:
             con.close()
             return jsonify({"ok": False, "pesan": "Akun tidak ditemukan"}), 404
+        if akun["role"] == "admin" and pengguna["role"] != "admin":
+            con.close()
+            return jsonify({"ok": False, "pesan": "Akun admin lama hanya dapat diubah oleh admin lama"}), 403
         con.execute(
             "UPDATE akun SET password_hash=? WHERE id=?",
             (generate_password_hash(password), akun_id),

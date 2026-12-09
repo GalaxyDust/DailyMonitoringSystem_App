@@ -79,7 +79,7 @@ export default function Landing() {
       <section className="hero landing-section" id="beranda">
         <div><span className="eyebrow">DAILY MONITORING SYSTEM</span>
           <h1>Pantau kasus produksi.<br /><em>Tindak lanjuti lebih cepat.</em></h1>
-          <p>Satu dashboard untuk Admin, PDCA, dan Team Leader — dari laporan pilar hingga absensi harian, dengan ruang data yang terpisah untuk setiap plant.</p>
+          <p>Satu dashboard untuk PDCA (Admin) dan Team Leader — dari laporan pilar hingga absensi harian, dengan ruang data yang terpisah untuk setiap plant.</p>
           <div className="hero-actions"><Link className="btn btn-primary btn-lg" to="/login">Masuk dengan password <ArrowRight size={17} /></Link><button className="btn btn-ghost btn-lg" onClick={() => pindah('tv')}><Monitor size={17} /> Tampilkan TV</button></div>
           <div className="hero-proof"><span><LockKeyhole size={15} /> Satu sesi = satu plant</span><span><ShieldCheck size={15} /> Akses terproteksi</span></div>
         </div>
@@ -117,7 +117,7 @@ export default function Landing() {
         <div className="tv-access-copy">
           <span className="eyebrow">TAMPILAN TV LANTAI</span>
           <h2>Satu papan untuk area kerja.</h2>
-          <p>TV menampilkan ringkasan operasional harian di lantai produksi. Pilih plant dan line yang ingin ditampilkan, lalu masukkan token TV yang dibagikan Admin plant.</p>
+          <p>TV menampilkan ringkasan operasional harian di lantai produksi. Pilih plant dan line yang ingin ditampilkan, lalu masukkan token TV yang dibagikan PDCA/Admin plant.</p>
           <div className="tv-access-points">
             <div><Monitor size={18} /><span><b>Pilih TV sesuai area</b><small>Plant dan line menentukan papan yang dibuka.</small></span></div>
             <div><LockKeyhole size={18} /><span><b>Token diverifikasi server</b><small>Token hanya membuka plant miliknya; tidak ada data yang tampil sebelum verifikasi.</small></span></div>
@@ -140,14 +140,14 @@ export default function Landing() {
             </select>
           </div>
           <label htmlFor="tv-token">Token / password TV</label>
-          <input id="tv-token" name="token" type="password" required autoComplete="off" placeholder="Token dari Admin plant" />
+          <input id="tv-token" name="token" type="password" required autoComplete="off" placeholder="Token dari PDCA/Admin plant" />
           <button className="btn btn-primary" type="submit">Buka tampilan TV <ArrowRight size={16} /></button>
           <p className="tv-access-note">Token ini berbeda dari password dashboard. Halaman ini hanya menjelaskan akses; isi papan tidak ditampilkan di landing.</p>
         </form>
       </section>
 
       <section className="landing-section security-section" id="keamanan">
-        <div className="security-copy"><span className="eyebrow">RUANG PLANT TERPISAH</span><h2>Satu sesi, satu plant.</h2><p>Admin, PDCA, dan TL hanya membuka data plant yang dipilih saat login. Tidak ada perbandingan atau rekap lintas plant di dashboard.</p><button className="btn btn-primary" onClick={() => pindah('beranda')}>Kembali ke atas <ArrowRight size={16} /></button></div>
+        <div className="security-copy"><span className="eyebrow">RUANG PLANT TERPISAH</span><h2>Satu sesi, satu plant.</h2><p>PDCA (Admin) dan TL hanya membuka data plant yang dipilih saat login. Tidak ada perbandingan atau rekap lintas plant di dashboard.</p><button className="btn btn-primary" onClick={() => pindah('beranda')}>Kembali ke atas <ArrowRight size={16} /></button></div>
         <div className="security-list">
           <div><LockKeyhole size={19} /><span><b>Akses dikunci di server</b><small>Permintaan ke plant lain ditolak dengan 403, bukan hanya disembunyikan.</small></span></div>
           <div><ShieldCheck size={19} /><span><b>Password dan sesi terlindungi</b><small>Password di-hash, sesi HttpOnly, mutasi memakai token CSRF.</small></span></div>

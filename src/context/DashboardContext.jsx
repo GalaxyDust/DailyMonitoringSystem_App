@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
+import { ROLE_ADMIN } from '../constants'
 import { useAuth } from './AuthContext'
 
 const DashboardContext = createContext(null)
@@ -41,7 +42,7 @@ export function DashboardProvider({ children }) {
     // jangan tulis ulang query pada path lama — replace URL tersebut dapat
     // memenangkan balapan dengan <Navigate to="/dashboard"> dan menghasilkan
     // halaman kosong tanpa redirect.
-    if (location.pathname.startsWith('/dashboard/akses') && user?.role !== 'admin') return
+    if (location.pathname.startsWith('/dashboard/akses') && !ROLE_ADMIN.includes(user?.role)) return
     const next = new URLSearchParams(window.location.search)
     if (line && line !== '*') next.set('line', line); else next.delete('line')
     if (tanggal) next.set('tanggal', tanggal)
@@ -121,7 +122,7 @@ export function DashboardProvider({ children }) {
   }, [demoLingkungan])
 
   const plants = useMemo(() => (user?.plant ? [user.plant] : []), [user])
-  const canSync = Boolean(user && ['admin', 'pdca'].includes(user.role))
+  const canSync = Boolean(user && ROLE_ADMIN.includes(user.role))
 
   const muatStatus = useCallback(async () => {
     try {
