@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { ArrowRight, BarChart3, ClipboardCheck, FileSpreadsheet, LockKeyhole, Menu, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, BarChart3, ClipboardCheck, FileSpreadsheet, LockKeyhole, Menu, Monitor, ShieldCheck, X } from 'lucide-react'
+import { PLANTS } from '../constants'
+
+const TV_FALLBACK = PLANTS.map((p) => ({ plant: p.kode, lines: [] }))
+const plantLabel = (kode) => PLANTS.find((p) => p.kode === kode)?.label || kode.toUpperCase()
 
 const MENU = [
   { id: 'beranda', label: 'Beranda' },
   { id: 'fitur', label: 'Fitur' },
   { id: 'cara-kerja', label: 'Cara kerja' },
+  { id: 'tv', label: 'TV lantai' },
   { id: 'keamanan', label: 'Keamanan' },
 ]
 
@@ -14,6 +19,23 @@ export default function Landing() {
   const { demo } = useAuth()
   const [active, setActive] = useState('beranda')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tvTargets, setTvTargets] = useState(TV_FALLBACK)
+  const [tvPlant, setTvPlant] = useState('Snack')
+  const [tvLine, setTvLine] = useState('*')
+
+  useEffect(() => {
+    let aktif = true
+    fetch('/api/tv/targets', { headers: { Accept: 'application/json' } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (aktif && Array.isArray(data?.plants) && data.plants.length) setTvTargets(data.plants)
+      })
+      .catch(() => {})
+    return () => { aktif = false }
+  }, [])
+
+  const target = tvTargets.find((item) => item.plant === tvPlant)
+  const lines = target?.lines || []
 
   useEffect(() => {
     const sections = MENU.map((item) => document.getElementById(item.id)).filter(Boolean)
@@ -47,7 +69,7 @@ export default function Landing() {
         </button>
         <div className={`landing-menu ${menuOpen ? 'open' : ''}`}>
           {MENU.map((item) => <button key={item.id} className={active === item.id ? 'active' : ''} onClick={() => pindah(item.id)}>{item.label}</button>)}
-          <a className="landing-tv-link" href="/tv">TV Plant <ArrowRight size={14} /></a>
+          <button className="landing-tv-link" onClick={() => pindah('tv')}>TV lantai <ArrowRight size={14} /></button>
         </div>
         <Link className="btn btn-primary landing-login" to="/login">Masuk dashboard</Link>
       </nav>
@@ -58,7 +80,7 @@ export default function Landing() {
         <div><span className="eyebrow">DAILY MONITORING SYSTEM</span>
           <h1>Pantau kasus produksi.<br /><em>Tindak lanjuti lebih cepat.</em></h1>
           <p>Satu dashboard untuk Admin, PDCA, dan Team Leader — dari laporan pilar hingga absensi harian, dengan ruang data yang terpisah untuk setiap plant.</p>
-          <div className="hero-actions"><Link className="btn btn-primary btn-lg" to="/login">Masuk dengan password <ArrowRight size={17} /></Link><button className="btn btn-ghost btn-lg" onClick={() => pindah('cara-kerja')}>Lihat cara kerja</button></div>
+          <div className="hero-actions"><Link className="btn btn-primary btn-lg" to="/login">Masuk dengan password <ArrowRight size={17} /></Link><button className="btn btn-ghost btn-lg" onClick={() => pindah('tv')}><Monitor size={17} /> Tampilkan TV</button></div>
           <div className="hero-proof"><span><LockKeyhole size={15} /> Satu sesi = satu plant</span><span><ShieldCheck size={15} /> Akses terproteksi</span></div>
         </div>
         <div className="hero-flow" aria-label="Alur data DMS">
@@ -91,6 +113,39 @@ export default function Landing() {
         </div>
       </section>
 
+      <section className="landing-section landing-tv" id="tv">
+        <div className="tv-access-copy">
+          <span className="eyebrow">TAMPILAN TV LANTAI</span>
+          <h2>Satu papan untuk area kerja.</h2>
+          <p>TV menampilkan ringkasan operasional harian di lantai produksi. Pilih plant dan line yang ingin ditampilkan, lalu masukkan token TV yang dibagikan Admin plant.</p>
+          <div className="tv-access-points">
+            <div><Monitor size={18} /><span><b>Pilih TV sesuai area</b><small>Plant dan line menentukan papan yang dibuka.</small></span></div>
+            <div><LockKeyhole size={18} /><span><b>Token diverifikasi server</b><small>Token hanya membuka plant miliknya; tidak ada data yang tampil sebelum verifikasi.</small></span></div>
+            <div><ShieldCheck size={18} /><span><b>TV tetap baca-saja</b><small>Papan mengikuti Excel dan koreksi web, tanpa input ulang di layar TV.</small></span></div>
+          </div>
+        </div>
+        <form className="tv-access-card" action="/tv/auth" method="post">
+          <div className="tv-access-title"><span><Monitor size={18} /></span><div><b>Tampilkan TV</b><small>Pilih tujuan lalu buka papan.</small></div></div>
+          <label htmlFor="tv-plant">Plant</label>
+          <div className="tv-select-wrap">
+            <select id="tv-plant" name="plant" value={tvPlant} onChange={(e) => { setTvPlant(e.target.value); setTvLine('*') }} required>
+              {tvTargets.map((item) => <option key={item.plant} value={item.plant}>{plantLabel(item.plant)}</option>)}
+            </select>
+          </div>
+          <label htmlFor="tv-line">Line</label>
+          <div className="tv-select-wrap">
+            <select id="tv-line" name="line" value={tvLine} onChange={(e) => setTvLine(e.target.value)}>
+              <option value="*">Semua line</option>
+              {lines.map((line) => <option key={line} value={line}>{line}</option>)}
+            </select>
+          </div>
+          <label htmlFor="tv-token">Token / password TV</label>
+          <input id="tv-token" name="token" type="password" required autoComplete="off" placeholder="Token dari Admin plant" />
+          <button className="btn btn-primary" type="submit">Buka tampilan TV <ArrowRight size={16} /></button>
+          <p className="tv-access-note">Token ini berbeda dari password dashboard. Halaman ini hanya menjelaskan akses; isi papan tidak ditampilkan di landing.</p>
+        </form>
+      </section>
+
       <section className="landing-section security-section" id="keamanan">
         <div className="security-copy"><span className="eyebrow">RUANG PLANT TERPISAH</span><h2>Satu sesi, satu plant.</h2><p>Admin, PDCA, dan TL hanya membuka data plant yang dipilih saat login. Tidak ada perbandingan atau rekap lintas plant di dashboard.</p><button className="btn btn-primary" onClick={() => pindah('beranda')}>Kembali ke atas <ArrowRight size={16} /></button></div>
         <div className="security-list">
@@ -103,6 +158,6 @@ export default function Landing() {
       <section className="landing-cta"><div><span className="eyebrow">SIAP MEMANTAU?</span><h2>Masuk ke ruang plant Anda.</h2><p>Gunakan role, plant, dan password bersama yang dibagikan koordinator.</p></div><Link className="btn btn-primary btn-lg" to="/login">Masuk dashboard <ArrowRight size={17} /></Link></section>
     </main>
 
-    <footer>DMS · Daily Monitoring System · Garudafood <a href="/tv">Buka TV plant</a><button onClick={() => pindah('beranda')}>Kembali ke atas</button></footer>
+    <footer>DMS · Daily Monitoring System · Garudafood <button onClick={() => pindah('tv')}>Buka TV lantai</button><button onClick={() => pindah('beranda')}>Kembali ke atas</button></footer>
   </div>
 }

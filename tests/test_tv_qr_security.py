@@ -75,6 +75,71 @@ class TvQrSecurityTest(unittest.TestCase):
     def test_03b_line_di_luar_master_ditolak(self):
         self.assertEqual(self._state("tv-ep-123", line="Line 99").status_code, 400)
 
+    def test_03c_tv_punya_tab_dan_polling_revisi(self):
+        self.client.get("/tv?token=tv-ep-123&line=Line%209")
+        html = self.client.get("/tv?line=Line%209").get_data(as_text=True)
+        self.assertIn('id="tv-tabs"', html)
+        self.assertIn("tv.css?v=5", html)
+        resp_js = self.client.get("/static/tv.js")
+        js = resp_js.get_data(as_text=True)
+        resp_js.close()
+        self.assertIn("const TAB_LABEL", js)
+        self.assertIn("baru.revisi !== S.revisi", js)
+        self.assertIn("setInterval(() => load(true), 10000)", js)
+        resp_css = self.client.get("/static/tv.css")
+        css = resp_css.get_data(as_text=True)
+        resp_css.close()
+        self.assertNotIn("Kalam", css)
+        self.assertNotIn("cursive", css)
+
+    def test_03d_pemilih_tv_hanya_memuat_plant_dan_line(self):
+        resp = self.client.get("/api/tv/targets")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["plants"])
+        teks = json.dumps(data)
+        self.assertNotIn("token", teks.lower())
+        self.assertNotIn("kasus", teks.lower())
+
+    def test_03e_token_tv_harus_cocok_dengan_plant_pilihan(self):
+        resp = self.client.post(
+            "/tv/auth", data={"token": "tv-ep-123", "plant": "Snack", "line": "*"},
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn("bukan Snack", resp.get_data(as_text=True))
+        resp = self.client.post(
+            "/tv/auth", data={"token": "tv-ep-123", "plant": "EP", "line": "*"},
+        )
+        self.assertEqual(resp.status_code, 302)
+
+    def test_03f_kpi_proses_hanya_dari_sel_yang_ada(self):
+        path = os.path.join(
+            ROOT, "docs", "reference", "12. Konsep Penilaian DMS Snack Des 24.xlsx"
+        )
+        data = {x["label"]: x for x in core.baca_kpi_proses(path, None, "produksi")}
+        self.assertAlmostEqual(data["Yield RM"]["target"], 0.983)
+        self.assertAlmostEqual(data["Yield PM"]["target"], 0.99)
+        self.assertAlmostEqual(data["OEE"]["target"], 0.7628)
+        self.assertEqual(data["Man Power"]["real"], 45)
+        self.assertNotIn("OFRO", data)  # selnya #VALUE!, jangan dikarang
+
+    def test_03g_dashboard_kpi_memakai_target_workbook(self):
+        self._login("admin", "Snack")
+        tanggal = self._state("tv-snack-123").get_json()["tanggal"]
+        resp = self.client.get(
+            f"/api/dashboard/kpi?plant=Snack&line=Line%209&tanggal={tanggal}&shift=1"
+        )
+        self.assertEqual(resp.status_code, 200)
+        produksi = next(p for p in resp.get_json()["pilar"] if p["key"] == "produksi")
+        target = {row["item"]: row["target"] for row in produksi["kpi"]}
+        self.assertEqual(target["Yield RM E2E %"], "98,3%")
+        self.assertEqual(target["Yield PM %"], "99,0%")
+        self.assertEqual(target["OEE %"], "76,3%")
+        self.assertEqual(target["Man Power Standart"], "45")
+        self.assertNotIn("96,0", target.values())
+        self.assertNotIn("97,0", target.values())
+
     def test_03_cookie_tv_juga_tidak_memercayai_plant_query(self):
         resp = self.client.get("/tv?token=tv-ep-123&line=Line%209")
         self.assertEqual(resp.status_code, 302)
@@ -740,7 +805,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=5", html)
+        self.assertIn("tv.js?v=6", html)
         self.assertIn("f-sync-btn", html)
         self.assertIn("SINKRON", html)
 

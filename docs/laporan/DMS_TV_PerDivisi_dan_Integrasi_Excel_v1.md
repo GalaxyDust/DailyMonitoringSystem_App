@@ -96,6 +96,12 @@ tabel kasus di bawahnya diambil dari `Resume <divisi>`. Dua sumber, satu halaman
    hanya saja fokus satu divisi.
 3. **Kolom mengikuti Excel** (§2.3), bukan kolom karangan.
 4. **TV tetap tanpa login & tanpa ketik** (TV Tanpa Login, TV Bukan Alat Ketik); interaksi hanya absensi.
+5. **Tab tampilan** (Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan) membuat
+   perpindahan halaman terlihat; rotasi otomatis dan panah keyboard tetap berjalan.
+6. **Refresh berbasis revisi**: TV memeriksa `GET /api/state` tiap 10 detik dan hanya menggambar
+   ulang bila `revisi` berubah (sync, override, absensi), sehingga tidak berkedip.
+7. **Tidak ada baris PICA ganda**: status PICA terbuka tampil pada tabel kasus; judul tabel
+   merangkum jumlahnya, bukan mengulang problem/rootcause yang sama di kaki layar.
 
 ### 2.2 Susunan satu halaman divisi
 
@@ -113,7 +119,7 @@ tabel kasus di bawahnya diambil dari `Resume <divisi>`. Dua sumber, satu halaman
 │ Tgl │ Shift │ LBN │ Area │ Kat. Safety │ Masalah │ Sebab │ Tindakan │ PIC │
 │ Due │ Umur │ Progress │ Status │ Foto                                  │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ PICA TERBUKA · Problem & Rootcause │ Action │ PIC │ Due │ Status         │  ← kaki
+│ (PICA terbuka sudah terwakili di tabel + jumlah pada judul — tidak diulang)│
 ├──────────────────────────────────────────────────────────────────────────┤
 │ ● Sumber: Excel (sinkron 07.12) · Pembaruan 07.14      Halaman 2 / 6  ▮▮▯▯▯▯│  ← footer
 └──────────────────────────────────────────────────────────────────────────┘
@@ -134,7 +140,10 @@ Tabel: `Tanggal` · `Shift` · `LBN Name` · `Category` · `Priority Level`→**
 `Validasi Hasil Pengecekan QCP` · `Root Cause` · `Action Plan` · `Due Date` · `PIC` · `Progress` ·
 `Status` · `Case Category` · `OPL/WI · PM · V/AM · CRMO`→**4 ikon standar**
 
-**Produksi** — grid: Yield RM E2E · Yield PM · OFR0 · OEE · Man Power Standart · PICA Completion
+**Produksi** — grid: Yield RM E2E · Yield PM · OFR0 · OEE · Man Power Standart · PICA Completion.
+Blok **KPI Proses** di atas grid membaca pasangan `Target`/`Real` dari header workbook:
+Yield RM, Yield PM, OFRO, OEE, Man Power. Hanya sel yang berisi angka valid yang dikirim;
+sel kosong/`#VALUE!`/`#REF!` tidak dikarang dan tidak ditampilkan sebagai angka.
 Tabel: `Date` · `Shift` · `LBN Name` · `Category` · `Priority Level` · `Problem` ·
 **`DT (min)`** (ditonjolkan) · `RootCause` · `Corrective or Preventive Action` · `Due Date` · `PIC` ·
 `Progress` · `Status` · `Occurrence/Recurrence` · ikon standar

@@ -6,7 +6,6 @@ import {
 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
-import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../context/DashboardContext'
 import { PILARS } from '../../constants'
 import FilterBar from '../../components/dashboard/FilterBar'
@@ -17,7 +16,6 @@ import {
 } from '../../components/dashboard/ui'
 
 export default function Overview() {
-  const { user } = useAuth()
   const { plant, line, tanggal, shift, setDemo } = useDashboard()
   const { data, loading, error, reload } = useAsync(
     () => api.ringkasan({ plant, line, tanggal, shift }), [plant, line, tanggal, shift],
@@ -41,11 +39,12 @@ export default function Overview() {
     <>
       <section className="ds-overview-hero">
         <div className="ds-overview-hero-copy">
-          <span className="ds-page-eyebrow">RINGKASAN OPERASIONAL</span>
-          <h1>Selamat datang, {user.label}</h1>
-          <p>Pantau kasus, penyelesaian PICA, dan kehadiran dalam satu ruang plant yang terisolasi.</p>
+          <span className="ds-page-eyebrow">RINGKASAN OPERASIONAL · {plant.toUpperCase()}</span>
+          <h1>Ringkasan plant {plant}</h1>
+          <p>Status kasus, tindak lanjut PICA, dan kehadiran untuk tanggal dan shift yang sedang dipilih.</p>
           <div className="ds-overview-meta">
             <span><CalendarDays size={14} /> {formatDate(tanggal)}</span>
+            <span><Clock3 size={14} /> Shift {shift}</span>
             <span><Database size={14} /> {data.sinkron.jumlah_sumber} sumber terdaftar</span>
             <span><RefreshCw size={14} /> Sinkron {formatDateTime(data.sinkron.terakhir)}</span>
           </div>
@@ -53,7 +52,7 @@ export default function Overview() {
         <div className="ds-overview-actions">
           <Link className="ds-btn ds-btn-primary" to="/dashboard/kpi">Lihat KPI harian <ArrowRight size={15} /></Link>
           <Button variant="secondary" onClick={reload} disabled={loading}>
-            <RefreshCw size={15} className={loading ? 'spin' : ''} /> {loading ? 'Memuat…' : 'Refresh data'}
+            <RefreshCw size={15} className={loading ? 'spin' : ''} /> {loading ? 'Memuat…' : 'Muat ulang'}
           </Button>
         </div>
       </section>
@@ -62,8 +61,8 @@ export default function Overview() {
       {data.demo && <DemoBanner />}
       <div className="ds-scope-banner">
         <LockKeyhole size={16} />
-        <span><b>Ruang Plant {plant}</b> · data plant lain tidak ditampilkan dalam sesi ini.</span>
-        <small>Akses server terverifikasi</small>
+        <span><b>Cakupan {plant}</b> · data mengikuti filter line, tanggal, dan shift di sesi ini.</span>
+        <small>Akses terverifikasi</small>
       </div>
 
       <nav className="ds-flow-strip" aria-label="Alur kerja harian">

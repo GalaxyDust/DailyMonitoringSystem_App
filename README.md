@@ -36,11 +36,12 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 
 ## ✨ Fitur Utama
 
-- 🖥️ **TV Lantai 7 halaman rotasi** — Absensi → SHE → Quality → Produksi → Delivery → Teknik → Ringkasan (satu divisi per layar, kolom mengikuti Excel)
+- 🖥️ **TV Lantai dengan tab dan rotasi** — Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan; tab bisa diklik, panah keyboard dan rotasi otomatis tetap berjalan
+- 📊 **KPI proses mengikuti Excel** — Yield RM, Yield PM, OFRO, OEE, Man Power, dan defect/FTR dibaca dari blok Target/Real workbook; sel kosong atau formula error tidak diubah menjadi angka
 - 🔐 **Absensi sebagai gerbang (Absensi Dulu)** — rotasi divisi terkunci sampai kehadiran dikonfirmasi; koreksi hanya lewat Supervisor/DH dengan alasan tercatat
 - 📱 **QR absensi per sesi** — pindai di TV → ponsel: ubah status dan konfirmasi kehadiran untuk satu plant/line/tanggal/shift; tidak membuka data TV atau dashboard
-- 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 15 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
-- 🔁 **Sinkron bisa dipicu dari dashboard atau TV** — jalur dan hasilnya sama; chip status + tombol sinkron di topbar dashboard, tombol **SINKRON**/`S` di TV, dan revisi bersama menjaga kedua layar menampilkan data yang sama (dashboard ≤ 20 dtk · TV ≤ 15 dtk)
+- 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 10 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
+- 🔁 **Sinkron bisa dipicu dari dashboard atau TV** — jalur dan hasilnya sama; chip status + tombol sinkron di topbar dashboard, tombol **SINKRON**/`S` di TV, dan revisi bersama menjaga kedua layar menampilkan data yang sama (dashboard ≤ 20 dtk · TV ≤ 10 dtk; TV hanya menggambar ulang bila `revisi` berubah)
 - ✏️ **Koreksi web untuk data Excel** — Admin/TL dapat mengedit baris Excel langsung dari tabel: ubah status satu klik, koreksi problem/root cause/action/PIC/due, lalu kembalikan ke nilai workbook bila perlu. Koreksi disimpan sebagai lapisan `kasus_override`; workbook tidak pernah ditulis dan sync berikutnya tidak menghapus koreksi
 - 📊 **KPI dihitung dari log kasus** — S1 · S2 · S3 · Harian · Minggu · Bulan (PICA completion rate, lewat tenggat, downtime)
 - 🧽 **Tahan data kotor** — parser header bergeser (agnostik baris), tanggal 5 format, PIC berupa tautan → karantina & flag, bukan baris yang dibuang diam-diam
@@ -54,7 +55,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 <div align="center">
 
 <img src="docs/assets/mockup/tv.png" alt="Mockup halaman TV SHE" width="720" />
-<br/><i>Halaman divisi (SHE): grid KPI S1–Bulan · tabel kasus dari <code>Resume SHE</code> · baris PICA terbuka</i>
+<br/><i>Halaman divisi (SHE): grid KPI S1–Bulan · tabel kasus dari <code>Resume SHE</code> · jumlah PICA terbuka pada judul tabel (tanpa baris ganda)</i>
 
 </div>
 
@@ -128,10 +129,10 @@ npm run build
 
 | URL | Isi |
 |---|---|
-| `/` | 🏠 Landing page DMS |
+| `/` | 🏠 Landing DMS + pemilih TV (plant/line/token) |
 | `/login` | 🔐 Login role + plant |
 | `/dashboard` | 📊 Dashboard Admin/PDCA/TL sesuai plant sesi |
-| `/tv` | 📺 TV lantai — rotasi 7 halaman, token terikat plant |
+| `/tv` | 📺 TV lantai — tab + rotasi 7 halaman, token terikat plant |
 | `/admin` | 🛠️ Panel sinkronisasi Excel lama (Admin/PDCA) |
 | `/s/<token>` | 📱 Absensi QR satu sesi (buka dari pindaian QR di TV) |
 | `/api/state` | 🔌 State papan (JSON) — khusus TV/kredensial |
@@ -143,7 +144,7 @@ npm run build
 ### Verifikasi cepat
 
 ```bash
-python3 -m unittest discover -s tests -v  # 59 test isolasi/API
+python3 -m unittest discover -s tests -v  # 64 test isolasi/API
 npm run lint
 npm run build
 ```
@@ -171,7 +172,7 @@ Cakupan uji dan batas production dijelaskan pada **[PRD §18](docs/PRD_DMS.md)**
 │   ├── API_CONTRACT.md         kontrak API v1.2 (pegangan frontend ↔ backend)
 │   ├── BACKEND_PLAN.md         roadmap backend (Tahap A–D · SQLite → PostgreSQL)
 │   ├── FRONTEND_STRUCTURE.md   struktur & penempatan frontend (panduan developer front-end)
-│   ├── assets/                 mockup · font Kalam · foto papan asli
+│   ├── assets/                 mockup · font Kalam (bukan TV) · foto papan asli
 │   └── laporan/                aturan sistem v1.1 (nama manusiawi, tanpa kode) · rancangan · deck
 └── .gitignore                  ← deps/build · python · .env · app/var/ · log & OS
 ```

@@ -124,9 +124,9 @@ flowchart LR
 | Kolom KPI per divisi | **6 baris** (+1 khusus Produksi) | Kasus tercatat · Open · Close · PICA completion · Lewat tenggat (· Downtime) |
 | Kolom periode KPI | **7** | Target · S1 · S2 · S3 · Harian · Minggu · Bulan |
 | Durasi rotasi TV | **20–30 dtk** | absensi 30 · she/quality 25 · produksi 30 · delivery/teknik 20 · ringkasan 20 · absensi sesudah konfirmasi 5 |
-| Refresh otomatis | **3** | TV 15 dtk · Admin 10 dtk · pengawas folder 3 dtk |
+| Refresh otomatis | **3** | TV 10 dtk (render hanya bila `revisi` berubah) · Admin 10 dtk · pengawas folder 3 dtk |
 | Indeks DB | **2** | `ix_kasus_tanggal` · `ix_kasus_sumber` |
-| Font | **1** | Kalam (via `/fonts/<nama>`) |
+| Font TV | **1** | Sans-serif sistem (Segoe UI/DejaVu); Kalam hanya aset mockup, bukan TV |
 
 ### 2.3 Peta menu
 
@@ -275,7 +275,7 @@ Ada **tiga pintu** ke aplikasi: **1 landing page** (QR ponsel) dan **2 menu dash
 | 4 | State TV (JSON) | `GET /api/state` | dipakai TV | Seluruh data layar TV | dipanggil TV |
 | 5 | State admin (JSON) | `GET /api/admin` | dipakai panel admin | Seluruh data panel admin | dipanggil /admin |
 | 6 | Gambar QR | `GET /qr/<token>.png` | gambar di TV | QR berisi tautan sesi | on demand |
-| 7 | Font | `GET /fonts/<nama>` | CSS TV | Kalam | static |
+| 7 | Font mockup | `GET /fonts/<nama>` | aset dokumentasi | Kalam (TV memakai sans-serif sistem) | static |
 | 8 | Kesehatan | `GET /healthz` | monitoring | `{"ok":true,"pengawas":bool}` | on demand |
 | 9 | Health / state (lain) | `GET /api/...` | — | lihat §5.11 | — |
 
@@ -690,7 +690,7 @@ Kepala halaman: "Panel sinkronisasi Excel" + sub "Aplikasi **membaca** berkas di
 | `GET /admin` | Shell panel admin | — | HTML | — |
 | `GET /s/<token>` | Landing QR | path `token` | HTML sesi (200) atau 404 "Sesi tidak berlaku" | 404 |
 | `GET /qr/<token>.png` | Gambar QR | path `token` | PNG (`box_size=8, border=2`) | — |
-| `GET /fonts/<nama>` | Font Kalam | path | file font | — |
+| `GET /fonts/<nama>` | Font mockup (bukan TV) | path | file font | — |
 | `GET /healthz` | Health check | — | `{"ok":true,"pengawas":<bool>}` | — |
 | `GET /api/state` | State lengkap TV | `?plant=Snack` (default) · `?line=*` (default) · `?demo=1` (default) · `?tanggal=YYYY-MM-DD` | lihat 5.11.1 | — |
 | `POST /api/absensi` | Ubah status satu nama | JSON `{nama, status, plant, line, perangkat}` | `{"ok":true}` | **409** `{"ok":false,"pesan":"Absensi sudah dikonfirmasi; koreksi lewat Supervisor"}` |

@@ -117,7 +117,7 @@ Siklus klik di TV: `hadir → sakit → izin → alpa → terlambat → belum pa
 | 2 | `GET /admin` | Shell panel admin (HTML) | — | 200 HTML | — |
 | 3 | `GET /s/<token>` | Landing QR sesi (HTML) | path `token` | 200 HTML sesi | **404** token tidak dikenal |
 | 4 | `GET /qr/<token>.png` | Gambar QR sesi | path `token` | 200 `image/png` | — |
-| 5 | `GET /fonts/<nama>` | Font Kalam | path `nama` | 200 font | — |
+| 5 | `GET /fonts/<nama>` | Font mockup dokumentasi (TV memakai sans-serif sistem) | path `nama` | 200 font | — |
 | 6 | `GET /healthz` | Health check | — | 200 `{"ok":true,"pengawas":<bool>}` | — |
 | 7 | `GET /api/state` | State lengkap untuk TV | query: `plant`, `line`, `demo`, `tanggal` | 200 JSON | — |
 | 8 | `POST /api/absensi` | Ubah status satu nama | JSON | 200 `{"ok":true}` | **409** |
@@ -132,7 +132,7 @@ Siklus klik di TV: `hadir → sakit → izin → alpa → terlambat → belum pa
 
 ## 3. GET `/api/state` — state lengkap TV
 
-Endpoint utama yang dipanggil TV (polling 15 dtk) dan dapat dipakai semua tampilan React.
+Endpoint utama yang dipanggil TV (polling 10 dtk; render hanya bila `revisi` berubah) dan dapat dipakai semua tampilan React.
 
 ### 3.1 Query parameters
 
@@ -201,6 +201,7 @@ tanggal tampil ≠ hari ini.
        "tambah": 0, "ubah": 1, "pesan": "OK"}
     ]
   },
+  "revisi": "a1b2c3d4e5f6",
   "jam": "08.30"
 }
 ```
@@ -219,6 +220,7 @@ tanggal tampil ≠ hari ini.
 | `sinkron_terakhir` | string\|"" | Waktu sinkron terakhir; `""` bila belum pernah |
 | `jumlah` | number | Jumlah baris kasus pada tanggal tampil |
 | `kpi` | array | Grid KPI (lihat 3.2.2); **kosong** bila `!terdaftar` |
+| `proses` | array | Ringkasan Target/Real dari blok KPI workbook: `{label, target, real, satuan, urutan}`; kosong bila sel tidak valid |
 | `kolom` | array | `{nama, bobot}` — kontrak kolom statis (lihat 3.2.3) |
 | `baris` | array | Maks **7** baris; tampilkan 6 (lihat 3.2.4) |
 | `berkas` | array | Berkas sumber divisi itu (lihat 3.2.5) |
@@ -532,7 +534,7 @@ Item `hasil[]` — field umum:
 | `GET /admin` | HTML panel admin (`admin.html`). Data via `GET /api/admin` |
 | `GET /s/<token>` | HTML landing sesi; **404** `"Sesi tidak berlaku"` bila token tidak ada di tabel `sesi` |
 | `GET /qr/<token>.png` | PNG QR (`box_size=8, border=2`) berisi `https://<host>/s/<token>` |
-| `GET /fonts/<nama>` | Berkas dari `docs/assets/fonts/` (mis. Kalam) |
+| `GET /fonts/<nama>` | Berkas dari `docs/assets/fonts/` untuk mockup; TV memakai sans-serif sistem |
 | `GET /healthz` | `{"ok": true, "pengawas": <bool>}` |
 
 ---
@@ -815,3 +817,31 @@ oleh override agar kunci baris tetap stabil. Audit mencatat `ubah_kasus_excel`,
 baca-saja dan hanya menampilkan penanda “koreksi web”.
 
 Verifikasi addendum ini: **59 test backend**, `npm run lint`, dan `npm run build`.
+
+## 17. Addendum v1.6 — Tab TV, refresh revisi, dan pemilih TV di landing (9 Des 2026)
+
+### 17.1 TV
+
+- Tab tampilan: **Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan**.
+  Tab hanya mengubah halaman aktif; rotasi otomatis, tombol panah, dan tombol `A`/`S` tetap bekerja.
+- `GET /api/state` mengembalikan `revisi`. TV memeriksa endpoint ini tiap **10 detik** dan hanya
+  menggambar ulang saat `revisi` berubah, sehingga sync/override/absensi terlihat tanpa reload
+  penuh dan tanpa kedip.
+- Tabel kasus menampilkan jumlah PICA terbuka pada judulnya. Blok PICA terpisah dihapus agar
+  problem/rootcause yang sama tidak dicetak dua kali.
+- `proses` pada setiap halaman pilar berisi ringkasan Target/Real dari blok KPI workbook
+  (`kpi_proses`): Yield RM, Yield PM, OFRO, OEE, Man Power, dan Defect/FTR bila selnya valid.
+  Nilai kosong atau formula error tidak dikirim sebagai angka.
+- Font TV memakai sans-serif sistem; aset Kalam hanya dipakai mockup dokumentasi.
+
+### 17.2 Pemilih TV di landing
+
+| Endpoint | Body / query | Perilaku |
+|---|---|---|
+| `GET /api/tv/targets` | — | Daftar `{plant, lines[]}` untuk pemilih; tidak berisi token atau data kasus |
+| `POST /tv/auth` | form `plant`, `line`, `token` | Token diverifikasi server; plant pilihan harus sama dengan plant token (`403` bila beda); line divalidasi (`400`) |
+
+Landing hanya memuat penjelasan dan formulir. Papan TV tidak ditampilkan sebelum token lolos;
+TV tetap baca-saja.
+
+Verifikasi addendum ini: **64 test backend**, `npm run lint`, dan `npm run build`.

@@ -531,3 +531,19 @@ dev mengandalkan proxy Vite. Bila perlu beda host, tambah `VITE_API_BASE` di `.e
 ---
 
 *Dokumen ini v1.1 (24 Nov 2026). Perubahan struktur folder atau aturan akses (A-01/A-02) harus diperbarui di sini agar developer frontend tidak bekerja dari asumsi.*
+
+---
+
+## 14. Addendum v1.3 — Landing + TV picker (9 Des 2026)
+
+- Route `/` menampilkan **Landing DMS** (React), bukan lagi TV legacy. TV tetap di `/tv`.
+- Landing memuat bagian **TV lantai** yang hanya berisi penjelasan dan formulir:
+  pilih `plant`, pilih `line` (termasuk *Semua line*), lalu masukkan token TV.
+- Form dikirim native ke `POST /tv/auth`; server mencocokkan plant token dengan plant pilihan
+  (`403` bila beda), memvalidasi line (`400`), lalu memasang cookie HttpOnly dan mengarahkan ke `/tv`.
+- `GET /api/tv/targets` hanya mengembalikan `{plant, lines[]}`; tidak memuat token, kasus, atau isi papan.
+- TV: tab **Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan**, polling 10 dtk
+  berbasis `revisi`, dan font sans-serif sistem. Tab baru boleh memakai kelas `.tv-tab` di `app/static/tv.css`.
+- Dashboard Overview memakai hero putih yang lebih tenang; tidak ada perubahan perilaku/fetch.
+- KPI proses (Yield RM/PM, OEE, Man Power) dibaca dari blok Target/Real workbook dan dipakai sebagai
+  target di `/api/dashboard/kpi` serta kartu proses TV. Sel kosong/error tetap `—`.

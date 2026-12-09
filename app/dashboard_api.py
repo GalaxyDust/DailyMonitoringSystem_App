@@ -403,12 +403,12 @@ def _kpi_groups(rows, tanggal):
     ]
 
 
-def _kpi_grid(rows, tanggal, divisi):
+def _kpi_grid(rows, tanggal, divisi, proses=None):
     """Grid KPI ala papan DMS: Target | S1 | S2 | S3 | Harian | Minggu | Bulan.
 
-    Baris proses (OEE, yield, defect, indeks) mengikuti contoh EP. Nilainya
-    sengaja "—" sampai pemetaan sel workbook bersih tersedia; PICA dan downtime
-    dihitung dari log kasus, sehingga tidak ada angka proses karangan.
+    Target baris proses (yield, OEE, man power) dibaca dari blok KPI workbook
+    melalui ``kpi_proses``. Nilai periode yang tidak tersedia tetap "—"; PICA
+    dan downtime dihitung dari log kasus. Tidak ada angka proses karangan.
     """
     grup = _kpi_groups(rows, tanggal)
     if not grup:
@@ -424,9 +424,21 @@ def _kpi_grid(rows, tanggal, divisi):
                 vals.append({"v": fmt(a[key]), "st": status_fn(a[key], a)})
         return {"item": item, "target": target, "vals": vals}
 
-    def proses(item, target):
+    def proses_baris(item, target):
         return {"item": item, "target": target,
                 "vals": [{"v": "—", "st": 3} for _ in agregat]}
+
+    peta_proses = {p["label"]: p for p in (proses or [])}
+
+    def target_proses(label, cadangan="—"):
+        p = peta_proses.get(label)
+        if not p or p.get("target") is None:
+            return cadangan
+        nilai = p["target"]
+        if p.get("satuan") == "persen":
+            pct = nilai * 100 if abs(nilai) <= 1.5 else nilai
+            return f"{pct:.1f}".replace(".", ",") + "%"
+        return f"{nilai:g}".replace(".", ",")
 
     pica_nama = {
         "she": "PICA Safety – completion",
@@ -443,15 +455,15 @@ def _kpi_grid(rows, tanggal, divisi):
 
     if divisi == "she":
         return [
-            proses("KAK (kecelakaan kerja)", "Zero"),
+            proses_baris("KAK (kecelakaan kerja)", "Zero"),
             pica,
-            proses("KPI SHE INDEX", "—"),
+            proses_baris("KPI SHE INDEX", "—"),
         ]
     if divisi == "quality":
         return [
-            proses("Defect internal (packing)", "≤ 0,8%"),
+            proses_baris("Defect internal (packing)", target_proses("Defect Filling")),
             pica,
-            proses("KPI PQI INDEX", "—"),
+            proses_baris("KPI PQI INDEX", "—"),
         ]
     if divisi == "produksi":
         downtime = {
@@ -465,11 +477,11 @@ def _kpi_grid(rows, tanggal, divisi):
             ],
         }
         return [
-            proses("Yield RM E2E %", "96,0"),
-            proses("Yield PM %", "97,0"),
-            proses("OFR0 (AVG ≤ 10%)", "98–110%"),
-            proses("OEE %", "85"),
-            proses("Man Power Standart", "1,00"),
+            proses_baris("Yield RM E2E %", target_proses("Yield RM")),
+            proses_baris("Yield PM %", target_proses("Yield PM")),
+            proses_baris("OFR0 (AVG ≤ 10%)", target_proses("OFRO")),
+            proses_baris("OEE %", target_proses("OEE")),
+            proses_baris("Man Power Standart", target_proses("Man Power")),
             pica,
             downtime,
         ]
@@ -584,7 +596,8 @@ def kpi():
     hasil = []
     for key, nama, warna in core.DIVISI:
         rows = _ambil_kasus(con, f["plant"], line=f["line"], divisi=key, shift="*")
-        grid = _kpi_grid(rows, f["tanggal"], key)
+        proses = core.ambil_kpi_proses(con, f["plant"], key)
+        grid = _kpi_grid(rows, f["tanggal"], key, proses=proses)
         rows_tanggal = [r for r in rows if r["tanggal"] == f["tanggal"]]
         hasil.append({
             "key": key,
@@ -593,6 +606,7 @@ def kpi():
             "status": _status_pilar(con, f["plant"], key, f["tanggal"], rows_tanggal),
             "jumlah": len(rows_tanggal),
             "kpi": grid,
+            "proses": proses,
         })
     con.close()
     return jsonify({

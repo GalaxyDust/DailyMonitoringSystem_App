@@ -28,7 +28,7 @@ app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
 
 # Fullstack dashboard: autentikasi password bersama + API dashboard terproteksi.
 from auth import (
-    current_user, init_auth, require_csrf, require_roles, tulis_audit,
+    PLANTS, current_user, init_auth, require_csrf, require_roles, tulis_audit,
 )
 from dashboard_api import init_dashboard
 import demo_data
@@ -246,6 +246,7 @@ def bangun_halaman(con, plant, line, tanggal, today):
             "sinkron_terakhir": sinkron,
             "jumlah": len(info["semua"]),
             "kpi": core.kpi_periode(con, key, tanggal, plant, line) if (terdaftar or ada_data) else [],
+            "proses": core.ambil_kpi_proses(con, plant, key),
             "kolom": [{"nama": c[1], "bobot": c[2]} for c in cols],
             "baris": baris,
             "berkas": [{"id": s["sumber_id"], "path": os.path.basename(s["path"] or ""),
@@ -658,6 +659,13 @@ def _set_tv_cookie(resp, token):
     return resp
 
 
+def _akses_tv(line="", error=None, plant=""):
+    """Render halaman akses TV dengan pilihan plant yang konsisten."""
+    return render_template(
+        "tv_akses.html", line=line, error=error, plant=plant, plants=PLANTS,
+    )
+
+
 def _param_tv():
     params = {}
     if request.values.get("line"):
@@ -675,9 +683,7 @@ def tv():
     token = request.args.get("token", "").strip()
     if token:
         if not tv_auth.validasi_token(token):
-            return render_template(
-                "tv_akses.html", line=line, error="Token TV tidak valid atau sudah dicabut."
-            ), 401
+            return _akses_tv(line=line, error="Token TV tidak valid atau sudah dicabut."), 401
         resp = redirect("/tv?" + _param_tv())
         return _set_tv_cookie(resp, token)
 
@@ -691,8 +697,8 @@ def tv():
         valid = tv_auth.line_valid(con, user["plant"], line)
         con.close()
         if not valid:
-            return render_template(
-                "tv_akses.html", line=line,
+            return _akses_tv(
+                line=line, plant=user["plant"],
                 error=f"Line {line} tidak terdaftar pada plant {user['plant']}.",
             ), 400
         cookie_token = request.cookies.get(tv_auth.TV_COOKIE, "")
@@ -714,15 +720,15 @@ def tv():
         if demo and tv_auth.validasi_token(demo, sentuh=False):
             resp = redirect("/tv?" + _param_tv())
             return _set_tv_cookie(resp, demo)
-        return render_template("tv_akses.html", line=line, error=None), 401
+        return _akses_tv(line=line, error=None), 401
 
     con = core.connect()
     line = line or line_pertama(con, konteks["plant"])
     valid = tv_auth.line_valid(con, konteks["plant"], line)
     con.close()
     if not valid:
-        return render_template(
-            "tv_akses.html", line=line,
+        return _akses_tv(
+            line=line, plant=konteks["plant"],
             error=f"Line {line} tidak terdaftar pada plant {konteks['plant']}.",
         ), 400
 
@@ -731,16 +737,48 @@ def tv():
     )
 
 
+@app.route("/api/tv/targets")
+def api_tv_targets():
+    """Daftar plant/line untuk pemilih di landing. Tidak memuat token/data kasus."""
+    con = core.connect()
+    hasil = []
+    for plant in PLANTS:
+        lines = [r["nama"] for r in con.execute(
+            "SELECT nama FROM lini WHERE plant=? AND aktif=1 ORDER BY urutan, nama",
+            (plant,),
+        )]
+        hasil.append({"plant": plant, "lines": lines})
+    con.close()
+    return jsonify({"ok": True, "plants": hasil})
+
+
 @app.route("/tv/auth", methods=["POST"])
 def tv_auth_masuk():
     token = request.form.get("token", "").strip()
     line = request.form.get("line", "")
-    if not tv_auth.validasi_token(token):
-        return render_template(
-            "tv_akses.html", line=line or "*", error="Token TV tidak valid atau sudah dicabut."
-        ), 401
+    plant = request.form.get("plant", "").strip()
+    kredensial = tv_auth.validasi_token(token)
+    if not kredensial:
+        return _akses_tv(line=line or "*", plant=plant,
+                         error="Token TV tidak valid atau sudah dicabut."), 401
+    if plant and plant != kredensial["plant"]:
+        return _akses_tv(
+            line=line or "*", plant=plant,
+            error=f"Token ini milik plant {kredensial['plant']}, bukan {plant}.",
+        ), 403
+    if line and line != "*":
+        con = core.connect()
+        valid = tv_auth.line_valid(con, kredensial["plant"], line)
+        con.close()
+        if not valid:
+            return _akses_tv(
+                line="", plant=kredensial["plant"],
+                error=f"Line {line} tidak terdaftar pada plant {kredensial['plant']}.",
+            ), 400
     from urllib.parse import urlencode
-    params = {} if not line or line == "*" else {"line": line}
+    # "*" tetap dikirim agar pilihan "Semua line" di landing tidak berubah
+    # menjadi line pertama; halaman absensi tetap meminta line spesifik.
+    params = {"line": line} if line else {}
     resp = redirect("/tv" + ("?" + urlencode(params) if params else ""))
     return _set_tv_cookie(resp, token)
 

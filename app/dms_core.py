@@ -65,6 +65,15 @@ CREATE TABLE IF NOT EXISTS kasus_override (
     diubah_oleh TEXT, diubah_pada TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_override_plant ON kasus_override(plant);
+-- Ringkasan KPI proses yang dibaca dari blok atas workbook (mis. Yield RM,
+-- Yield PM, OEE). Nilainya adalah nilai sel workbook apa adanya; TV hanya
+-- menampilkan yang benar-benar ditemukan.
+CREATE TABLE IF NOT EXISTS kpi_proses (
+    plant TEXT, divisi TEXT, label TEXT,
+    target REAL, real REAL, satuan TEXT, urutan INTEGER,
+    sumber_id TEXT, diubah_pada TEXT,
+    PRIMARY KEY (plant, divisi, label)
+);
 CREATE TABLE IF NOT EXISTS karantina (
     id INTEGER PRIMARY KEY AUTOINCREMENT, sumber_id TEXT, baris_excel INTEGER,
     alasan TEXT, data TEXT, dibuat_pada TEXT
@@ -577,6 +586,118 @@ def read_rows(path, sheet_hint=None, divisi=None):
         wb.close()
 
 
+KPI_PROSES = {
+    "produksi": (
+        ("yield rm", "Yield RM", "persen"),
+        ("yield pm", "Yield PM", "persen"),
+        ("ofro", "OFRO", "persen"),
+        ("oee", "OEE", "persen"),
+        ("man power", "Man Power", "orang"),
+    ),
+    "quality": (
+        ("defect filling", "Defect Filling", "persen"),
+        ("defect de", "Defect DE", "persen"),
+        ("ftr", "FTR", "persen"),
+    ),
+}
+
+
+def _angka_kpi(nilai):
+    """Angka dari sel KPI; formula error/teks kosong dianggap tidak ada."""
+    if isinstance(nilai, bool) or nilai is None:
+        return None
+    if isinstance(nilai, (int, float)):
+        return float(nilai)
+    teks = norm_text(nilai).replace("%", "").replace(",", ".")
+    if not re.fullmatch(r"-?\d+(?:\.\d+)?", teks):
+        return None
+    try:
+        return float(teks)
+    except ValueError:
+        return None
+
+
+def baca_kpi_proses(path, sheet_hint=None, divisi=None):
+    """Baca blok KPI proses di bagian atas worksheet.
+
+    Layout workbook DMS memakai header ``KPI | Line | Target | Real | ACH``.
+    Parser mencari header tersebut, lalu mengambil nilai Target/Real pada baris
+    label yang dikenal (Yield RM, Yield PM, OEE, Man Power, dst.). Tidak ada
+    nilai yang dikarang: sel kosong/formula error tidak dimasukkan.
+    """
+    definisi = KPI_PROSES.get((divisi or "").lower())
+    if not definisi:
+        return []
+    from openpyxl import load_workbook
+
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        if sheet_hint and sheet_hint in wb.sheetnames:
+            sn = sheet_hint
+        else:
+            target = {"produksi": "Resume Prod", "quality": "Resume QC",
+                      "she": "Resume SHE"}.get((divisi or "").lower())
+            sn = next((x for x in wb.sheetnames
+                       if x.strip().lower() == (target or "").lower()), None)
+            sn = sn or pick_sheet(wb, sheet_hint)
+        ws = wb[sn]
+        baris = [list(r) for r in ws.iter_rows(
+            min_row=1, max_row=min(ws.max_row, 30), values_only=True
+        )]
+    finally:
+        wb.close()
+
+    header_idx = None
+    for i, row in enumerate(baris):
+        keys = [header_key(c) for c in row]
+        if keys.count("target") and keys.count("real"):
+            header_idx = i
+            break
+    if header_idx is None:
+        return []
+    header = baris[header_idx]
+    target_cols = [i for i, v in enumerate(header) if header_key(v) == "target"]
+    real_cols = [i for i, v in enumerate(header) if header_key(v) == "real"]
+    hasil = []
+    sudah = set()
+    for row in baris[header_idx + 1:]:
+        for label_col, cell in enumerate(row):
+            key = header_key(cell)
+            if key in sudah or "factory" in key:
+                continue
+            cocok = next((d for d in definisi if d[0] == key), None)
+            if not cocok:
+                continue
+            target_col = next((c for c in target_cols if label_col < c <= label_col + 8), None)
+            if target_col is None:
+                continue
+            real_col = next((c for c in real_cols if target_col < c <= target_col + 6), None)
+            target = _angka_kpi(row[target_col]) if target_col < len(row) else None
+            real = (_angka_kpi(row[real_col]) if real_col is not None and real_col < len(row) else None)
+            if target is None and real is None:
+                continue
+            sudah.add(key)
+            hasil.append({
+                "label": cocok[1],
+                "target": target,
+                "real": real,
+                "satuan": cocok[2],
+                "urutan": definisi.index(cocok),
+            })
+    hasil.sort(key=lambda x: x["urutan"])
+    return hasil
+
+
+def ambil_kpi_proses(con, plant, divisi):
+    """Ringkasan KPI proses terakhir untuk plant/divisi."""
+    rows = con.execute(
+        "SELECT label,target,real,satuan,urutan,diubah_pada FROM kpi_proses "
+        "WHERE plant=? AND divisi=? ORDER BY urutan, label",
+        (plant, divisi),
+    )
+    return [dict(r) for r in rows]
+
+
 def ingest_file(con, sumber_id, path=None, force=False):
     """Baca satu berkas lalu upsert idempoten. Tidak pernah menulis ke workbook."""
     cur = con.cursor()
@@ -608,6 +729,23 @@ def ingest_file(con, sumber_id, path=None, force=False):
                     "VALUES(?,?,?,?,?,?,?)", (sumber_id, mulai, now(), 0, 0, 0, msg))
         con.commit()
         return {"ok": False, "pesan": msg, "tambah": 0, "ubah": 0}
+
+    # Ringkasan KPI proses (Yield RM, OEE, Man Power, ...) dibaca dari blok
+    # header workbook yang sama. Bila tidak ada, nilai lama dihapus agar TV
+    # tidak menampilkan angka dari versi berkas sebelumnya.
+    try:
+        kpi_proses = baca_kpi_proses(path, sheet, src["divisi"])
+    except Exception:
+        kpi_proses = []
+    cur.execute("DELETE FROM kpi_proses WHERE plant=? AND divisi=?",
+                (src["plant"], src["divisi"]))
+    for urut, item in enumerate(kpi_proses):
+        cur.execute(
+            "INSERT INTO kpi_proses(plant,divisi,label,target,real,satuan,urutan,"
+            "sumber_id,diubah_pada) VALUES(?,?,?,?,?,?,?,?,?)",
+            (src["plant"], src["divisi"], item["label"], item["target"],
+             item["real"], item["satuan"], urut, sumber_id, now()),
+        )
 
     tambah = ubah = 0
     seen = set()
