@@ -268,7 +268,7 @@ select:focus-visible, textarea:focus-visible {
 /* ── Filter ────────────────────────────────────────────────────────────── */
 .ds-filters {
   align-items: flex-end;
-  gap: 12px;
+  gap: 10px;
   padding: 14px 16px;
   margin-bottom: 18px;
   background: #fff;
@@ -1106,3 +1106,11 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   letter-spacing: .04em;
 }
 .ds-qr-closed { border-color: #ead8a5; background: #fffdf6; }
+
+.ds-refresh { white-space: nowrap; }
+
+/* Tombol sekunder filter tidak boleh menggantung sendirian di baris kedua
+   pada layar ponsel; beri lebar penuh agar jelas sebagai aksi tambahan. */
+@media (max-width: 700px) {
+  .ds-filters > .ds-btn-secondary { flex: 1 0 100%; justify-content: center; }
+}

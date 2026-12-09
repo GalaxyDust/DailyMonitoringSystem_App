@@ -111,6 +111,7 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .abs-sum .bar{flex:1;height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
 .abs-sum .bar i{display:block;height:100%;background:var(--teal)}
 .abs-private{flex:1;border:2px solid var(--rule);border-radius:12px;padding:24px;background:var(--soft);display:flex;flex-direction:column;justify-content:center;gap:12px}
+.abs-private .lock-ico{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:#E3F1F0;color:var(--teal);flex:0 0 auto}
 .abs-private .hd{font-size:16px;font-weight:700;letter-spacing:.04em;color:var(--teal)}
 .abs-private p{font-size:19px;line-height:1.55;color:var(--ink);max-width:760px}
 .abs-private .meta{font-size:15px;font-weight:700;color:var(--grey)}

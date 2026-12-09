@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
-import { ROLE_ADMIN } from '../../constants'
+import { ROLE_ADMIN, shiftBerjalan } from '../../constants'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../context/DashboardContext'
 import FilterBar from '../../components/dashboard/FilterBar'
@@ -16,12 +16,15 @@ const LABEL = {
 
 export default function Attendance() {
   const { user } = useAuth()
-  const { plant, line, setLine, tanggal, shift, demo } = useDashboard()
-  // Absensi selalu terikat satu shift; filter umum '*' dibaca sebagai Shift 1.
-  const shiftSesi = shift === '*' ? '1' : shift
+  const { plant, line, setLine, setShift, tanggal, shift, demo } = useDashboard()
+  // Absensi selalu terikat satu shift. Saat filter masih '*' (belum dipilih),
+  // gunakan shift yang sedang berjalan agar QR hari ini tidak tampak tertutup
+  // hanya karena default lama selalu Shift 1.
   const sekarang = new Date()
   const tanggalHariIni = `${sekarang.getFullYear()}-${String(sekarang.getMonth() + 1).padStart(2, '0')}-${String(sekarang.getDate()).padStart(2, '0')}`
   const qrHariIni = tanggal === tanggalHariIni
+  const shiftAwal = qrHariIni ? shiftBerjalan(sekarang) : '1'
+  const shiftSesi = shift === '*' ? shiftAwal : shift
   const { data, loading, error, reload } = useAsync(
     () => api.absensi({ plant, line, tanggal, shift: shiftSesi }), [plant, line, tanggal, shiftSesi],
   )
@@ -33,6 +36,10 @@ export default function Attendance() {
   const [aksiError, setAksiError] = useState('')
   const [modalError, setModalError] = useState('')
   const [sukses, setSukses] = useState('')
+
+  useEffect(() => {
+    if (qrHariIni && shift === '*') setShift(shiftAwal)
+  }, [qrHariIni, shift, shiftAwal, setShift])
 
   async function putar(nama, status) {
     if (data.dikonfirmasi || busy) return
@@ -196,7 +203,7 @@ export default function Attendance() {
               <Badge tone="warning"><LockKeyhole size={13} /> QR ditutup</Badge>
               <h3>QR absensi sudah kedaluwarsa</h3>
               <p>Batas QR shift ini pukul <b>{batasQr} WIB</b>. Koreksi kehadiran setelah batas tersebut dilakukan lewat daftar nama di halaman ini, bukan lewat QR.</p>
-              <a className="ds-btn ds-btn-secondary ds-full" href={`/s/${data.sesi.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Cek halaman QR</a>
+              <Button variant="secondary" className="ds-full" onClick={reload} disabled={loading}>{loading ? 'Memuat…' : 'Muat ulang status'}</Button>
             </Card>
           )}
           {data.sesi?.token && !qrHariIni && (

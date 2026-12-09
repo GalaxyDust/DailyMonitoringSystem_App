@@ -339,6 +339,10 @@ function pageAbsensi() {
   // menampilkan QR sesi + angka agregat agar leader bisa mengawasi kehadiran
   // tanpa membocorkan identitas ke semua orang yang lewat.
   const privasi = el('div', 'abs-private');
+  const ikonPrivasi = el('div', 'lock-ico');
+  ikonPrivasi.setAttribute('aria-hidden', 'true');
+  ikonPrivasi.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1"/></svg>';
+  privasi.appendChild(ikonPrivasi);
   privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA DILINDUNGI'));
   privasi.appendChild(el('p', null, 'Layar TV hanya menampilkan QR dan ringkasan angka. Daftar nama hari ini dapat dibuka oleh Admin/PDCA dan TL melalui dashboard pada menu Absensi & Sesi.'));
   privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${S.label_line || S.line}`));

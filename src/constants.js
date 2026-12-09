@@ -79,3 +79,14 @@ export const ROLE_DASHBOARD = [ROLES.PDCA, ROLES.TL]
 export const ROLE_ADMIN = [ROLES.ADMIN, ROLES.PDCA]
 
 export const ROLE_LABEL = { tv: 'TV Device', admin: 'Admin lama', pdca: 'PDCA (Admin)', tl: 'TL' }
+
+/**
+ * Shift yang sedang berjalan menurut jam plant. Batas ini hanya untuk memilih
+ * shift awal pada halaman absensi; batas QR tetap ditentukan server.
+ */
+export function shiftBerjalan(date = new Date()) {
+  const jam = date.getHours() + date.getMinutes() / 60
+  if (jam >= 6 && jam < 14) return '1'
+  if (jam >= 14 && jam < 22) return '2'
+  return '3'
+}
