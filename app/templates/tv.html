@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DMS · TV Lantai — satu divisi per layar</title>
-<link rel="stylesheet" href="/static/tv.css?v=3">
+<link rel="stylesheet" href="/static/tv.css?v=4">
 </head>
 <body>
 <div id="wrap">
@@ -35,6 +35,7 @@
         <span id="f-extra">—</span>
       </div>
       <div class="f-right">
+        <button id="f-sync-btn" class="f-sync-btn" type="button" title="Sinkron sekarang (S)">SINKRON</button>
         <span id="f-dots"></span>
         <b id="f-page">Halaman 1/7</b>
       </div>
@@ -49,6 +50,6 @@
 window.DMS_TV_TOKEN = {{ tv_token|tojson }};
 window.DMS_TV_LINE = {{ tv_line|tojson }};
 </script>
-<script src="/static/tv.js?v=3"></script>
+<script src="/static/tv.js?v=4"></script>
 </body>
 </html>

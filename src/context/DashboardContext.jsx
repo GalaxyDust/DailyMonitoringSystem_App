@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { api } from '../api/client'
 import { useAuth } from './AuthContext'
 
 const DashboardContext = createContext(null)
@@ -26,6 +27,12 @@ export function DashboardProvider({ children }) {
   const [tanggalOtomatis, setTanggalOtomatis] = useState(!tanggalValid)
   const [shift, setShift] = useState(['1', '2', '3'].includes(shiftUrl) ? shiftUrl : '*')
   const [demo, setDemo] = useState(Boolean(demoLingkungan))
+  // Status sinkronisasi dipakai bersama oleh chip topbar dan halaman
+  // Sinkronisasi. Revisi mencegah polling memuat ulang data yang tidak berubah.
+  const [syncStatus, setSyncStatus] = useState(null)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [syncError, setSyncError] = useState('')
+  const revisiTerakhir = useRef('')
 
   // Filter utama ikut tersimpan di URL agar refresh dan tombol Bagikan
   // menghasilkan tampilan yang sama. Parameter halaman (mis. divisi) dijaga.
@@ -114,12 +121,80 @@ export function DashboardProvider({ children }) {
   }, [demoLingkungan])
 
   const plants = useMemo(() => (user?.plant ? [user.plant] : []), [user])
+  const canSync = Boolean(user && ['admin', 'pdca'].includes(user.role))
+
+  const muatStatus = useCallback(async () => {
+    try {
+      const hasil = await api.status({ plant })
+      setSyncStatus(hasil)
+      setSyncError('')
+      const revisi = hasil.revisi || ''
+      let berubah = false
+      if (revisiTerakhir.current && revisi && revisi !== revisiTerakhir.current) {
+        // Data berubah di luar halaman ini (TV, watcher, atau user lain).
+        berubah = true
+        window.dispatchEvent(new Event('dms:data-changed'))
+      }
+      if (revisi) revisiTerakhir.current = revisi
+      return { ...hasil, berubah }
+    } catch (err) {
+      setSyncError(err.message)
+      return null
+    }
+  }, [plant])
+
+  // Polling ringan 20 dtk + saat tab kembali aktif. TV sendiri memakai 15 dtk,
+  // sehingga kedua layar konvergen tanpa WebSocket.
+  useEffect(() => {
+    if (!user) return undefined
+    let aktif = true
+    const jalan = () => {
+      if (!aktif || document.visibilityState === 'hidden') return
+      muatStatus()
+    }
+    jalan()
+    const timer = setInterval(jalan, 20000)
+    const onVisible = () => { if (document.visibilityState === 'visible') jalan() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      aktif = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [user, muatStatus])
+
+  const sinkronkan = useCallback(async (sumberId = '') => {
+    setSyncBusy(true)
+    setSyncError('')
+    try {
+      const hasil = await api.sync({
+        plant,
+        ...(sumberId ? { sumber_id: sumberId } : {}),
+      })
+      const status = await muatStatus()
+      // muatStatus sudah menyegarkan saat revisi berubah. Dispatch manual hanya
+      // diperlukan bila status gagal dibaca atau revisi tidak berubah.
+      if (!status?.berubah) {
+        window.dispatchEvent(new Event('dms:data-changed'))
+      }
+      return hasil
+    } catch (err) {
+      setSyncError(err.message)
+      throw err
+    } finally {
+      setSyncBusy(false)
+    }
+  }, [plant, muatStatus])
 
   const value = useMemo(() => ({
     // Plant sengaja read-only: hanya sesi server yang dapat menentukannya.
     plant, line, setLine, tanggal, setTanggal, kembaliHariIni, shift, setShift,
     plants, demo, setDemo, filters: { plant, line, tanggal, shift },
-  }), [plant, line, tanggal, setTanggal, kembaliHariIni, shift, plants, demo])
+    syncStatus, syncBusy, syncError, sinkronkan, muatStatus, canSync,
+  }), [
+    plant, line, tanggal, setTanggal, kembaliHariIni, shift, plants, demo,
+    syncStatus, syncBusy, syncError, sinkronkan, muatStatus, canSync,
+  ])
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>
 }

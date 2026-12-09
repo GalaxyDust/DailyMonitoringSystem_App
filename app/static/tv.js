@@ -126,8 +126,11 @@ function foot() {
   const key = PAGES[idx];
   const h = S.halaman.find(x => x.key === key);
   const syncs = S.halaman.map(x => x.sinkron_terakhir).filter(Boolean).sort();
-  const last = syncs.length ? syncs[syncs.length - 1].slice(11, 16).replace(':', '.') : '—';
-  document.getElementById('f-sync').textContent = `${S.demo ? 'Sinkron dummy' : 'Sinkron Excel'} ${last}`;
+  const terakhir = S.sinkron?.terakhir || (syncs.length ? syncs[syncs.length - 1] : '');
+  const last = terakhir ? terakhir.slice(11, 16).replace(':', '.') : '—';
+  const gagalSumber = Number(S.sinkron?.gagal || 0);
+  document.getElementById('f-sync').textContent =
+    `${S.demo ? 'Sinkron dummy' : 'Sinkron Excel'} ${last}${gagalSumber ? ` · ${gagalSumber} gagal` : ''}`;
   document.getElementById('f-src').textContent = S.demo ? 'SUMBER: DUMMY' : 'SUMBER: EXCEL';
   const a = S.absensi.hitung;
   let extra = S.sesi ? `·  Hadir ${a.hadir || 0}/${S.absensi.total}` : '·  pilih line untuk absensi';
@@ -423,25 +426,32 @@ function render() {
 async function sinkronTv() {
   if (syncBusy) return;
   syncBusy = true;
+  const tombol = document.getElementById('f-sync-btn');
+  if (tombol) { tombol.disabled = true; tombol.textContent = 'MEMBACA…'; }
   toast('Membaca ulang sumber data…');
   try {
     const r = await fetch('/api/sync', { method: 'POST', headers: tvHeaders(true), body: '{}' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.pesan || 'Sinkronisasi gagal');
+    const k = d.ringkas || {};
     await load(true);
-    if (S?.demo) toast('Sinkronisasi dummy selesai · tidak ada workbook yang dibaca');
-    else {
-      const gagalSumber = (d.hasil || []).filter(x => x.ok === false).length;
-      toast(gagalSumber
-        ? `Sinkronisasi selesai dengan ${gagalSumber} sumber gagal`
-        : `Sinkronisasi selesai · ${(d.hasil || []).length} sumber diperiksa`, Boolean(gagalSumber));
+    if (d.demo || S?.demo) {
+      toast(`Sinkron dummy selesai · ${k.baris || 0} baris hari ini dimuat ulang`);
+    } else {
+      toast(
+        `Sinkron selesai · ${k.berhasil || 0}/${k.jumlah || 0} sumber · ${k.tambah || 0} baru · ${k.ubah || 0} ubah`,
+        (k.gagal || 0) > 0,
+      );
     }
   } catch (e) {
     toast(e.message, true);
   } finally {
     syncBusy = false;
+    if (tombol) { tombol.disabled = false; tombol.textContent = 'SINKRON'; }
   }
 }
+
+document.getElementById('f-sync-btn')?.addEventListener('click', () => sinkronTv());
 
 addEventListener('keydown', async e => {
   const kontrol = e.target instanceof HTMLElement && e.target.closest('button, input, textarea, select');

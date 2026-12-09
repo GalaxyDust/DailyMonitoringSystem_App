@@ -32,6 +32,7 @@ except ImportError:  # pragma: no cover
     load_workbook = None
 
 import demo_data
+import sync_service
 import tv_auth
 
 
@@ -188,13 +189,9 @@ def _ringkas(rows, acuan):
 
 
 def _sumber(con, plant):
-    if demo_aktif():
-        return [dict(r) for r in con.execute(
-            "SELECT * FROM sumber WHERE plant=? AND sumber_id LIKE 'DEMO-%' ORDER BY divisi", (plant,)
-        )]
-    return [dict(r) for r in con.execute(
-        "SELECT * FROM sumber WHERE plant=? AND sumber_id NOT LIKE 'DEMO-%' ORDER BY divisi", (plant,)
-    )]
+    # Satu definisi sumber dengan modul sinkronisasi agar dashboard dan TV
+    # tidak pernah memilih kumpulan sumber yang berbeda.
+    return sync_service.sumber_plant(con, plant)
 
 
 def _status_pilar(con, plant, divisi, tanggal, rows):
@@ -353,8 +350,7 @@ def ringkasan():
         downtime_map[r["line"]] = downtime_map.get(r["line"], 0) + menit
     # Tidak ada perbandingan atau agregasi lintas plant dalam respons.
     perbandingan = []
-    sumber = _sumber(con, f["plant"])
-    sinkron = max([s["sinkron_terakhir"] or "" for s in sumber], default="")
+    sinkron = sync_service.status_plant(con, f["plant"])
     absensi = _absensi(con, f["plant"], f["line"], f["tanggal"], f["shift"], buat=False)
     con.close()
     return jsonify({
@@ -367,7 +363,7 @@ def ringkasan():
                     "master_total": absensi.get("master_total", absensi["total"]),
                     "shift": absensi["shift"],
                     "dikonfirmasi": absensi["dikonfirmasi"]},
-        "sinkron": {"terakhir": sinkron, "jumlah_sumber": len(sumber)},
+        "sinkron": sinkron,
     })
 
 
@@ -965,33 +961,53 @@ def sumber():
         karantina = [dict(r) for r in con.execute(
             f"SELECT * FROM karantina WHERE sumber_id IN ({mark}) ORDER BY id DESC LIMIT 20", ids
         )]
+    ringkas = sync_service.status_plant(con, plant)
     con.close()
-    return jsonify({"ok": True, "demo": demo_aktif(), "sumber": rows, "log": log, "karantina": karantina})
+    return jsonify({
+        "ok": True, "demo": demo_aktif(), "plant": plant, "sumber": rows,
+        "log": log, "karantina": karantina, "ringkas": ringkas,
+    })
+
+
+@bp.get("/status")
+@require_auth
+def status():
+    """Status sinkronisasi ringan untuk chip topbar dan polling 20 dtk."""
+    plant, error = _plant_dari_request(request.args.get("plant"))
+    if error:
+        return error
+    con = core.connect()
+    if demo_aktif():
+        demo_data.pastikan_hari_ini(con)
+    data = sync_service.status_plant(con, plant)
+    con.close()
+    return jsonify({"ok": True, "demo": demo_aktif(), "plant": plant, **data})
 
 
 @bp.post("/sync")
-@require_auth
+@require_roles("admin", "pdca")
 @require_csrf
 def sync():
+    """Sinkronkan plant dari dashboard; jalur dan hasilnya sama dengan TV."""
     data = request.get_json(silent=True) or {}
     plant, error = _plant_dari_request(data.get("plant"))
     if error:
         return error
     con = core.connect()
-    sumber = _sumber(con, plant)
-    hasil = []
-    if demo_aktif():
-        for s in sumber:
-            con.execute("UPDATE sumber SET sinkron_terakhir=?,pesan=? WHERE sumber_id=?",
-                        (core.now(), "Sinkronisasi dummy — bukan membaca Excel", s["sumber_id"]))
-            hasil.append({"sumber_id": s["sumber_id"], "ok": True, "demo": True})
-    else:
-        for s in sumber:
-            hasil.append({"sumber_id": s["sumber_id"], **core.ingest_file(con, s["sumber_id"], force=True)})
-    tulis_audit(con, current_user()["label"], "sinkronisasi", {"jumlah": len(hasil)}, plant)
+    try:
+        hasil = sync_service.sync_plant(con, plant, data.get("sumber_id") or None)
+    except KeyError as exc:
+        con.close()
+        return jsonify({"ok": False, "pesan": str(exc)}), 404
+    tulis_audit(
+        con, current_user()["label"], "sinkronisasi",
+        {"jumlah": hasil["ringkas"]["jumlah"], "berhasil": hasil["ringkas"]["berhasil"],
+         "gagal": hasil["ringkas"]["gagal"], "sumber_id": data.get("sumber_id") or "*"},
+        plant,
+    )
     con.commit()
     con.close()
-    return jsonify({"ok": True, "demo": demo_aktif(), "hasil": hasil})
+    return jsonify({"ok": True, "demo": demo_aktif(), "plant": plant, **hasil})
 
 
 @bp.get("/absensi")

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { DashboardProvider, useDashboard } from '../../context/DashboardContext'
+import SyncStatusChip from '../../components/dashboard/SyncStatusChip'
 import useOnline from '../../hooks/useOnline'
 
 const MENU = [
@@ -159,6 +160,7 @@ function Shell() {
             <span>DMS</span><ChevronRight size={13} /><b>{title}</b>
           </div>
           <div className="ds-topbar-right">
+            <SyncStatusChip />
             <span className="ds-secure-chip"><ShieldCheck size={14} /> Sesi terproteksi</span>
             {demo && <span className="ds-demo-chip">DATA DUMMY</span>}
             <span className="ds-role-chip">{user.role.toUpperCase()} · {user.plant}</span>

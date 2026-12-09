@@ -176,6 +176,60 @@ select:focus-visible, textarea:focus-visible {
 .ds-secure-chip { display: inline-flex; align-items: center; gap: 6px; margin-right: 5px; color: var(--ui-success); font-size: 10px; font-weight: 600; }
 .ds-role-chip { padding: 6px 10px; color: #294362; background: #edf2f7; border: 1px solid #e0e7ef; border-radius: 7px; font-size: 9px; letter-spacing: .03em; }
 .ds-demo-chip { padding: 6px 9px; border: 1px solid #ecd38a; border-radius: 7px; }
+
+/* ── Chip status sinkronisasi (dashboard ↔ TV) ─────────────────────────── */
+.ds-sync-wrap { position: relative; }
+.ds-sync-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid #dbe3ec; background: #fff; color: #294362;
+  border-radius: 8px; padding: 6px 9px; font-size: 10px; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+}
+.ds-sync-chip:hover { background: #f5f8fb; }
+.ds-sync-chip.busy { cursor: progress; opacity: .8; }
+.ds-sync-dot { width: 7px; height: 7px; border-radius: 50%; background: #a9a9a2; flex-shrink: 0; }
+.ds-sync-chip.ok .ds-sync-dot { background: #1e6b3a; box-shadow: 0 0 0 3px #e6f5ec; }
+.ds-sync-chip.warn .ds-sync-dot { background: #c8a52b; box-shadow: 0 0 0 3px #fff3d9; }
+.ds-sync-chip.bad .ds-sync-dot { background: #c22a26; box-shadow: 0 0 0 3px #ffeded; }
+.ds-sync-count {
+  display: grid; place-items: center; min-width: 15px; height: 15px;
+  padding: 0 4px; border-radius: 8px; background: #ffeded; color: #b42323;
+  font-size: 9px; font-weight: 800;
+}
+.ds-sync-pop {
+  position: absolute; top: calc(100% + 9px); right: 0; width: 335px;
+  background: #fff; border: 1px solid #dde3ec; border-radius: 12px;
+  box-shadow: 0 18px 45px rgba(17, 35, 65, .18); padding: 15px; z-index: 60;
+}
+.ds-sync-pop-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ds-sync-pop-head b { display: block; color: #172a52; font-size: 13px; }
+.ds-sync-pop-head small { display: block; margin-top: 3px; color: #697386; font-size: 10px; }
+.ds-sync-pill {
+  display: inline-flex; align-items: center; gap: 4px; border-radius: 20px;
+  padding: 4px 8px; font-size: 9px; font-weight: 700; white-space: nowrap;
+}
+.ds-sync-pill.ok { background: #e6f5ec; color: #1e6b3a; }
+.ds-sync-pill.warn { background: #fff3d9; color: #8b5b09; }
+.ds-sync-pill.bad { background: #ffeded; color: #b42323; }
+.ds-sync-pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.ds-sync-pop-grid > div { background: #f7f9fc; border: 1px solid #edf0f4; border-radius: 8px; padding: 9px 10px; }
+.ds-sync-pop-grid small { display: block; color: #697386; font-size: 8px; letter-spacing: .05em; font-weight: 700; }
+.ds-sync-pop-grid b { display: block; margin-top: 3px; color: #1b2c57; font-size: 11px; }
+.ds-sync-pop-grid b.bad { color: #b42323; }
+.ds-sync-message { margin: 0 0 11px; padding: 9px 10px; border-radius: 7px; background: #eef7f4; color: #205e59; font-size: 10px; line-height: 1.5; }
+.ds-sync-message.bad { background: #fff0f0; color: #a52727; }
+.ds-sync-pop-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ds-sync-pop-actions button {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 7px;
+  background: #1b2c57; color: #fff; padding: 8px 10px; font-size: 10px; font-weight: 700; cursor: pointer;
+}
+.ds-sync-pop-actions button:hover { background: #253d70; }
+.ds-sync-pop-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.ds-sync-pop-actions a { color: #2e868c; font-size: 10px; font-weight: 700; text-decoration: none; }
+.ds-sync-pop-actions a:hover { text-decoration: underline; }
+.ds-sync-note { margin: 10px 0 0; color: #697386; font-size: 9px; line-height: 1.5; }
+.ds-sync-pop-foot { display: block; margin-top: 10px; padding-top: 9px; border-top: 1px solid #edf0f4; color: #7b8798; font-size: 9px; line-height: 1.5; }
+
 .ds-menu-btn { width: 38px; height: 38px; border-radius: 9px; }
 .ds-menu-btn:hover { background: #eef3f7; }
 .ds-content { max-width: 1580px; padding: 30px 32px 56px; }
@@ -494,6 +548,8 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   .ds-sidebar { width: 278px; }
   .ds-main { margin-left: 0; }
   .ds-topbar { height: 60px; padding: 0 15px; }
+  .ds-sync-pop { position: fixed; top: 66px; right: 10px; left: 10px; width: auto; }
+  .ds-sync-text { max-width: 86px; overflow: hidden; text-overflow: ellipsis; }
   .ds-breadcrumb span, .ds-breadcrumb svg { display: none; }
   .ds-breadcrumb b { font-size: 12px; }
   .ds-role-chip { padding: 5px 7px; font-size: 8px; }
@@ -539,6 +595,8 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 
 @media (max-width: 420px) {
   .ds-demo-chip { display: none; }
+  .ds-sync-text { display: none; }
+  .ds-sync-chip { padding: 6px 7px; }
   .ds-kpi-grid, .ds-kpi-grid.ds-kpi-4 { gap: 8px; }
   .ds-kpi { min-height: 116px; padding: 13px; }
   .ds-kpi > strong { font-size: 21px; }

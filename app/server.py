@@ -32,6 +32,7 @@ from auth import (
 )
 from dashboard_api import init_dashboard
 import demo_data
+import sync_service
 import tv_auth
 
 init_auth(app)
@@ -327,11 +328,14 @@ def api_state():
         sumber_plant = {r["sumber_id"] for r in con.execute(
             "SELECT sumber_id FROM sumber WHERE plant=? "
             "AND sumber_id NOT LIKE 'DEMO-%'", (plant,))}
+    status = sync_service.status_plant(con, plant)
     out = {
         "plant": plant, "line": line, "label_line": "Semua line" if line == "*" else line,
         "tanggal": tanggal,
         "hari_ini": today.strftime("%Y-%m-%d"),
         "demo": bool(demo),
+        "revisi": status["revisi"],
+        "sinkron": {k: v for k, v in status.items() if k != "revisi"},
         "tanggal_tersedia": tersedia[:30],
         "butuh_line": line == "*",
         "line_tersedia": line_tersedia,
@@ -519,39 +523,29 @@ def _auth_sync():
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
+    """Sinkron dari TV. Hasilnya identik dengan tombol sinkron dashboard."""
     plant, error = _auth_sync()
     if error:
         return error
     d = request.get_json(silent=True) or {}
     con = core.connect()
-    mode_demo = os.environ.get("DMS_DEMO", "1") == "1"
-    # Mode demo hanya boleh menyentuh sumber dummy; produksi tidak boleh
-    # membaca/mengubah sumber DEMO yang tertinggal di basis data.
-    filter_sumber = ("sumber_id LIKE 'DEMO-%'" if mode_demo
-                     else "sumber_id NOT LIKE 'DEMO-%'")
-    if d.get("sumber_id"):
-        sql = f"SELECT plant FROM sumber WHERE sumber_id=? AND {filter_sumber}"
-        src = con.execute(sql, (d["sumber_id"],)).fetchone()
-        if not src or src["plant"] != plant:
-            con.close()
-            return jsonify({"ok": False, "pesan": "Sumber tidak ditemukan pada plant ini"}), 404
-        ids = [d["sumber_id"]]
-    else:
-        sql = f"SELECT sumber_id FROM sumber WHERE plant=? AND {filter_sumber}"
-        ids = [r["sumber_id"] for r in con.execute(sql, (plant,))]
-    if os.environ.get("DMS_DEMO", "1") == "1":
+    try:
+        with LOCK:
+            hasil = sync_service.sync_plant(con, plant, d.get("sumber_id") or None)
+    except KeyError as exc:
         con.close()
-        return jsonify({
-            "ok": True, "plant": plant, "demo": True,
-            "hasil": [{"sumber_id": sid, "ok": True, "demo": True,
-                       "tambah": 0, "ubah": 0} for sid in ids],
-        })
-    hasil = []
-    with LOCK:
-        for sid in ids:
-            hasil.append({"sumber_id": sid, **core.ingest_file(con, sid, force=True)})
+        return jsonify({"ok": False, "pesan": str(exc)}), 404
+    pelaku = (current_user() or {}).get("label") or "TV"
+    tulis_audit(
+        con, pelaku, "sinkronisasi",
+        {"jumlah": hasil["ringkas"]["jumlah"], "berhasil": hasil["ringkas"]["berhasil"],
+         "gagal": hasil["ringkas"]["gagal"], "sumber_id": d.get("sumber_id") or "*",
+         "asal": "tv"},
+        plant,
+    )
+    con.commit()
     con.close()
-    return jsonify({"ok": True, "plant": plant, "hasil": hasil})
+    return jsonify({"ok": True, "plant": plant, "demo": sync_service.mode_demo(), **hasil})
 
 
 @app.route("/api/admin")

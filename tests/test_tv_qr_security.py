@@ -740,7 +740,9 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=3", html)
+        self.assertIn("tv.js?v=4", html)
+        self.assertIn("f-sync-btn", html)
+        self.assertIn("SINKRON", html)
 
     def test_37_status_dinas_luar_konsisten_di_dashboard_tv_qr(self):
         csrf = self._login("admin", "EP")
@@ -803,6 +805,118 @@ class TvQrSecurityTest(unittest.TestCase):
             headers={"X-CSRF-Token": csrf},
         )
         self.assertEqual(resp.status_code, 409)
+
+    def test_38_dashboard_dan_tv_sync_memakai_jalur_yang_sama(self):
+        """Satu plant, dua pemicu, satu bentuk hasil dan satu hitungan baris."""
+        csrf = self._login("admin", "EP")
+        dash = self.client.post(
+            "/api/dashboard/sync", json={"plant": "EP"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(dash.status_code, 200, dash.get_data(as_text=True))
+        data = dash.get_json()
+        self.assertTrue(data["demo"])
+        self.assertIn("ringkas", data)
+        self.assertEqual(data["ringkas"]["jumlah"], len(data["hasil"]))
+        self.assertGreaterEqual(data["ringkas"]["jumlah"], 1)
+
+        tv = self.client.post("/api/sync", json={}, headers={"X-TV-Token": "tv-ep-123"})
+        self.assertEqual(tv.status_code, 200, tv.get_data(as_text=True))
+        tvdata = tv.get_json()
+        self.assertIn("ringkas", tvdata)
+        # Kunci ringkasan harus identik agar dashboard dan TV tidak menafsirkan
+        # hasil sinkron dengan cara berbeda.
+        self.assertEqual(set(tvdata["ringkas"]), set(data["ringkas"]))
+        self.assertEqual(tvdata["ringkas"]["jumlah"], data["ringkas"]["jumlah"])
+        self.assertEqual(tvdata["ringkas"]["baris"], data["ringkas"]["baris"])
+        self.assertTrue(tvdata["ringkas"]["waktu"])
+
+    def test_39_status_dashboard_dan_state_tv_membawa_revisi_sama(self):
+        csrf = self._login("admin", "EP")
+        # Buat sesi lebih dulu supaya pembuatan sesi tidak mengubah revisi di
+        # tengah perbandingan status dashboard vs state TV.
+        self._state("tv-ep-123")
+        self.client.post(
+            "/api/dashboard/sync", json={"plant": "EP"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        status = self.client.get("/api/dashboard/status?plant=EP")
+        self.assertEqual(status.status_code, 200, status.get_data(as_text=True))
+        sd = status.get_json()
+        self.assertTrue(sd["terakhir"])
+        self.assertGreaterEqual(sd["jumlah_sumber"], 3)
+        self.assertIn("revisi", sd)
+
+        state = self._state("tv-ep-123").get_json()
+        self.assertEqual(state["revisi"], sd["revisi"])
+        self.assertEqual(state["sinkron"]["terakhir"], sd["terakhir"])
+        self.assertEqual(state["sinkron"]["jumlah_sumber"], sd["jumlah_sumber"])
+
+    def test_40_role_tl_hanya_boleh_melihat_status_sinkron(self):
+        csrf = self._login("tl", "EP")
+        resp = self.client.post(
+            "/api/dashboard/sync", json={"plant": "EP"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 403)
+        # Status tetap dapat dibaca; yang dikunci hanya pemicu sinkronisasi.
+        self.assertEqual(
+            self.client.get("/api/dashboard/status?plant=EP").status_code, 200
+        )
+        tamu = server.app.test_client()
+        self.assertEqual(tamu.get("/api/dashboard/status").status_code, 401)
+
+    def test_41_sumber_plant_lain_ditolak_di_kedua_jalur_sync(self):
+        csrf = self._login("admin", "EP")
+        dash = self.client.post(
+            "/api/dashboard/sync", json={"plant": "EP", "sumber_id": "SN-SHE"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(dash.status_code, 404)
+        tv = self.client.post(
+            "/api/sync", json={"sumber_id": "SN-SHE"},
+            headers={"X-TV-Token": "tv-ep-123"},
+        )
+        self.assertEqual(tv.status_code, 404)
+
+    def test_42_sync_production_memakai_ingest_dan_menghitung_ringkas(self):
+        """Mode produksi membaca workbook lewat ingest, bukan data dummy."""
+        from unittest.mock import patch
+        import sync_service
+
+        con = core.connect()
+        con.execute(
+            "INSERT OR REPLACE INTO sumber(sumber_id,plant,line,divisi,path,sheet,status) "
+            "VALUES('EP-TEST','EP','*','she','/tmp/tidak-dibaca.xlsx','Resume SHE','aktif')"
+        )
+        con.commit()
+        con.close()
+
+        def ingest_palsu(_con, sumber_id, force=False):
+            self.assertEqual(sumber_id, "EP-TEST")
+            self.assertTrue(force)
+            return {"ok": True, "tambah": 2, "ubah": 1, "karantina": 0,
+                    "baris": 3, "pesan": "uji"}
+
+        try:
+            with patch.dict(os.environ, {"DMS_DEMO": "0"}, clear=False), \
+                    patch.object(core, "ingest_file", side_effect=ingest_palsu):
+                con = core.connect()
+                hasil = sync_service.sync_plant(con, "EP")
+                con.close()
+        finally:
+            con = core.connect()
+            con.execute("DELETE FROM sumber WHERE sumber_id='EP-TEST'")
+            con.commit()
+            con.close()
+
+        self.assertEqual(hasil["ringkas"]["jumlah"], 1)
+        self.assertEqual(hasil["ringkas"]["berhasil"], 1)
+        self.assertEqual(hasil["ringkas"]["gagal"], 0)
+        self.assertEqual(hasil["ringkas"]["tambah"], 2)
+        self.assertEqual(hasil["ringkas"]["ubah"], 1)
+        self.assertEqual(hasil["ringkas"]["baris"], 3)
+        self.assertEqual(hasil["ringkas"]["status"], "ok")
 
 
 if __name__ == "__main__":

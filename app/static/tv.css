@@ -151,6 +151,10 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .dot{width:12px;height:12px;border-radius:50%;background:var(--teal)}
 .f-badge{border:2px solid var(--teal);color:var(--teal);border-radius:14px;padding:3px 12px;font-size:12px;font-weight:700}
 .f-right{display:flex;align-items:center;gap:14px;color:var(--navy)}
+.f-sync-btn{border:1px solid #B9C6D6;background:#fff;color:var(--navy);border-radius:7px;
+  padding:5px 11px;font-size:11px;font-weight:800;letter-spacing:.6px;cursor:pointer}
+.f-sync-btn:hover{background:#EAF3F4;border-color:var(--teal);color:var(--teal)}
+.f-sync-btn:disabled{opacity:.55;cursor:progress}
 #f-dots{display:flex;gap:7px}
 #f-dots i{width:9px;height:9px;border-radius:50%;background:#C7CEDA;display:block}
 #f-dots i.on{background:var(--navy)}

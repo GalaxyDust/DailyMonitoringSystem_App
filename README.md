@@ -40,6 +40,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 - 🔐 **Absensi sebagai gerbang (Absensi Dulu)** — rotasi divisi terkunci sampai kehadiran dikonfirmasi; koreksi hanya lewat Supervisor/DH dengan alasan tercatat
 - 📱 **QR absensi per sesi** — pindai di TV → ponsel: ubah status dan konfirmasi kehadiran untuk satu plant/line/tanggal/shift; tidak membuka data TV atau dashboard
 - 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 15 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
+- 🔁 **Sinkron bisa dipicu dari dashboard atau TV** — jalur dan hasilnya sama; chip status + tombol sinkron di topbar dashboard, tombol **SINKRON**/`S` di TV, dan revisi bersama menjaga kedua layar menampilkan data yang sama (dashboard ≤ 20 dtk · TV ≤ 15 dtk)
 - 📊 **KPI dihitung dari log kasus** — S1 · S2 · S3 · Harian · Minggu · Bulan (PICA completion rate, lewat tenggat, downtime)
 - 🧽 **Tahan data kotor** — parser header bergeser (agnostik baris), tanggal 5 format, PIC berupa tautan → karantina & flag, bukan baris yang dibuang diam-diam
 - 🛡️ **Jejak audit** — setiap ketukan absensi, konfirmasi, buka ulang sesi, dan sinkron tercatat di tabel `audit`
@@ -141,7 +142,7 @@ npm run build
 ### Verifikasi cepat
 
 ```bash
-python3 -m unittest discover -s tests -v  # 50 test isolasi/API
+python3 -m unittest discover -s tests -v  # 57 test isolasi/API
 npm run lint
 npm run build
 ```

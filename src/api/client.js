@@ -52,6 +52,7 @@ export const api = {
   hapusKasus: (id) => request(`/api/dashboard/kasus/${id}`, { method: 'DELETE' }),
 
   sumber: (params) => request(`/api/dashboard/sumber${query(params)}`),
+  status: (params) => request(`/api/dashboard/status${query(params)}`),
   sync: (body) => request('/api/dashboard/sync', { method: 'POST', body }),
   absensi: (params) => request(`/api/dashboard/absensi${query(params)}`),
   statusAbsensi: (body) => request('/api/dashboard/absensi/status', { method: 'POST', body }),

@@ -669,7 +669,8 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
 | `GET /api/dashboard/absensi` | Satu sesi plant + line + tanggal + shift |
 | `POST /api/dashboard/absensi/status` | Ubah status nama dalam sesi |
 | `POST /api/dashboard/absensi/konfirmasi` | Kunci sesi; Admin/PDCA dapat membuka kembali dengan alasan |
-| `GET /api/dashboard/sumber`, `POST /api/dashboard/sync` | Status dan sinkronisasi workbook |
+| `GET /api/dashboard/status` | Status sinkronisasi + `revisi` bersama dashboard/TV |
+| `GET /api/dashboard/sumber`, `POST /api/dashboard/sync` | Status dan sinkronisasi workbook (mutasi: Admin/PDCA + CSRF) |
 | `POST /api/dashboard/upload/preview`, `/<id>/commit`, `/<id>/rollback` | Fallback upload bervalidasi |
 | `GET /api/dashboard/audit` | Audit plant pada sesi |
 | `GET/POST /api/dashboard/tv-tokens*` | Admin melihat/merotasi kredensial TV plant |
@@ -722,6 +723,51 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
 - Respons API tervalidasi untuk header `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
   dan `X-Content-Type-Options: nosniff` pada endpoint sensitif.
 
-Verifikasi addendum ini: 50 test backend, lint, production build, dan pemeriksaan browser
-headless desktop/mobile (matriks role/plant/viewport serta lebar 360–1440 px). Kebutuhan
-production tetap mengacu pada `docs/PRD_DMS.md`.
+## 15. Addendum v1.4 — Sinkronisasi bersama dashboard & TV (9 Des 2026)
+
+### 15.1 Satu jalur sinkronisasi
+
+`POST /api/dashboard/sync` dan `POST /api/sync` sekarang memakai modul yang sama
+(`app/sync_service.py`). Keduanya menerima `{ "sumber_id": "opsional" }` dan mengembalikan
+bentuk yang identik:
+
+```json
+{
+  "ok": true,
+  "demo": true,
+  "plant": "Snack",
+  "hasil": [
+    { "sumber_id": "DEMO-SNACK-SHE", "ok": true, "demo": true,
+      "baris": 2, "tambah": 0, "ubah": 0, "karantina": 0, "pesan": "..." }
+  ],
+  "ringkas": {
+    "demo": true, "waktu": "2026-12-09 06:57:09", "jumlah": 5,
+    "berhasil": 5, "gagal": 0, "tambah": 0, "ubah": 0,
+    "baris": 35, "karantina": 0, "status": "ok"
+  }
+}
+```
+
+- Dashboard: sesi login **Admin/PDCA** + header `X-CSRF-Token`. Role TL mendapat `403`
+  saat memicu, tetapi tetap boleh membaca status.
+- TV: header `X-TV-Token`; plant selalu berasal dari token.
+- `sumber_id` yang bukan milik plant/mode aktif → `404`.
+- `ringkas.status`: `ok` | `sebagian` | `gagal`.
+- Mode demo tidak membaca workbook: data dummy hari ini dipastikan tersedia, lalu waktu
+  sinkron dan jumlah baris dummy diperbarui. Mode produksi membaca ulang workbook.
+
+### 15.2 Status dan revisi bersama
+
+- `GET /api/dashboard/status?plant=<plant>` (login) →
+  `{ ok, demo, plant, terakhir, jumlah_sumber, aktif, gagal, revisi }`.
+- `GET /api/state` menambah `revisi` dan `sinkron: { terakhir, jumlah_sumber, aktif, gagal }`.
+- `revisi` adalah sidik 12 karakter dari perubahan sinkron/ingest, kasus manual, absensi,
+  konfirmasi sesi, dan audit pada plant tersebut. Dashboard mem-polling setiap **20 detik**
+  dan TV setiap **15 detik**; saat `revisi` berubah, klien memuat ulang data. Dengan begitu
+  sinkron dari dashboard terlihat di TV, dan sinkron dari TV (tombol `S`) terlihat di
+  dashboard tanpa refresh manual.
+- `GET /api/dashboard/sumber` juga memuat `ringkas` dengan bentuk yang sama.
+
+Verifikasi addendum ini: **57 test backend**, `npm run lint`, `npm run build`, dan pemeriksaan
+browser headless desktop/mobile (matriks role/plant/viewport serta lebar 360–1440 px).
+Kebutuhan production tetap mengacu pada `docs/PRD_DMS.md`.
