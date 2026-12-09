@@ -93,7 +93,7 @@ Asumsi terbuka: 10 orang membuka dasbor (sisanya membuka TV yang tidak perlu lis
 | Setahun A1 | $3.060 | $3.960 | $4.860 |
 | Setahun A2 | $7.860 | $11.460 | $15.060 |
 
-Belum termasuk: kapasitas Dataverse tambahan (15.940 kasus + foto akan melewati kuota bawaan),
+Belum termasuk: kapasitas Dataverse tambahan (16.740 baris kasus + foto akan melewati kuota bawaan),
 dan **TV tetap tidak bisa 20–30 detik** tanpa membangun database + DirectQuery sendiri.
 
 ### Skenario B — aplikasi sendiri

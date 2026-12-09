@@ -99,6 +99,8 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .abs-sum .bar{flex:1;height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
 .abs-sum .bar i{display:block;height:100%;background:var(--teal)}
 .abs-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;flex:1;min-height:0;align-content:start}
+.abs-empty{grid-column:1/-1;border:2px dashed var(--rule);border-radius:10px;padding:22px;background:var(--soft);display:flex;flex-direction:column;gap:7px}
+.abs-empty b{font-size:18px;color:var(--navy)}.abs-empty span{font-size:14px;line-height:1.5;color:var(--grey)}
 .chip{border:2px solid var(--ok);background:var(--ok-bg);border-radius:9px;padding:8px 10px;
   display:flex;align-items:center;gap:10px;cursor:pointer;height:52px;user-select:none}
 .chip .av{width:32px;height:32px;border-radius:50%;background:var(--ok);color:#fff;font-size:13px;
@@ -106,8 +108,8 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 .chip .nm{font-size:16px;font-weight:700;line-height:1.15}
 .chip .stt{font-size:11px;font-weight:700;color:var(--ok)}
 .chip.sakit{border-color:var(--red);background:var(--bad-bg)} .chip.sakit .av{background:var(--red)} .chip.sakit .stt{color:var(--red)}
-.chip.izin,.chip.alpa,.chip.terlambat{border-color:var(--lgrey);background:var(--soft)}
-.chip.izin .av,.chip.alpa .av,.chip.terlambat .av{background:var(--lgrey)} .chip.izin .stt,.chip.alpa .stt,.chip.terlambat .stt{color:var(--grey)}
+.chip.izin,.chip.dinas,.chip.alpa,.chip.terlambat{border-color:var(--lgrey);background:var(--soft)}
+.chip.izin .av,.chip.dinas .av,.chip.alpa .av,.chip.terlambat .av{background:var(--lgrey)} .chip.izin .stt,.chip.dinas .stt,.chip.alpa .stt,.chip.terlambat .stt{color:var(--grey)}
 .chip.belum{border-color:var(--gold);background:var(--warn-bg)} .chip.belum .av{background:var(--gold)} .chip.belum .stt{color:var(--gold-d)}
 .abs-right{border:2px solid var(--rule);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 .abs-right .hd{background:var(--teal);color:#fff;font-size:18px;font-weight:700;padding:12px 16px}
@@ -156,3 +158,25 @@ html,body{height:100%;background:#20242E;font-family:'DejaVu Sans',Verdana,Arial
 #hint a{color:#2E868C}
 #hint b{color:#C7CEDA}
 .paused #f-page::after{content:" · JEDA";color:var(--gold)}
+/* Tautan pemilihan line untuk TV monitoring semua line tanpa QR. */
+.line-switch{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.line-switch a{border:2px solid var(--teal);border-radius:9px;background:#E8F3F2;color:var(--teal);
+  padding:12px 25px;font-size:18px;font-weight:700;text-decoration:none}
+.line-switch a:hover{background:var(--teal);color:#fff}
+
+/* ---------- kontrol interaktif dan umpan balik ---------- */
+button.chip{font:inherit;text-align:left;color:inherit;width:100%}
+button.chip:not(:disabled):hover{border-color:var(--teal);box-shadow:0 3px 10px rgba(27,44,87,.1)}
+button.chip:focus-visible,.go:focus-visible,.line-switch a:focus-visible{outline:4px solid rgba(46,134,140,.28);outline-offset:2px}
+button.chip:disabled{cursor:default;opacity:.78}
+button.chip.busy{border-style:dashed;cursor:wait}
+button.chip>span:not(.av){min-width:0;flex:1}
+.chip .nm,.chip .stt{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#banner.offline{background:var(--red);color:#fff;letter-spacing:.2px}
+#toast{position:fixed;z-index:20;left:50%;bottom:38px;transform:translate(-50%,12px);
+  max-width:min(780px,90vw);padding:12px 20px;border-radius:10px;background:#173C3F;color:#fff;
+  box-shadow:0 12px 34px rgba(0,0,0,.35);font-size:15px;font-weight:700;text-align:center;
+  opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.error{background:#8F2929}
+.paused .dot{background:var(--gold)}

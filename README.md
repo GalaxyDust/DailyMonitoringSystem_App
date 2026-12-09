@@ -38,7 +38,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 
 - 🖥️ **TV Lantai 7 halaman rotasi** — Absensi → SHE → Quality → Produksi → Delivery → Teknik → Ringkasan (satu divisi per layar, kolom mengikuti Excel)
 - 🔐 **Absensi sebagai gerbang (Absensi Dulu)** — rotasi divisi terkunci sampai kehadiran dikonfirmasi; koreksi hanya lewat Supervisor/DH dengan alasan tercatat
-- 📱 **QR sesi satu pintu (QR Satu Pintu)** — pindai di TV → landing ponsel: absensi → data divisi → review, satu tautan bertoken per shift
+- 📱 **QR absensi per sesi** — pindai di TV → ponsel: ubah status dan konfirmasi kehadiran untuk satu plant/line/tanggal/shift; tidak membuka data TV atau dashboard
 - 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 15 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
 - 📊 **KPI dihitung dari log kasus** — S1 · S2 · S3 · Harian · Minggu · Bulan (PICA completion rate, lewat tenggat, downtime)
 - 🧽 **Tahan data kotor** — parser header bergeser (agnostik baris), tanggal 5 format, PIC berupa tautan → karantina & flag, bukan baris yang dibuang diam-diam
@@ -74,7 +74,7 @@ flowchart LR
         TV["TV Lantai<br/>/ — rotasi 7 halaman"]
         QR["Landing QR<br/>/s/&lt;token&gt;"]
         AD["Panel Admin<br/>/admin"]
-        RX["Frontend React+Vite<br/>(branch front-end)"]
+        RX["Frontend React+Vite<br/>src/ — dashboard & login"]
     end
     XL -->|"Ctrl+S (OneDrive sync)"| W
     API --> TV & QR & AD & RX
@@ -86,27 +86,67 @@ Detail lengkap: **[docs/ALUR_APLIKASI_DMS.md](docs/ALUR_APLIKASI_DMS.md)** · **
 
 ## 🚀 Quick Start
 
+### Windows — mode lokal (paling mudah)
+
+Untuk mencoba aplikasi di laptop tanpa menyentuh database produksi:
+
+1. Install **Python 3.10+** dan **Node.js 22 LTS**.
+2. Klik dua kali **`install.bat`** dan tunggu sampai selesai.
+3. Klik dua kali **`play.bat`**. Browser akan membuka dashboard lokal.
+
+```bat
+install.bat
+play.bat          rem http://localhost:8000
+play.bat 9000     rem jika port 8000 sudah dipakai
+```
+
+Kedua script memaksa `DMS_DEMO=1` dan memakai database terpisah
+`app\var\dms-lokal.sqlite3`, sehingga data produksi tidak berubah. Login demo memakai
+pola `<role>-<plant>-123`, contoh `admin-snack-123`, `pdca-snack-123`, atau
+`tl-snack-123`. Hentikan server dengan **Ctrl+C**. Untuk mengulang dari data lokal bersih,
+hentikan server, hapus `app\var\dms-lokal.sqlite3`, lalu jalankan `install.bat` lagi.
+
+### macOS/Linux atau development dua terminal
+
 ```bash
-# 1. Install dependency
+# 1. Install dependency backend dan frontend
 pip install -r app/requirements.txt
+npm install
 
 # 2. Seed database (baca workbook di docs/reference/ — read-only, tidak diubah)
 python3 app/seed_demo.py
 
-# 3. Jalankan server
-python3 app/server.py        # → http://0.0.0.0:8000
+# 3. Jalankan API Flask dan frontend React (dua terminal)
+python3 app/server.py        # API/TV/QR → http://0.0.0.0:8000
+npm run dev                  # Dashboard → http://localhost:5173
+
+# Build produksi frontend; Flask melayani dist/ bila tersedia
+npm run build
 ```
 
 | URL | Isi |
 |---|---|
-| `/` | 📺 TV lantai — rotasi 7 halaman |
-| `/admin` | 🛠️ Panel sinkronisasi Excel (status sumber, karantina, jejak audit) |
-| `/s/<token>` | 📱 Landing QR sesi (buka dari pindaian QR di TV) |
-| `/api/state` | 🔌 State papan (JSON) — dipakai TV & frontend |
+| `/` | 🏠 Landing page DMS |
+| `/login` | 🔐 Login role + plant |
+| `/dashboard` | 📊 Dashboard Admin/PDCA/TL sesuai plant sesi |
+| `/tv` | 📺 TV lantai — rotasi 7 halaman, token terikat plant |
+| `/admin` | 🛠️ Panel sinkronisasi Excel lama (Admin/PDCA) |
+| `/s/<token>` | 📱 Absensi QR satu sesi (buka dari pindaian QR di TV) |
+| `/api/state` | 🔌 State papan (JSON) — khusus TV/kredensial |
 | `/healthz` | ❤️ Health check |
 
 > 💡 Tekan **`S`** di TV untuk paksa sinkron, **`spasi`** untuk jeda rotasi, **`←/→`** pindah halaman, **`A`** ke Absensi.
-> Frontend React ada di branch **`front-end`** — strukturnya dijelaskan di **[docs/FRONTEND_STRUCTURE.md](docs/FRONTEND_STRUCTURE.md)** (pohon folder, routing, komponen, data flow); kontrak API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+> Frontend React aktif berada di **`src/`**. Struktur dan kontrak datanya dijelaskan di **[docs/FRONTEND_STRUCTURE.md](docs/FRONTEND_STRUCTURE.md)** dan **[docs/API_CONTRACT.md](docs/API_CONTRACT.md)**.
+
+### Verifikasi cepat
+
+```bash
+python3 -m unittest discover -s tests -v  # 50 test isolasi/API
+npm run lint
+npm run build
+```
+
+Cakupan uji dan batas production dijelaskan pada **[PRD §18](docs/PRD_DMS.md)** dan **[§22](docs/PRD_DMS.md)**.
 
 ---
 
@@ -120,11 +160,8 @@ python3 app/server.py        # → http://0.0.0.0:8000
 │   ├── seed_demo.py            seed awal (demo / produksi)
 │   ├── registry.json           daftar sumber Excel (9 aktif · Delivery & Teknik menunggu)
 │   └── setup_onedrive.ps1      pemasangan OneDrive + junction (sekali, oleh IT)
-├── ⚛️  frontend/                 ← KERANGKA STRUKTUR (kosong, placeholder TODO)
-│                              cermin scaffold branch front-end + FRONTEND_STRUCTURE.md;
-│                              isi kode di branch front-end — bukan di sini
-├── 🐍 backend/                   ← KERANGKA STRUKTUR (kosong, placeholder TODO)
-│                              peta backend target (BACKEND_PLAN A–D) — kode aktif tetap di app/
+├── ⚛️  frontend/                 ← scaffold/arsip branch front-end; UI aktif ada di src/
+├── 🐍 backend/                   ← kerangka target + test kontrak; kode aktif tetap di app/
 ├── 🎨 Logo/                    ← Logo GARUDAFOOD Daily Monitoring (png + favicon)
 ├── 📚 docs/                    ← DOKUMENTASI + DATA ACUAN
 │   ├── reference/              workbook acuan (read-only): 3 workbook DMS · NP_6Nov.jpeg · Snack.zip · SGA Akatsuki 2026.pptx
@@ -143,6 +180,7 @@ python3 app/server.py        # → http://0.0.0.0:8000
 
 | Dokumen | Isi |
 |---|---|
+| [docs/PRD_DMS.md](docs/PRD_DMS.md) | 📋 PRD lengkap: scope, role, requirement, alur Mermaid, KPI, keamanan, Supabase/Vercel, UAT, dan roadmap |
 | [docs/ALUR_APLIKASI_DMS.md](docs/ALUR_APLIKASI_DMS.md) | 🗺️ Semua alur: role (12 kanonik, +PDCA/TL v1.1), landing QR, 2 dashboard, sinkron Excel, KPI, model data |
 | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) | 🔌 Kontrak endpoint: payload, response, enum, kode warna KPI, known gaps |
 | [docs/BACKEND_PLAN.md](docs/BACKEND_PLAN.md) | 🛠️ Rencana backend: integrasi Vite, auth Entra ID, deploy, testing, milestone M0–M6 |
@@ -155,14 +193,15 @@ python3 app/server.py        # → http://0.0.0.0:8000
 
 ## 👥 Tim & Branch
 
-| Branch | Pemilik | Isi |
-|---|---|---|
-| `arena/ca138dd1-dailymonitoringsystem-app` | Backend (kamu) | Backend Flask + dokumentasi |
-| `front-end` | Frontend (teman) | React + Vite + ESLint (scaffold, integrasi menyusul) |
-| `main` | Stabil | Merge target |
+| Area | Lokasi aktif |
+|---|---|
+| Backend Flask, TV, QR, auth | `app/` |
+| Frontend React + Vite | `src/`, `index.html`, `vite.config.js` |
+| Dokumentasi dan kontrak | `docs/` |
+| Uji isolasi/API | `tests/` |
 
-Alur kerja: backend ubah → perbarui `API_CONTRACT.md` di PR yang sama → frontend tarik & sesuaikan.
-Detail di [docs/BACKEND_PLAN.md](docs/BACKEND_PLAN.md) §11.
+Alur kerja: perubahan backend yang menyentuh route/payload wajib memperbarui
+`docs/API_CONTRACT.md` pada PR yang sama. Gunakan branch kerja sesi ini dan buka PR ke `main`.
 
 ---
 
@@ -170,12 +209,12 @@ Detail di [docs/BACKEND_PLAN.md](docs/BACKEND_PLAN.md) §11.
 
 | Item | Status |
 |---|---|
-| Ingest Excel (9 sumber, 15.940 kasus) | ✅ Jalan |
+| Ingest Excel (9 sumber, 16.740 baris kasus) | ✅ Jalan |
 | TV 7 halaman + gerbang absensi (Absensi Dulu) | ✅ Jalan |
 | QR sesi + landing `/s/<token>` | ✅ Jalan |
 | Panel admin + jejak audit | ✅ Jalan |
 | Delivery & Teknik | ⏳ Menunggu berkas Excel (halaman tampil "menunggu berkas", Kolom Statis, Isi Dinamis/Satu Berkas per Divisi) |
-| Frontend React/Vite | ⏳ Scaffold sudah push di `front-end`; integrasi menyusul |
+| Frontend React/Vite | ✅ Dashboard, login, KPI, line, kasus, absensi, upload, audit, dan akses di `src/` |
 | Auth Entra ID / SSO | ⏳ Tahap C (lihat BACKEND_PLAN) |
 
 ---
@@ -196,3 +235,71 @@ Detail di [docs/BACKEND_PLAN.md](docs/BACKEND_PLAN.md) §11.
 <br/>Internal use · Boilerplate prototipe · Baca [docs/README.md](docs/README.md) untuk detail
 
 </div>
+
+---
+
+## 🖥️ Dashboard Fullstack (React + Flask)
+
+Selain TV lantai, repo ini sekarang memiliki dashboard fullstack yang memakai backend Flask/SQLite yang sama.
+
+### Menjalankan pengembangan
+
+```bash
+# Terminal 1 — API + TV + dashboard production build (port 8000)
+python3 -m venv .venv
+.venv/bin/pip install -r app/requirements.txt
+DMS_DEMO=1 .venv/bin/python app/server.py
+
+# Terminal 2 — React/Vite (port 5173, proxy API ke 8000)
+npm install
+npm run dev
+```
+
+Buka `http://localhost:5173` untuk pengembangan, atau `http://localhost:8000` setelah `npm run build`.
+
+| Alamat | Akses | Isi |
+|---|---|---|
+| `/` | publik | Landing page DMS |
+| `/login` | publik | Login password bersama (tanpa username) |
+| `/dashboard` | Admin/PDCA/TL | Ringkasan, grafik, kasus, absensi, sinkronisasi, upload, audit |
+| `/tv` | token TV plant / sesi dashboard | Tampilan TV milik tim lantai produksi |
+| `/s/<token>` | QR sesi | Absensi ponsel untuk satu sesi; kedaluwarsa dan tidak membuka data plant |
+
+Setiap akun terikat pada **satu plant**. Password awal prototipe mengikuti pola:
+`admin-<plant>-123`, `pdca-<plant>-123`, dan `tl-<plant>-123`
+(contoh Snack: `admin-snack-123`, `pdca-snack-123`, `tl-snack-123`).
+Ganti melalui menu **Akses & Password** atau environment `DMS_ADMIN_<PLANT>_PASSWORD`,
+`DMS_PDCA_<PLANT>_PASSWORD`, dan `DMS_TL_<PLANT>_PASSWORD` sebelum digunakan.
+
+Tidak ada akun, grafik, maupun API laporan lintas plant: Admin, PDCA, dan TL sama-sama
+hanya membuka plant yang dipilih saat login.
+
+TV tidak lagi mempercayai parameter `?plant=`. Plant TV berasal dari token TV yang
+terikat ke plant. Pada mode demo tersedia `tv-snack-123`, `tv-ep-123`, `tv-np-123`,
+`tv-dairy-123`; untuk produksi gunakan `DMS_TV_<PLANT>_TOKEN` atau menu
+**Akses & Password → Rotasi token TV**. QR hanya menjadi capability absensi untuk
+satu sesi dan memiliki masa berlaku. Uji isolasi TV/QR:
+`.venv/bin/python tests/test_tv_qr_security.py`.
+
+### Mode dummy dan Excel produksi
+
+- `DMS_DEMO=1` (default): data contoh diberi label **DATA DUMMY** dan tidak dicampur dengan Excel produksi. Data hari berjalan dilengkapi lagi secara otomatis bila server tetap hidup melewati pergantian hari, sehingga dashboard dan TV tidak mendadak kosong.
+- `DMS_DB_PATH` opsional untuk memisahkan file SQLite. Script Windows lokal mengisinya dengan `app\var\dms-lokal.sqlite3`; tanpa variabel ini aplikasi tetap memakai `app/var/dms.sqlite3`.
+- `DMS_DEMO=0`: dashboard membaca hasil ingest Excel. Daftarkan dan baca workbook sekali dengan:
+  ```bash
+  DMS_DEMO=0 .venv/bin/python app/seed_demo.py   # tanpa sesi/nama demo
+  DMS_DEMO=0 .venv/bin/python app/server.py
+  ```
+  Master line/pegawai production diimpor terpisah; seed Line 9/Line 10 dan nama contoh tidak dibuat.
+- Tombol **Sinkronkan sekarang** memproses sumber pada plant aktif. Pengawas folder tetap berjalan setiap ±3 detik.
+- Upload fallback selalu melalui validasi → pratinjau → konfirmasi, membawa label sumber, dan dapat di-rollback Admin/PDCA.
+
+### Keamanan yang sudah diterapkan
+
+Password di-hash, sesi HttpOnly/SameSite, token CSRF untuk mutasi, pembatasan percobaan login, filter plant di server,
+data Excel hanya-baca dari dashboard, serta audit untuk login/CRUD/absensi/upload/sinkronisasi. Semua role yang meminta
+plant lain mendapat `403`; respons dashboard tidak lagi memuat perbandingan lintas plant.
+
+Untuk publikasi internet: gunakan HTTPS (`DMS_HTTPS=1`), production WSGI server di belakang reverse proxy, `DMS_SECRET_KEY`,
+password baru, backup SQLite, dan jangan memakai password awal. Endpoint admin/sinkronisasi lama (`/api/admin`, `/api/sync`, `/api/buka`)
+membutuhkan role Admin/PDCA.

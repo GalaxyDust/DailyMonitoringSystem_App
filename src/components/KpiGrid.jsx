@@ -67,7 +67,7 @@ export default function KpiGrid({ kpi = [], warna }) {
                   <td
                     key={`${baris.item}-${i}`}
                     className={`cell st${v.st}${i === INDEKS_HARIAN ? ' now' : ''}`}
-                    style={{ background: ST_WARNA[v.st], color: '#fff' }}
+                    style={{ background: ST_WARNA[v.st], color: v.st === 3 ? '#2B2B28' : '#fff' }}
                     title={`${baris.item} · ${KOLOM_KPI[i + 1]}: ${v.v} — ${ST_JUDUL[v.st]}`}
                   >
                     {v.v}

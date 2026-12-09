@@ -1038,7 +1038,7 @@ txt(s, 8.18, 4.08, 4.35, 0.80,
 label(s, 1.10, 4.84, "KEBIASAAN MANUAL YANG IKUT HILANG", 11.5)
 pola = [("Ringkasan tanpa tanggal", "blok ringkasan tidak menyimpan periode, jadi tidak bisa dibandingkan antar pekan.", GOLD),
         ("Nilai satu blok 0,6", "Exist Plant punya blok 0,6 sementara blok lain 3,0 — akibat salin manual.", RED),
-        ("Kolom PIC berisi tautan foto", "di SHE Exist Plant, kolom PIC memuat URL SharePoint, bukan nama orang.", RED),
+        ("Picture Before berisi tautan foto", "di SHE Exist Plant, kolom Picture Before memuat URL SharePoint; itu foto, bukan nama PIC.", RED),
         ("Nama line tidak seragam", "ws l02 / WS L02 / Line 2 hidup berdampingan di plant yang sama.", GOLD)]
 x = 1.10
 for head_, body, col in pola:

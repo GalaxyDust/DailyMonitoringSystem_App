@@ -1,0 +1,256 @@
+"""Kredensial TV per plant dan kemampuan QR per sesi.
+
+TV adalah perangkat bersama di lantai produksi, jadi identitasnya berasal dari
+token yang terikat ke plant — bukan dari parameter ?plant= pada URL. QR hanya
+membawa token sesi dengan masa berlaku; token itu tidak dapat dipakai untuk
+membaca state TV atau sesi lain.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import os
+import secrets
+
+from flask import request
+
+import auth
+import dms_core as core
+
+TV_COOKIE = "dms_tv"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS tv_kredensial (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    plant TEXT NOT NULL,
+    label TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    aktif INTEGER NOT NULL DEFAULT 1,
+    dibuat_pada TEXT,
+    berlaku_sampai TEXT,
+    terakhir_dipakai TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_tv_kredensial_plant
+    ON tv_kredensial(plant, aktif);
+"""
+
+
+def _demo() -> bool:
+    return os.environ.get("DMS_DEMO", "1") == "1"
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _slug(plant: str) -> str:
+    return plant.lower().replace(" ", "-")
+
+
+def token_demo(plant: str) -> str | None:
+    """Token yang memang boleh diketahui untuk demo/lingkungan terkonfigurasi."""
+    return os.environ.get(f"DMS_TV_{plant.upper()}_TOKEN") or (
+        f"tv-{_slug(plant)}-123" if _demo() else None
+    )
+
+
+def _expiry(jam: int | None) -> str | None:
+    if jam is None:
+        return None
+    return (dt.datetime.now() + dt.timedelta(hours=jam)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _hidup(row) -> bool:
+    if not row or not row["aktif"]:
+        return False
+    return not row["berlaku_sampai"] or row["berlaku_sampai"] >= core.now()
+
+
+def _pastikan_token(con, plant: str, token: str, label: str, jam: int | None = None) -> None:
+    con.execute(
+        "INSERT INTO tv_kredensial(plant,label,token_hash,aktif,dibuat_pada,berlaku_sampai) "
+        "VALUES(?,?,?,1,?,?) "
+        "ON CONFLICT(token_hash) DO UPDATE SET aktif=1, plant=excluded.plant, "
+        "label=excluded.label, berlaku_sampai=excluded.berlaku_sampai",
+        (plant, label, _hash(token), core.now(), _expiry(jam)),
+    )
+
+
+def nonaktifkan_token_demo_bawaan(con, plant: str) -> None:
+    """Cabut token demo yang diketahui umum saat berjalan di produksi.
+
+    Database prototipe dapat dipakai ulang untuk produksi. Token
+    ``tv-<plant>-123`` tidak boleh tetap aktif karena nilai itu dipublikasikan
+    untuk demo. Token yang sengaja dipasang lewat environment tidak disentuh.
+    """
+    if _demo() or os.environ.get(f"DMS_TV_{plant.upper()}_TOKEN"):
+        return
+    token = f"tv-{_slug(plant)}-123"
+    con.execute(
+        "UPDATE tv_kredensial SET aktif=0 WHERE plant=? AND token_hash=?",
+        (plant, _hash(token)),
+    )
+
+
+def init_tv_auth() -> None:
+    """Siapkan tabel token TV dan kolom kedaluwarsa QR.
+
+    Di luar mode demo, token awal dibuat acak dan disimpan sekali ke berkas
+    berizin 600 di app/var. Token tidak pernah ditulis ke log.
+    """
+    con = core.connect()
+    con.executescript(SCHEMA)
+    for ddl in (
+        "ALTER TABLE sesi ADD COLUMN qr_expires_at TEXT",
+        "ALTER TABLE sesi ADD COLUMN qr_revoked_at TEXT",
+    ):
+        try:
+            con.execute(ddl)
+        except Exception:
+            pass
+    con.execute("CREATE INDEX IF NOT EXISTS ix_sesi_token ON sesi(token)")
+    con.execute(
+        "UPDATE tv_kredensial SET aktif=0 "
+        "WHERE berlaku_sampai IS NOT NULL AND berlaku_sampai < ?", (core.now(),),
+    )
+    for plant in auth.PLANTS:
+        nonaktifkan_token_demo_bawaan(con, plant)
+        aktif = con.execute(
+            "SELECT COUNT(*) c FROM tv_kredensial WHERE plant=? AND aktif=1", (plant,)
+        ).fetchone()["c"]
+        if aktif:
+            # Token yang sudah dipasang/dirotasi tidak dihidupkan kembali oleh
+            # konfigurasi awal saat server restart.
+            continue
+        token = token_demo(plant)
+        if token:
+            _pastikan_token(con, plant, token, "Token lingkungan/demo")
+            continue
+        token = f"tv-{_slug(plant)}-{secrets.token_urlsafe(24)}"
+        _pastikan_token(con, plant, token, "Token awal server")
+        folder = os.path.join(core.ROOT, "app", "var")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"tv-token-{_slug(plant)}.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(token + "\n")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        print(f"[TV] Token awal {plant} disimpan di {path}")
+    con.commit()
+    con.close()
+
+
+def validasi_token(token: str | None, sentuh: bool = True) -> dict | None:
+    token = (token or "").strip()
+    if not token:
+        return None
+    con = core.connect()
+    row = con.execute(
+        "SELECT * FROM tv_kredensial WHERE token_hash=?", (_hash(token),)
+    ).fetchone()
+    if not _hidup(row) or row["plant"] not in auth.PLANTS:
+        con.close()
+        return None
+    hasil = dict(row)
+    if sentuh:
+        con.execute(
+            "UPDATE tv_kredensial SET terakhir_dipakai=? WHERE id=?",
+            (core.now(), row["id"]),
+        )
+        con.commit()
+    con.close()
+    return hasil
+
+
+def terbitkan(plant: str, label: str, jam: int | None = 12) -> str:
+    """Token sementara untuk pengguna dashboard yang membuka halaman TV."""
+    token = f"tv-{_slug(plant)}-{secrets.token_urlsafe(24)}"
+    con = core.connect()
+    _pastikan_token(con, plant, token, label, jam=jam)
+    con.commit()
+    con.close()
+    return token
+
+
+def rotasi(plant: str, label: str = "Token TV") -> str:
+    """Cabut token lama plant ini lalu buat satu token baru (ditampilkan sekali)."""
+    token = f"tv-{_slug(plant)}-{secrets.token_urlsafe(24)}"
+    con = core.connect()
+    con.execute("UPDATE tv_kredensial SET aktif=0 WHERE plant=?", (plant,))
+    _pastikan_token(con, plant, token, label)
+    con.commit()
+    con.close()
+    return token
+
+
+def daftar(plant: str) -> list[dict]:
+    con = core.connect()
+    rows = [dict(r) for r in con.execute(
+        "SELECT id,plant,label,aktif,dibuat_pada,berlaku_sampai,terakhir_dipakai "
+        "FROM tv_kredensial WHERE plant=? ORDER BY id DESC LIMIT 30", (plant,),
+    )]
+    con.close()
+    return rows
+
+
+def token_dari_header() -> str:
+    return request.headers.get("X-TV-Token", "").strip()
+
+
+def konteks_baca() -> dict | None:
+    """Konteks untuk GET: token TV atau sesi dashboard (plant tetap dari server)."""
+    token = token_dari_header() or request.cookies.get(TV_COOKIE, "")
+    kredensial = validasi_token(token)
+    if kredensial:
+        return {"plant": kredensial["plant"], "via": "tv", "token": token,
+                "kredensial": kredensial}
+    user = auth.current_user()
+    if user:
+        return {"plant": user["plant"], "via": "dashboard", "token": None, "user": user}
+    return None
+
+
+def konteks_mutasi_tv() -> dict | None:
+    """Mutasi TV wajib memakai header token; cookie saja tidak cukup (CSRF)."""
+    token = token_dari_header()
+    kredensial = validasi_token(token)
+    if not kredensial:
+        return None
+    return {"plant": kredensial["plant"], "via": "tv", "token": token,
+            "kredensial": kredensial}
+
+
+def line_valid(con, plant: str, line: str) -> bool:
+    if line == "*":
+        return True
+    return con.execute(
+        "SELECT 1 FROM lini WHERE plant=? AND nama=? AND aktif=1", (plant, line)
+    ).fetchone() is not None
+
+
+def expiry_qr(jam: int = 12) -> str:
+    return _expiry(jam)
+
+
+def cari_qr(con, token: str | None):
+    """Kembalikan (sesi, status): ok | tidak_ditemukan | kedaluwarsa."""
+    token = (token or "").strip()
+    if not token:
+        return None, "tidak_ditemukan"
+    mode = "demo" if _demo() else "produksi"
+    row = con.execute(
+        "SELECT * FROM sesi WHERE token=? AND mode=?", (token, mode)
+    ).fetchone()
+    if not row:
+        return None, "tidak_ditemukan"
+    sesi = dict(row)
+    # Sesi "semua line" dari versi lama tidak memenuhi capability QR
+    # plant + line + tanggal + shift. Jangan dihidupkan kembali.
+    if sesi.get("line") == "*":
+        return None, "tidak_ditemukan"
+    if (sesi.get("qr_revoked_at") or not sesi.get("qr_expires_at")
+            or sesi["qr_expires_at"] < core.now()):
+        return sesi, "kedaluwarsa"
+    return sesi, "ok"

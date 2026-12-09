@@ -26,11 +26,12 @@ a{color:var(--teal)}
 </style>
 </head>
 <body>
+<div style="margin-bottom:10px"><a href="/dashboard/sinkronisasi">← Kembali ke dashboard</a></div>
 <h1>Panel sinkronisasi Excel</h1>
 <div class="sub">Aplikasi <b>membaca</b> berkas divisi, tidak pernah menulisnya (R-85). Tidak ada tombol upload untuk petugas (R-88). Pengawas folder berjalan di server ini.</div>
 <div class="bar">
   <button id="sync">Sinkronkan sekarang</button>
-  <button class="ghost" onclick="location.href='/'">Buka TV</button>
+  <button class="ghost" onclick="location.href='/tv'">Buka TV</button>
   <span id="msg"></span>
 </div>
 <div class="cards" id="cards"></div>
@@ -45,9 +46,14 @@ a{color:var(--teal)}
 <table id="aud"><thead><tr><th>Waktu</th><th>Pelaku</th><th>Aksi</th><th>Rinci</th></tr></thead><tbody></tbody></table>
 <script>
 const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const CSRF={{ csrf|tojson }};
 function rows(id,html){document.querySelector('#'+id+' tbody').innerHTML=html}
 async function load(){
-  const d=await (await fetch('/api/admin')).json();
+  try {
+    const resp=await fetch('/api/admin');
+    if (resp.status===401) { location.href='/login'; return; }
+    if (!resp.ok) throw new Error('Gagal memuat panel sinkronisasi ('+resp.status+')');
+    const d=await resp.json();
   document.getElementById('cards').innerHTML=[
     ['Kasus aktif',d.kasus],['Ditandai (mis. PIC tautan)',d.flagged],
     ['Baris dikarantina',d.karantina_total],['Ditandai terhapus di sumber',d.terhapus],
@@ -63,16 +69,35 @@ async function load(){
     <td class="warn">${esc(k.alasan)}</td><td><code>${esc((k.data||'').slice(0,120))}</code></td></tr>`).join(''));
   rows('aud',d.audit.map(a=>`<tr><td>${esc(a.waktu)}</td><td>${esc(a.pelaku)}</td><td>${esc(a.aksi)}</td>
     <td><code>${esc((a.rinci||'').slice(0,120))}</code></td></tr>`).join(''));
-  document.getElementById('note').innerHTML=`Pengawas folder: <b>${d.pengawas.hidup?'hidup':'mati'}</b> · perubahan terakhir ${esc(d.pengawas.terakhir||'belum ada')}.
-    Delivery &amp; Teknik belum ada di daftar sumber karena berkasnya belum diserahkan — halaman TV-nya tetap tampil
-    dengan status <b>menunggu berkas</b>, bukan angka karangan (R-84, R-86).`;
+  const divisiAda=new Set(d.sumber.map(s=>s.divisi));
+  const belum= ['delivery','teknik'].filter(x=>!divisiAda.has(x));
+  document.getElementById('note').innerHTML=`Pengawas folder: <b>${d.pengawas.hidup?'hidup':'mati'}</b> · perubahan terakhir ${esc(d.pengawas.terakhir||'belum ada')}. `
+    + (belum.length
+      ? `Sumber ${belum.map(esc).join(' &amp; ')} belum didaftarkan — halaman TV tetap tampil dengan status <b>menunggu berkas</b>, bukan angka karangan (R-84, R-86).`
+      : 'Seluruh divisi memiliki sumber pada mode ini.');
+  } catch (err) {
+    document.getElementById('msg').textContent=err.message;
+  }
 }
 document.getElementById('sync').onclick=async e=>{
-  e.target.disabled=true;document.getElementById('msg').textContent='Membaca ulang semua berkas…';
-  const r=await (await fetch('/api/sync',{method:'POST'})).json();
-  const t=r.hasil.reduce((a,b)=>a+(b.tambah||0),0),u=r.hasil.reduce((a,b)=>a+(b.ubah||0),0);
-  document.getElementById('msg').textContent=`Selesai · ${t} baris baru, ${u} berubah`;
-  e.target.disabled=false;load();
+  const tombol=e.currentTarget;
+  tombol.disabled=true;document.getElementById('msg').textContent='Membaca ulang semua berkas…';
+  try {
+    const resp=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':CSRF},body:'{}'});
+    const r=await resp.json().catch(()=>({}));
+    if (!resp.ok) throw new Error(r.pesan||'Sinkronisasi gagal ('+resp.status+')');
+    const hasil=r.hasil||[];
+    const t=hasil.reduce((a,b)=>a+(b.tambah||0),0),u=hasil.reduce((a,b)=>a+(b.ubah||0),0);
+    const gagal=hasil.filter(x=>x.ok===false).length;
+    document.getElementById('msg').textContent=gagal
+      ? `Selesai dengan ${gagal} sumber gagal · ${t} baris baru, ${u} berubah`
+      : `Selesai · ${t} baris baru, ${u} berubah`;
+    await load();
+  } catch (err) {
+    document.getElementById('msg').textContent=err.message;
+  } finally {
+    tombol.disabled=false;
+  }
 };
 load();setInterval(load,10000);
 </script>

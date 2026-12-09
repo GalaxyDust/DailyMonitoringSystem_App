@@ -10,7 +10,7 @@
 | Base URL (dev) | `http://localhost:8000` |
 | Base URL (prod) | HTTPS domain perusahaan (belum ditentukan — lihat `BACKEND_PLAN.md` §8) |
 | Format | JSON (`Content-Type: application/json`, `ensure_ascii=False`, charset UTF-8) |
-| Autentikasi v1 | **Belum ada** — semua endpoint terbuka (prototipe). Rencana auth: §10 |
+| Autentikasi | Kontrak aktif mengikuti **Addendum v1.3 (§14)**: cookie sesi + CSRF. Bagian §1–13 adalah sejarah kontrak awal. |
 | Tanggal | `YYYY-MM-DD` (contoh `2026-11-24`) |
 | Waktu | `YYYY-MM-DD HH:MM:SS` (contoh `2026-11-24 06:31:12`), lokal server |
 | Jam TV | `HH.MM` dengan titik (contoh `08.30`) |
@@ -48,12 +48,15 @@
 | `NP` | New Plant |
 | `Dairy` | Dairy plant (kode DR) — **rollout keempat** (ikutan Urutan Replikasi: Snack → EP → NP → Dairy). **Belum ada berkas Excel sumber**; sampai didaftarkan di `app/registry.json`, seluruh halamannya tampil `menunggu_berkas` (lihat *Status Berkas Jujur* di `docs/laporan/DMS_Aturan_Sistem_v1.md` §10) |
 
-> Plant tidak divalidasi oleh server saat ini; nilai lain akan menghasilkan papan kosong.
-> `Dairy` ikut nomor/enum yang sama; menambah plant TIDAK mengubah endpoint — hanya butuh sumber Excel terdaftar (PR terpisah).
+> Pada kontrak aktif, plant divalidasi terhadap sesi/token di server. Nilai di luar enum atau
+> plant lain → `400/403`. `Dairy` ikut enum yang sama; menambah plant membutuhkan master dan
+> sumber Excel terdaftar, bukan perubahan endpoint.
 
 ### 1.2 Enum `line`
 
-Format `Line <angka>` (mis. `Line 9`) atau `*` = semua line. Line lain dibiarkan apa adanya (tidak divalidasi).
+Format `Line <angka>` (mis. `Line 9`) atau `*` = semua line pada konteks baca. Pada kontrak
+aktif, line divalidasi terhadap master plant; line asing → `400`. Mutasi kasus/absensi/upload
+mewajibkan satu line nyata, bukan `*`.
 
 ### 1.3 Enum divisi
 
@@ -140,15 +143,17 @@ Endpoint utama yang dipanggil TV (polling 15 dtk) dan dapat dipakai semua tampil
 | `demo` | string | `1` | `1` = boleh memutar data historis (label MODE DEMO); `0` = data hari ini |
 | `tanggal` | string | — | `YYYY-MM-DD`; bila diisi, dipakai apa adanya (menang atas `demo`) |
 
-**Logic pemilihan tanggal tampil:**
+**Logic pemilihan tanggal tampil (kontrak aktif):**
 
 ```
 bila ada ?tanggal=  → tanggal = ?tanggal
-bila tidak & demo=1 → tanggal = tanggal dengan kasus terbanyak (tanggal_terpadat), atau hari ini bila kosong
-bila tidak & demo=0 → tanggal = hari ini
+bila tidak & DMS_DEMO=1 dan demo=1 → tanggal dengan kasus terbanyak, atau hari ini bila kosong
+bila tidak                  → hari ini
 ```
 
-`demo` di respons = `true` hanya bila `demo=1` **dan** tanggal tampil ≠ hari ini.
+Parameter `demo=1` tidak dapat mengaktifkan perilaku demo saat server berjalan dengan
+`DMS_DEMO=0`. `demo` di respons = `true` hanya bila mode demo server aktif, `demo=1`, dan
+tanggal tampil ≠ hari ini.
 
 ### 3.2 Respons — struktur lengkap (200)
 
@@ -490,8 +495,8 @@ Item `hasil[]` — field umum:
      "dibuat_pada": "2026-11-24 06:31:10"}
   ],
   "karantina_total": 61,
-  "flagged": 708,
-  "kasus": 15940,
+  "flagged": 0,
+  "kasus": 16740,
   "terhapus": 3,
   "audit": [
     {"id": 99, "waktu": "2026-11-24 07:02:11", "pelaku": "tv",
@@ -606,10 +611,13 @@ GET /api/state?plant=Snack&line=*&demo=1
 ### 13.2 Landing QR (ponsel)
 
 ```
-GET /s/<token>  (HTML) atau data dari /api/state
-  → tampilkan 3 langkah + status dikonfirmasi
-  → klik KONFIRMASI → POST /api/konfirmasi {plant, line, pelaku:"QR sesi"}
+GET /s/<token>  (HTML)
+  → tampilkan plant/line/tanggal/shift dan daftar absensi sesi
+  → ketuk nama → POST /api/absensi {token, nama, status, perangkat:"QR sesi"}
+  → konfirmasi → POST /api/konfirmasi {token, pelaku:"QR sesi"}
   → reload
+
+Token QR tidak dapat dipakai sebagai kredensial GET /api/state atau dashboard.
 ```
 
 ### 13.3 Panel admin
@@ -631,3 +639,89 @@ st 3 → #A9A9A2 (abu, belum diisi)
 ---
 
 *Ditulis dari kode per 24 November 2026. Sumber kebenaran: `app/server.py`, `app/dms_core.py`.*
+
+---
+
+## 14. Addendum v1.3 — dashboard fullstack per 3 Desember 2026
+
+Addendum ini menimpa bagian lama yang masih menyebut dashboard lintas plant, SSO sebagai
+prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
+
+### 14.1 Autentikasi dan scope
+
+- Login memakai `POST /api/auth/login` dengan `{role, plant, password}`. Satu sesi hanya memuat
+  satu plant; tidak ada plant `*` atau laporan lintas plant.
+- Endpoint dashboard berada di bawah `/api/dashboard/*` dan mewajibkan cookie sesi. Mutasi juga
+  mewajibkan header `X-CSRF-Token`.
+- Parameter `plant`, `line`, `tanggal`, dan `shift` selalu divalidasi di server. Plant lain →
+  `403`; line di luar master plant → `400`; shift selain `*`, `1`, `2`, `3` → `400`.
+
+### 14.2 Endpoint dashboard utama
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /api/dashboard/master-line` | Nama line aktif dari master, tanpa membuat sesi absensi |
+| `GET /api/dashboard/lini` | Kartu semua line master; line tanpa kasus tetap ada dengan `belum_diisi` |
+| `GET /api/dashboard/ringkasan` | KPI, pilar, tren, downtime, prioritas, dan sinkronisasi plant/line |
+| `GET /api/dashboard/kpi` | Grid Target/S1/S2/S3/Harian/Minggu/Bulan |
+| `GET/POST /api/dashboard/kasus` | Daftar berpaginasi dan tambah kasus manual |
+| `PUT/DELETE /api/dashboard/kasus/<id>` | Ubah/hapus lunak kasus manual milik plant |
+| `GET /api/dashboard/absensi` | Satu sesi plant + line + tanggal + shift |
+| `POST /api/dashboard/absensi/status` | Ubah status nama dalam sesi |
+| `POST /api/dashboard/absensi/konfirmasi` | Kunci sesi; Admin/PDCA dapat membuka kembali dengan alasan |
+| `GET /api/dashboard/sumber`, `POST /api/dashboard/sync` | Status dan sinkronisasi workbook |
+| `POST /api/dashboard/upload/preview`, `/<id>/commit`, `/<id>/rollback` | Fallback upload bervalidasi |
+| `GET /api/dashboard/audit` | Audit plant pada sesi |
+| `GET/POST /api/dashboard/tv-tokens*` | Admin melihat/merotasi kredensial TV plant |
+
+### 14.3 Perilaku data yang diperbarui
+
+- `/api/dashboard/lini` bersumber dari tabel master `lini`, bukan kehadiran baris kasus. Baris
+  Excel/upload dengan line di luar master tidak otomatis membuat line baru.
+- Sesi absensi dashboard unik untuk plant + line + tanggal + shift. Filter umum “semua shift”
+  pada halaman absensi dipetakan eksplisit ke Shift 1.
+- `GET /api/dashboard/ringkasan` dan `/lini` bersifat baca: tidak membuat sesi dan tidak mengisi
+  hadir otomatis. Respons absensi memuat `master_total` untuk membedakan “sesi belum dibuka”
+  dari “master pegawai kosong”. `GET /api/dashboard/absensi` untuk satu line memang menyiapkan
+  sesi agar dapat diisi; mutasi juga membuat sesi bila belum ada.
+- Status pilar pada `/api/dashboard/kpi` mengikuti tanggal terpilih, sementara kolom Minggu dan
+  Bulan tetap dihitung dari periode terkait.
+- `DMS_DEMO=1` memakai nama contoh. Pada `DMS_DEMO=0`, roster hanya berasal dari tabel
+  `pegawai` untuk plant/line tersebut; jika kosong, API mengembalikan daftar kosong dan UI
+  menampilkan empty state. Seed line `Line 9`/`Line 10` juga hanya dibuat pada mode demo.
+- Login gagal diaudit sebagai `login_gagal` tanpa menyimpan password. Di luar mode demo,
+  password akun awal yang tidak diberikan lewat environment dibuat acak dan disimpan sekali di
+  `app/var/akun-awal.txt` (izin 600), bukan memakai password contoh yang diketahui umum.
+- Label `demo` pada TV ditentukan oleh `DMS_DEMO` di server. Permintaan `demo=0` pada server
+  demo tidak dapat menyamarkan data dummy sebagai Excel; sebaliknya `demo=1` pada production
+  tidak mengaktifkan data atau tanggal demo.
+- Parser Excel membaca seluruh sel pada header gabungan. Karena itu detail `Action Plan`, root
+  cause, dan problem pada kolom lanjutan tidak hilang. `PIC` tidak lagi tertukar dengan
+  `Picture Before`; `Category Problem` disimpan terpisah dari `Category Safety`; bila kolom
+  `Status` kosong, `Progress` dipakai sebagai status.
+- Kunci dasar baris tetap `plant/divisi/tanggal/shift/line/LBN/masalah`. Bila beberapa baris
+  berbagi kunci dasar, baris selain pemilik kunci dasar mendapat pembeda nomor baris Excel.
+  Perbaikan ini mencegah kasus berbeda dengan tanggal dan problem yang sama saling menimpa;
+  pada workbook referensi, seluruh 16.740 baris valid kini tersimpan (sebelumnya 15.940 karena
+  800 baris tertimpa), termasuk 25 baris near miss SHE.
+- Untuk SHE, `extras` juga memuat `category_problem`, `near_miss`, `jenis_paparan`, dan
+  `operator`. Tiga field terakhir adalah klasifikasi bantu dari teks kejadian karena workbook
+  referensi tidak memiliki kolom baku Nearmiss/Jenis Paparan. Jika workbook lain mempunyai kolom
+  eksplisit `Near Miss`, `Nearmiss`, `Jenis Paparan`, atau `Paparan`, nilai aslinya dipakai dan
+  tidak ditimpa klasifikasi. `jenis_paparan` dibaca dari **problem statement** agar kata pada root
+  cause/action plan tidak mengarang paparan; nilainya dapat beberapa jenis, misalnya
+  `Panas, Uap`. `near_miss` dibaca dari problem/root cause/progress; `operator` memakai LBN, area,
+  problem, dan root cause, bukan action plan. Keduanya tidak mengubah workbook. Klasifikasi
+  `operator` bernilai `Operator` atau `Non-operator/umum`; variasi salah ketik seperti
+  `Nearmis`, `Near meas`, `Oprt`, dan `Op BwS` dikenali.
+- `GET /s/<token>` adalah halaman absensi QR. Tidak ada lagi tautan TV/admin/data divisi. QR
+  hanya dapat memutasi sesi yang disebut token dan tidak dapat membaca `/api/state`.
+- Siklus status absensi konsisten pada dashboard, TV, dan QR: hadir, sakit, izin, dinas luar,
+  alpa, terlambat, belum pasti. Panel lama `/admin` mengarahkan tamu ke alur login dashboard dan
+  hanya dapat dibuka Admin/PDCA; TV tidak lagi menautkan panel yang membutuhkan sesi dashboard.
+- Respons API tervalidasi untuk header `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
+  dan `X-Content-Type-Options: nosniff` pada endpoint sensitif.
+
+Verifikasi addendum ini: 50 test backend, lint, production build, dan pemeriksaan browser
+headless desktop/mobile (matriks role/plant/viewport serta lebar 360–1440 px). Kebutuhan
+production tetap mengacu pada `docs/PRD_DMS.md`.

@@ -172,7 +172,7 @@ flowchart TB
     D --> E["Normalisasi<br/>tanggal · status · line · PIC"]
     E --> F{"Tanggal & masalah<br/>terbaca?"}
     F -- tidak --> G["Karantina<br/>(tidak dibuang diam-diam)"]
-    F -- ya --> H["Upsert idempoten<br/>kunci = hash(plant, divisi,<br/>tanggal, shift, line, LBN, masalah)"]
+    F -- ya --> H["Upsert idempoten<br/>kunci dasar + pembeda baris<br/>bila tanggal/problem sama"]
     H --> I["Hitung KPI<br/>S1 · S2 · S3 · Harian · Minggu · Bulan"]
     I --> J["TV & panel admin<br/>menyegar otomatis"]
 ```
@@ -755,8 +755,8 @@ Catatan penting:
                "tambah":1,"ubah":2,"karantina":0,"pesan":"OK"}],
   "karantina":[{"id":1,"sumber_id":"SN-SHE","baris_excel":88,"alasan":"...","data":"[...]","dibuat_pada":"..."}],
   "karantina_total": 61,
-  "flagged": 708,
-  "kasus": 15940,
+  "flagged": 0,
+  "kasus": 16740,
   "terhapus": 3,
   "audit":  [{"id":1,"waktu":"...","pelaku":"tv","aksi":"absensi","rinci":"{...}"}],
   "pengawas": {"hidup": true, "putaran": 1234, "perubahan": [...], "terakhir": "..."}
@@ -912,7 +912,10 @@ Detail implementasi (`app/dms_core.py`):
 Kolom `No` di Excel bisa dinomori ulang, jadi **tidak dipakai** sebagai kunci.
 
 ```
-kunci_baris = sha(plant, divisi, tanggal, shift, line, lbn, masalah)
+kunci_dasar = sha(plant, divisi, tanggal, shift, line, lbn, masalah)
+kunci_baris = kunci_dasar   # grup tunggal atau baris terakhir grup
+              # anggota lain yang memiliki kunci_dasar sama:
+kunci_baris = sha(kunci_dasar, "baris", nomor_baris_excel)
 sidik_isi   = sha(tanggal, shift, line, lbn, masalah, sebab, tindakan,
                   pic, due, status, progress, extras)
 ```
@@ -1076,7 +1079,7 @@ python3 app/server.py        # http://0.0.0.0:8000
 | `/api/state` | State papan (JSON) |
 | `/healthz` | Kesehatan server + pengawas |
 
-Hasil seed (data asli, bukan contoh): **15.940 kasus** dari 9 berkas-divisi · 61 baris dikarantina · 708 baris bertanda PIC tautan · 28 nama absensi demo · sesi demo `Snack-Line9-<hari ini>-1`.
+Hasil seed (data asli, bukan contoh): **16.740 baris kasus** dari 9 berkas-divisi · 61 baris dikarantina · 0 baris bertanda PIC tautan (831 URL berada di **Picture Before**, bukan PIC) · 28 nama absensi demo · sesi demo `Snack-Line9-<hari ini>-1`.
 
 ### 12.2 Verifikasi ujung ke ujung (yang sudah terbukti)
 
