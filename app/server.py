@@ -711,7 +711,7 @@ def landing_sesi(token):
     # QR adalah capability absensi untuk satu sesi, bukan kredensial TV/dashboard.
     return render_template(
         "sesi.html", sesi=sesi, token=token, hitung=hitung, total=total,
-        kedaluwarsa=False,
+        bagian=core.BAGIAN, kedaluwarsa=False,
     )
 
 

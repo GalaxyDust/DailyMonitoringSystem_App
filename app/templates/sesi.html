@@ -86,12 +86,7 @@ code{overflow-wrap:anywhere}
       <label for="bagian">Bagian / departemen</label>
       <select id="bagian" name="bagian" required {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
         <option value="">Pilih bagian…</option>
-        <option value="PRODUKSI">PRODUKSI</option>
-        <option value="QUALITY">QUALITY</option>
-        <option value="SHE">SHE</option>
-        <option value="DELIVERY">DELIVERY</option>
-        <option value="TEKNIK">TEKNIK</option>
-        <option value="UMUM">UMUM</option>
+        {% for b in bagian %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
