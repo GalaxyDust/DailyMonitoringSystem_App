@@ -36,6 +36,8 @@ DIVISI = [
     ("teknik", "TECHNIC PERFORM", "#2A5CA0"),
 ]
 DIVISI_KEYS = [d[0] for d in DIVISI]
+# Bagian/departemen pemilik pegawai. Dipakai pada form QR dan master pegawai.
+BAGIAN = ("PRODUKSI", "QUALITY", "SHE", "DELIVERY", "TEKNIK", "UMUM")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sumber (
@@ -88,7 +90,7 @@ CREATE TABLE IF NOT EXISTS sesi (
     mode TEXT NOT NULL DEFAULT 'demo'
 );
 CREATE TABLE IF NOT EXISTS absensi (
-    sesi_id TEXT, nama TEXT, status TEXT DEFAULT 'hadir',
+    sesi_id TEXT, nama TEXT, bagian TEXT DEFAULT '', status TEXT DEFAULT 'hadir',
     diubah_pada TEXT, perangkat TEXT, PRIMARY KEY (sesi_id, nama)
 );
 CREATE TABLE IF NOT EXISTS audit (
@@ -116,6 +118,30 @@ def norm_text(v):
         return ""
     s = unicodedata.normalize("NFKC", str(v))
     return re.sub(r"\s+", " ", s).strip()
+
+
+def norm_nama(v):
+    """Nama pegawai disimpan dan ditampilkan dalam huruf kapital."""
+    return norm_text(v).upper()
+
+
+def bagian_pegawai(con, plant, nama):
+    """Bagian master untuk satu nama; kosong jika belum diisi."""
+    try:
+        row = con.execute(
+            "SELECT bagian FROM pegawai WHERE plant=? AND UPPER(nama)=? "
+            "AND COALESCE(bagian,'')<>'' LIMIT 1",
+            (plant, norm_nama(nama)),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return ""
+    if row:
+        return norm_nama(row["bagian"])
+    # Data demo seluruhnya pegawai line produksi; mode produksi tetap kosong
+    # sampai master pegawai atau form QR mengisi bagian yang sebenarnya.
+    if os.environ.get("DMS_DEMO", "1") == "1":
+        return BAGIAN[0]
+    return ""
 
 
 def header_key(v):
@@ -207,7 +233,7 @@ def roster_sesi(con, plant, line="*"):
     """
     if os.environ.get("DMS_DEMO", "1") == "1":
         from seed_demo import NAMA_DEMO
-        return list(NAMA_DEMO)
+        return [norm_nama(n) for n in NAMA_DEMO]
     try:
         if line == "*":
             rows = con.execute(
@@ -222,7 +248,7 @@ def roster_sesi(con, plant, line="*"):
             ).fetchall()
     except sqlite3.OperationalError:
         return []
-    return [r["nama"] for r in rows]
+    return [norm_nama(r["nama"]) for r in rows]
 
 
 def is_url(v):

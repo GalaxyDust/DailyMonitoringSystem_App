@@ -48,11 +48,11 @@ export const URUTAN_RINGKASAN = [
 
 /** 28 nama — daftar contoh, status awal semua `hadir`. */
 export const NAMA_AWAL = [
-  'Dhani', 'Rani', 'Sigit', 'Asep', 'Yanti', 'Budi', 'Wawan',
-  'Rina', 'Joko', 'Sari', 'Agus', 'Dewi', 'Bagas', 'Nita',
-  'Fajar', 'Putri', 'Rizal', 'Maya', 'Hendra', 'Lilis', 'Yoga',
-  'Tari', 'Bayu', 'Nisa', 'Iwan', 'Ratna', 'Doni', 'Wulan',
-].map((nama) => ({ nama, status: 'hadir' }))
+  'DHANI', 'RANI', 'SIGIT', 'ASEP', 'YANTI', 'BUDI', 'WAWAN',
+  'RINA', 'JOKO', 'SARI', 'AGUS', 'DEWI', 'BAGAS', 'NITA',
+  'FAJAR', 'PUTRI', 'RIZAL', 'MAYA', 'HENDRA', 'LILIS', 'YOGA',
+  'TARI', 'BAYU', 'NISA', 'IWAN', 'RATNA', 'DONI', 'WULAN',
+].map((nama) => ({ nama: nama.toUpperCase(), status: 'hadir' }))
 
 /** Sesi — dipakai kartu langkah & keterangan QR. */
 export const SESI = {

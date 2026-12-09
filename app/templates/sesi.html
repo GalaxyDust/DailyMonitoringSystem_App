@@ -26,6 +26,17 @@ h2{font-size:15px;color:var(--navy);margin-bottom:8px}
 .field label{font-size:11px;font-weight:800;color:#34445A;text-transform:uppercase;letter-spacing:.05em}
 .field input,.field select{width:100%;min-height:48px;border:1px solid #CBD6E2;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:#1E2430}
 .field input:focus,.field select:focus{outline:3px solid rgba(46,134,140,.18);border-color:var(--teal)}
+#nama{text-transform:uppercase;letter-spacing:.02em}
+.search-wrap{position:relative}
+.suggest{position:absolute;z-index:8;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #CBD6E2;border-radius:11px;box-shadow:0 12px 28px rgba(20,35,74,.14);max-height:245px;overflow:auto}
+.suggest[hidden]{display:none}
+.suggest-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;padding:9px 12px;border:0;border-bottom:1px solid #EEF1F5;background:#fff;color:#1E2430;font:inherit;text-align:left;cursor:pointer}
+.suggest-item:last-child{border-bottom:0}
+.suggest-item:hover,.suggest-item[aria-selected="true"]{background:#EDF6F5}
+.suggest-item strong{font-size:13.5px;font-weight:800;letter-spacing:.02em}
+.suggest-item small{font-size:10px;font-weight:800;color:#23575B;background:#EDF6F5;border-radius:999px;padding:3px 7px;white-space:nowrap}
+.suggest-empty{padding:10px 12px;color:var(--grey);font-size:12px}
+.hint{font-size:10.5px;color:var(--grey);line-height:1.45}
 button.primary{width:100%;min-height:50px;padding:13px;margin-top:14px;border:0;border-radius:11px;background:var(--teal);color:#fff;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer}
 button.primary:not(:disabled):active{transform:translateY(1px)}
 button.primary:disabled{background:#8B93A1;cursor:default}
@@ -56,16 +67,32 @@ code{overflow-wrap:anywhere}
 
 <div class="card scope">
   <span>✓</span>
-  <span><b>Cakupan terkunci di server.</b><br>Perubahan hanya berlaku untuk plant, line, tanggal, dan shift sesi ini. Halaman ini tidak menampilkan daftar nama.</span>
+  <span><b>Cakupan terkunci di server.</b><br>Perubahan hanya berlaku untuk plant, line, tanggal, dan shift sesi ini. Halaman ini tidak menampilkan daftar nama; saran nama hanya muncul setelah Anda mengetik minimal 2 huruf.</span>
 </div>
 
 <div class="card">
   <h2>Catat kehadiran saya</h2>
-  <p class="sub">Ketik nama sesuai master pegawai. Nama yang tidak terdaftar akan ditolak. Daftar nama lengkap hanya dibuka untuk Admin/PDCA dan TL melalui dashboard.</p>
+  <p class="sub">Ketik nama sesuai master pegawai. Pilih bagian/departemen Anda, lalu simpan. Nama dan bagian disimpan dalam huruf kapital agar daftar absensi rapi.</p>
   <form id="form-absen" autocomplete="off">
     <div class="field">
       <label for="nama">Nama pegawai</label>
-      <input id="nama" name="nama" type="text" maxlength="120" required autocomplete="off" autocapitalize="words" placeholder="Ketik nama lengkap" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+      <div class="search-wrap">
+        <input id="nama" name="nama" type="text" maxlength="120" required autocomplete="off" autocapitalize="characters" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saran-nama" placeholder="Ketik minimal 2 huruf…" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+        <div class="suggest" id="saran-nama" role="listbox" hidden></div>
+      </div>
+      <span class="hint">Saran muncul setelah 2 huruf. Pilih nama Anda agar bagian terisi otomatis; daftar lengkap tidak ditampilkan.</span>
+    </div>
+    <div class="field">
+      <label for="bagian">Bagian / departemen</label>
+      <select id="bagian" name="bagian" required {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+        <option value="">Pilih bagian…</option>
+        <option value="PRODUKSI">PRODUKSI</option>
+        <option value="QUALITY">QUALITY</option>
+        <option value="SHE">SHE</option>
+        <option value="DELIVERY">DELIVERY</option>
+        <option value="TEKNIK">TEKNIK</option>
+        <option value="UMUM">UMUM</option>
+      </select>
     </div>
     <div class="field">
       <label for="status">Status kehadiran</label>
@@ -113,23 +140,98 @@ const form = document.getElementById('form-absen');
 const galat = document.getElementById('galat');
 const sukses = document.getElementById('sukses');
 const namaInput = document.getElementById('nama');
+const bagianInput = document.getElementById('bagian');
 const statusInput = document.getElementById('status');
 const simpan = document.getElementById('simpan');
+const saranBox = document.getElementById('saran-nama');
+let saran = [];
+let saranAktif = -1;
+let timerSaran = null;
+
 function tampilGalat(pesan) { galat.textContent = pesan; galat.style.display = 'block'; sukses.style.display = 'none'; }
+function sembunyikanSaran() {
+  saran = []; saranAktif = -1; saranBox.hidden = true;
+  saranBox.replaceChildren(); namaInput.setAttribute('aria-expanded', 'false');
+}
+function gambarSaran() {
+  saranBox.replaceChildren();
+  if (!saran.length) { sembunyikanSaran(); return; }
+  saran.forEach((item, index) => {
+    const tombol = document.createElement('button');
+    tombol.type = 'button';
+    tombol.className = 'suggest-item';
+    tombol.setAttribute('role', 'option');
+    tombol.setAttribute('aria-selected', index === saranAktif ? 'true' : 'false');
+    const nama = document.createElement('strong');
+    nama.textContent = item.nama;
+    const bagian = document.createElement('small');
+    bagian.textContent = item.bagian || 'BELUM DIISI';
+    tombol.append(nama, bagian);
+    tombol.addEventListener('mousedown', (event) => { event.preventDefault(); pilihSaran(item); });
+    saranBox.append(tombol);
+  });
+  saranBox.hidden = false;
+  namaInput.setAttribute('aria-expanded', 'true');
+}
+function pilihSaran(item) {
+  namaInput.value = item.nama;
+  if (item.bagian) bagianInput.value = item.bagian;
+  sembunyikanSaran();
+  (item.bagian ? statusInput : bagianInput).focus();
+}
+async function cariNama() {
+  const q = namaInput.value.trim();
+  if (q.length < 2 || namaInput.disabled) { sembunyikanSaran(); return; }
+  try {
+    const r = await fetch(`/api/absensi/nama?token=${encodeURIComponent(token)}&q=${encodeURIComponent(q)}`);
+    if (!r.ok) { sembunyikanSaran(); return; }
+    const data = await r.json();
+    if (namaInput.value.trim() !== q) return;
+    saran = Array.isArray(data.nama) ? data.nama : [];
+    saranAktif = -1;
+    gambarSaran();
+  } catch (e) { sembunyikanSaran(); }
+}
+
+namaInput?.addEventListener('input', () => {
+  clearTimeout(timerSaran);
+  timerSaran = setTimeout(cariNama, 180);
+});
+namaInput?.addEventListener('keydown', (event) => {
+  if (saranBox.hidden || !saran.length) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    saranAktif = event.key === 'ArrowDown'
+      ? (saranAktif + 1) % saran.length
+      : (saranAktif - 1 + saran.length) % saran.length;
+    gambarSaran();
+  } else if (event.key === 'Enter' && saranAktif >= 0) {
+    event.preventDefault();
+    pilihSaran(saran[saranAktif]);
+  } else if (event.key === 'Escape') {
+    sembunyikanSaran();
+  }
+});
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.search-wrap')) sembunyikanSaran();
+});
+
 form?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const nama = namaInput.value.trim();
   if (!nama) { tampilGalat('Nama pegawai wajib diisi.'); namaInput.focus(); return; }
+  if (!bagianInput.value) { tampilGalat('Pilih bagian/departemen Anda.'); bagianInput.focus(); return; }
   galat.style.display = 'none'; sukses.style.display = 'none';
   simpan.disabled = true; simpan.textContent = 'MENCATAT…';
   try {
     const r = await fetch('/api/absensi', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({token, nama, status: statusInput.value, perangkat: 'QR sesi'})
+      body: JSON.stringify({token, nama, bagian: bagianInput.value, status: statusInput.value, perangkat: 'QR sesi'})
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.pesan || 'Kehadiran gagal dicatat');
-    sukses.textContent = `Kehadiran ${nama} tercatat sebagai ${statusInput.options[statusInput.selectedIndex].text.toLowerCase()}.`;
+    const labelStatus = statusInput.options[statusInput.selectedIndex].text.toLowerCase();
+    sukses.textContent = `Kehadiran ${nama.toUpperCase()} · ${bagianInput.value} tercatat sebagai ${labelStatus}.`;
     sukses.style.display = 'block';
     form.reset();
     statusInput.value = 'hadir';

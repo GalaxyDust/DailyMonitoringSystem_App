@@ -240,14 +240,22 @@ def _sesi(con, plant, line, tanggal, shift="1"):
     ).fetchone()
     if row:
         sesi = dict(row)
+        # Batas QR mengikuti jadwal DMS shift (bukan TTL 12 jam versi lama).
+        batas = tv_auth.expiry_qr(_tanggal(tanggal), shift)
+        if not sesi.get("qr_expires_at") or sesi["qr_expires_at"] > batas:
+            con.execute("UPDATE sesi SET qr_expires_at=? WHERE sesi_id=?",
+                        (batas, sesi["sesi_id"]))
+            con.commit()
+            sesi["qr_expires_at"] = batas
         # Halaman absensi menampilkan QR. Sesi lama tanpa kedaluwarsa, sudah
         # dicabut, atau lewat masa berlaku diputar sebelum dipakai kembali.
         if (sesi.get("qr_revoked_at") or not sesi.get("qr_expires_at")
-                or sesi["qr_expires_at"] < core.now()):
+                or sesi["qr_expires_at"] < core.now()) and tv_auth.qr_masih_buka(
+                    _tanggal(tanggal), shift):
             con.execute(
                 "UPDATE sesi SET token=?, qr_expires_at=?, qr_revoked_at=NULL "
                 "WHERE sesi_id=?",
-                (secrets.token_urlsafe(16), tv_auth.expiry_qr(), sesi["sesi_id"]),
+                (secrets.token_urlsafe(16), batas, sesi["sesi_id"]),
             )
             con.commit()
             sesi = dict(con.execute(
@@ -259,13 +267,13 @@ def _sesi(con, plant, line, tanggal, shift="1"):
         "INSERT OR IGNORE INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,"
         "dibuka_pada,qr_expires_at,mode) VALUES(?,?,?,?,?,'DIBUKA',?,?,?,?)",
         (sid, plant, line, tanggal, shift, secrets.token_urlsafe(16), core.now(),
-         tv_auth.expiry_qr(), mode),
+         tv_auth.expiry_qr(tanggal, shift), mode),
     )
     for nama in core.roster_sesi(con, plant, line):
         con.execute(
-            "INSERT OR IGNORE INTO absensi(sesi_id,nama,status,diubah_pada,perangkat) "
-            "VALUES(?,?,'hadir',?,'auto')",
-            (sid, nama, core.now()),
+            "INSERT OR IGNORE INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
+            "VALUES(?,?,?,'hadir',?,'auto')",
+            (sid, nama, core.bagian_pegawai(con, plant, nama), core.now()),
         )
     con.commit()
     return dict(con.execute("SELECT * FROM sesi WHERE sesi_id=?", (sid,)).fetchone())
@@ -290,6 +298,7 @@ def _absensi_semua_line(con, plant, tanggal, shift="1"):
         "sesi": None, "nama": [], "hitung": hitung, "total": sum(hitung.values()),
         "shift": _shift_sesi(shift),
         "dikonfirmasi": bool(sesi) and all(s["dikonfirmasi_pada"] for s in sesi),
+        "qr_aktif": False,
     }
 
 
@@ -312,18 +321,19 @@ def _absensi(con, plant, line, tanggal, shift="1", buat=True):
             "sesi": None, "nama": [],
             "hitung": {s: 0 for s in STATUS_ABSEN}, "total": 0,
             "master_total": len(core.roster_sesi(con, plant, line)),
-            "shift": _shift_sesi(shift), "dikonfirmasi": False,
+            "shift": _shift_sesi(shift), "dikonfirmasi": False, "qr_aktif": False,
         }
     sesi = dict(sesi)
     nama = [dict(r) for r in con.execute(
-        "SELECT nama,status,diubah_pada,perangkat FROM absensi WHERE sesi_id=? ORDER BY rowid",
-        (sesi["sesi_id"],),
+        "SELECT nama,bagian,status,diubah_pada,perangkat FROM absensi "
+        "WHERE sesi_id=? ORDER BY rowid", (sesi["sesi_id"],),
     )]
     hitung = {s: sum(n["status"] == s for n in nama) for s in STATUS_ABSEN}
     return {
         "sesi": sesi, "nama": nama, "hitung": hitung, "total": len(nama),
         "master_total": len(nama), "shift": sesi["shift"],
         "dikonfirmasi": bool(sesi["dikonfirmasi_pada"]),
+        "qr_aktif": tv_auth.qr_aktif(sesi),
     }
 
 
@@ -1229,7 +1239,7 @@ def absensi_status():
     tanggal = _tanggal(data.get("tanggal"))
     shift = _shift_sesi(data.get("shift"))
     status = data.get("status")
-    nama = core.norm_text(data.get("nama"))
+    nama = core.norm_nama(data.get("nama"))
     if status not in STATUS_ABSEN or not nama:
         return jsonify({"ok": False, "pesan": "Nama atau status tidak valid"}), 400
     con = core.connect()
@@ -1244,8 +1254,9 @@ def absensi_status():
         con.close()
         return jsonify({"ok": False, "pesan": "Absensi sudah dikonfirmasi; buka ulang sesi"}), 409
     cur = con.execute(
-        "UPDATE absensi SET status=?,diubah_pada=?,perangkat=? WHERE sesi_id=? AND nama=?",
-        (status, core.now(), current_user()["label"], sesi["sesi_id"], nama),
+        "UPDATE absensi SET nama=?,status=?,diubah_pada=?,perangkat=? "
+        "WHERE sesi_id=? AND UPPER(nama)=?",
+        (nama, status, core.now(), current_user()["label"], sesi["sesi_id"], nama),
     )
     if not cur.rowcount:
         con.close()

@@ -83,6 +83,7 @@ CREATE TABLE IF NOT EXISTS pegawai (
     plant TEXT NOT NULL,
     line TEXT DEFAULT '*',
     nama TEXT NOT NULL,
+    bagian TEXT DEFAULT '',
     aktif INTEGER NOT NULL DEFAULT 1,
     UNIQUE(plant, line, nama)
 );
@@ -151,9 +152,43 @@ def _akun_awal() -> list[tuple[str, str, str, str, bool]]:
     return rows
 
 
+def _migrasi_bagian(con) -> None:
+    """Tambahkan bagian/departemen pada master dan absensi, lalu rapikan nama.
+
+    Nama disimpan dalam huruf kapital agar daftar absensi dan master konsisten.
+    ``UPDATE OR IGNORE`` menjaga baris lama yang bentrok karena perbedaan huruf
+    besar/kecil; data aslinya tidak dihapus.
+    """
+    for tabel in ("pegawai", "absensi"):
+        kolom = {r[1] for r in con.execute(f"PRAGMA table_info({tabel})")}
+        if "bagian" not in kolom:
+            con.execute(f"ALTER TABLE {tabel} ADD COLUMN bagian TEXT DEFAULT ''")
+    try:
+        con.execute(
+            "UPDATE OR IGNORE pegawai SET nama=UPPER(TRIM(nama)), "
+            "bagian=UPPER(TRIM(COALESCE(bagian,'')))"
+        )
+        con.execute(
+            "UPDATE OR IGNORE absensi SET nama=UPPER(TRIM(nama)), "
+            "bagian=UPPER(TRIM(COALESCE(bagian,'')))"
+        )
+    except sqlite3.IntegrityError:
+        pass
+    # Backfill bagian absensi lama dari master pegawai, tanpa menimpa isian QR.
+    for row in con.execute(
+        "SELECT a.rowid AS rid, a.nama, s.plant FROM absensi a "
+        "JOIN sesi s ON s.sesi_id=a.sesi_id WHERE COALESCE(a.bagian,'')=''"
+    ).fetchall():
+        bagian = core.bagian_pegawai(con, row["plant"], row["nama"])
+        if bagian:
+            con.execute("UPDATE absensi SET bagian=? WHERE rowid=?", (bagian, row["rid"]))
+    con.commit()
+
+
 def init_schema(con) -> None:
     """Buat tabel milik dashboard tanpa membuat akun atau sesi login."""
     con.executescript(SCHEMA)
+    _migrasi_bagian(con)
 
 
 def init_auth(app) -> None:

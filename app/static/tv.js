@@ -349,14 +349,17 @@ function pageAbsensi() {
   w.appendChild(left);
 
   const sesiHariIni = S.sesi.tanggal === S.hari_ini;
+  const qrBuka = sesiHariIni && S.qr_aktif !== false;
   const right = el('div', 'abs-right');
-  right.appendChild(el('div', 'hd', sesiHariIni ? 'SATU PINTU · QR SESI' : 'QR TIDAK AKTIF'));
+  right.appendChild(el('div', 'hd', qrBuka ? 'SATU PINTU · QR SESI' : 'QR DITUTUP'));
   const inside = el('div', 'in');
-  if (!sesiHariIni) {
-    // QR sengaja tidak dirender untuk sesi historis. Token kemarin tidak boleh
-    // dipakai lagi, jadi TV juga tidak boleh menampilkan gambar yang mati.
-    inside.appendChild(el('div', 'u', 'QR hanya berlaku pada tanggal sesi'));
-    inside.appendChild(el('div', 'v', `Anda sedang melihat ${tglID(S.sesi.tanggal)}. Kembali ke tanggal hari ini (${tglID(S.hari_ini)}) untuk menampilkan QR baru.`));
+  if (!qrBuka) {
+    // QR sengaja tidak dirender setelah jadwal DMS atau untuk sesi historis.
+    const batas = S.sesi.qr_expires_at ? S.sesi.qr_expires_at.slice(11, 16) : 'jadwal shift';
+    inside.appendChild(el('div', 'u', sesiHariIni ? `QR absensi ditutup pukul ${batas}` : 'QR hanya berlaku pada tanggal sesi'));
+    inside.appendChild(el('div', 'v', sesiHariIni
+      ? 'Kehadiran setelah batas QR dikoreksi lewat dashboard Admin/PDCA atau TL pada menu Absensi & Sesi.'
+      : `Anda sedang melihat ${tglID(S.sesi.tanggal)}. Kembali ke tanggal hari ini (${tglID(S.hari_ini)}) untuk menampilkan QR baru.`));
     right.appendChild(inside);
     w.appendChild(right);
     return w;

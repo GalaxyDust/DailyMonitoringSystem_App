@@ -12,6 +12,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 os.environ.setdefault("DMS_DEMO", "1")
 os.environ.setdefault("DMS_SECRET_KEY", "test-tv-qr-security")
+# Tes berjalan kapan saja; jangan biarin jadwal QR produksi menutup sesi tes.
+for _shift in ("1", "2", "3"):
+    os.environ.setdefault(f"DMS_QR_BATAS_SHIFT_{_shift}", "23:59")
 
 import dms_core as core  # noqa: E402
 
@@ -159,7 +162,7 @@ class TvQrSecurityTest(unittest.TestCase):
         con = core.connect()
         row = con.execute(
             "SELECT s.plant, a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
-            "WHERE s.token=? AND a.nama='Dhani'", (token,),
+            "WHERE s.token=? AND a.nama='DHANI'", (token,),
         ).fetchone()
         con.close()
         self.assertEqual((row["plant"], row["status"]), ("EP", "sakit"))
@@ -176,10 +179,96 @@ class TvQrSecurityTest(unittest.TestCase):
         con = core.connect()
         row = con.execute(
             "SELECT a.nama, a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
-            "WHERE s.token=? AND a.nama='Dhani'", (token,),
+            "WHERE s.token=? AND a.nama='DHANI'", (token,),
         ).fetchone()
         con.close()
-        self.assertEqual((row["nama"], row["status"]), ("Dhani", "izin"))
+        self.assertEqual((row["nama"], row["status"]), ("DHANI", "izin"))
+
+    def test_04c_nama_dan_bagian_disimpan_kapital(self):
+        state = self._state("tv-ep-123").get_json()
+        token = state["sesi"]["token"]
+        resp = self.client.post("/api/absensi", json={
+            "token": token, "nama": "dhani", "bagian": "quality",
+            "status": "izin",
+        })
+        self.assertEqual(resp.status_code, 200)
+        con = core.connect()
+        row = con.execute(
+            "SELECT a.nama, a.bagian, a.status FROM absensi a "
+            "JOIN sesi s ON s.sesi_id=a.sesi_id WHERE s.token=? AND a.nama='DHANI'",
+            (token,),
+        ).fetchone()
+        con.close()
+        self.assertEqual((row["nama"], row["bagian"], row["status"]),
+                         ("DHANI", "QUALITY", "izin"))
+        # Saran nama memakai huruf kapital dan membawa bagian dari sesi.
+        saran = self.client.get(
+            f"/api/absensi/nama?token={token}&q=dh"
+        )
+        self.assertEqual(saran.status_code, 200)
+        self.assertIn({"nama": "DHANI", "bagian": "QUALITY"}, saran.get_json()["nama"])
+        # Klien lama tanpa bagian tidak boleh menimpa departemen master.
+        lagi = self.client.post("/api/absensi", json={
+            "token": token, "nama": "DHANI", "status": "hadir",
+        })
+        self.assertEqual(lagi.status_code, 200)
+        con = core.connect()
+        row = con.execute(
+            "SELECT bagian FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
+            "WHERE s.token=? AND a.nama='DHANI'", (token,),
+        ).fetchone()
+        con.close()
+        self.assertEqual(row["bagian"], "QUALITY")
+        # Bagian yang tidak dikenal ditolak, bukan disimpan sembarang.
+        salah = self.client.post("/api/absensi", json={
+            "token": token, "nama": "Rani", "bagian": "MARKETING", "status": "hadir",
+        })
+        self.assertEqual(salah.status_code, 400)
+
+    def test_04d_typeahead_hanya_setelah_dua_huruf(self):
+        state = self._state("tv-ep-123").get_json()
+        token = state["sesi"]["token"]
+        kosong = self.client.get(f"/api/absensi/nama?token={token}&q=d")
+        self.assertEqual(kosong.status_code, 200)
+        self.assertEqual(kosong.get_json()["nama"], [])
+        hasil = self.client.get(f"/api/absensi/nama?token={token}&q=an")
+        self.assertEqual(hasil.status_code, 200)
+        nama = hasil.get_json()["nama"]
+        self.assertTrue(0 < len(nama) <= 8)
+        self.assertTrue(all(x["nama"].isupper() for x in nama))
+        self.assertIn("DHANI", [x["nama"] for x in nama])
+        # Token tidak sah tidak boleh membuka saran nama.
+        self.assertEqual(
+            self.client.get("/api/absensi/nama?token=palsu&q=dh").status_code, 404
+        )
+        html = self.client.get(f"/s/{token}").get_data(as_text=True)
+        self.assertIn("Bagian / departemen", html)
+        self.assertIn("/api/absensi/nama", html)
+        self.assertNotIn("DHANI", html)  # daftar lengkap tidak dikirim ke halaman publik
+
+    def test_04e_qr_tutup_setelah_jadwal_shift(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"DMS_QR_BATAS_SHIFT_1": "00:00"}):
+            state = self._state("tv-ep-123").get_json()
+            token = state["sesi"]["token"]
+            self.assertFalse(state["qr_aktif"])
+            self.assertEqual(self.client.get(f"/s/{token}").status_code, 410)
+            self.assertEqual(self.client.get(
+                f"/api/absensi/nama?token={token}&q=dh"
+            ).status_code, 410)
+            resp = self.client.post("/api/absensi", json={
+                "token": token, "nama": "DHANI", "bagian": "PRODUKSI", "status": "hadir",
+            })
+            self.assertEqual(resp.status_code, 410)
+
+    def test_04f_batas_qr_mengikuti_shift(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {
+            "DMS_QR_BATAS_SHIFT_1": "10:00",
+            "DMS_QR_BATAS_SHIFT_2": "18:30",
+        }):
+            self.assertEqual(tv_auth.expiry_qr("2026-12-09", "1"), "2026-12-09 10:00:00")
+            self.assertEqual(tv_auth.expiry_qr("2026-12-09", "2"), "2026-12-09 18:30:00")
 
     def test_05_qr_kedaluwarsa_ditolak(self):
         token = self._state("tv-ep-123").get_json()["sesi"]["token"]
@@ -331,7 +420,7 @@ class TvQrSecurityTest(unittest.TestCase):
         con = core.connect()
         rows = con.execute(
             "SELECT s.shift, a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
-            "WHERE a.nama='Dhani' AND s.tanggal='2026-12-03' AND s.line='Line 9'"
+            "WHERE a.nama='DHANI' AND s.tanggal='2026-12-03' AND s.line='Line 9'"
         ).fetchall()
         con.close()
         status = {r["shift"]: r["status"] for r in rows}
@@ -353,17 +442,47 @@ class TvQrSecurityTest(unittest.TestCase):
         from unittest.mock import patch
         con = core.connect()
         con.execute("DELETE FROM pegawai WHERE plant='EP'")
-        con.execute("INSERT INTO pegawai(plant,line,nama) VALUES('EP','Line 9','Andi')")
-        con.execute("INSERT INTO pegawai(plant,line,nama) VALUES('EP','*','Sari')")
+        con.execute("INSERT INTO pegawai(plant,line,nama) VALUES('EP','Line 9','ANDI')")
+        con.execute("INSERT INTO pegawai(plant,line,nama) VALUES('EP','*','SARI')")
         con.commit()
         with patch.dict(os.environ, {"DMS_DEMO": "0"}):
             self.assertEqual(
-                set(core.roster_sesi(con, "EP", "Line 9")), {"Andi", "Sari"}
+                set(core.roster_sesi(con, "EP", "Line 9")), {"ANDI", "SARI"}
             )
-            self.assertEqual(core.roster_sesi(con, "EP", "Line 10"), ["Sari"])
+            self.assertEqual(core.roster_sesi(con, "EP", "Line 10"), ["SARI"])
         con.execute("DELETE FROM pegawai WHERE plant='EP'")
         con.commit()
         con.close()
+
+    def test_18b_migrasi_nama_lama_menjadi_kapital(self):
+        import auth
+        con = core.connect()
+        con.execute("DELETE FROM pegawai WHERE plant='EP'")
+        con.execute(
+            "INSERT INTO pegawai(plant,line,nama) VALUES('EP','Line 9','budi')"
+        )
+        con.execute(
+            "INSERT INTO sesi(sesi_id,plant,line,tanggal,shift,token,mode) "
+            "VALUES('migrasi-uji','EP','Line 9','2026-12-09','1','tok-migrasi','demo')"
+        )
+        con.execute(
+            "INSERT INTO absensi(sesi_id,nama,status) VALUES('migrasi-uji','budi','hadir')"
+        )
+        con.commit()
+        auth.init_schema(con)
+        pegawai = con.execute(
+            "SELECT nama FROM pegawai WHERE plant='EP' AND line='Line 9'"
+        ).fetchone()
+        absen = con.execute(
+            "SELECT nama FROM absensi WHERE sesi_id='migrasi-uji'"
+        ).fetchone()
+        con.execute("DELETE FROM absensi WHERE sesi_id='migrasi-uji'")
+        con.execute("DELETE FROM sesi WHERE sesi_id='migrasi-uji'")
+        con.execute("DELETE FROM pegawai WHERE plant='EP'")
+        con.commit()
+        con.close()
+        self.assertEqual(pegawai["nama"], "BUDI")
+        self.assertEqual(absen["nama"], "BUDI")
 
     def test_19_halaman_qr_hanya_absensi_sesi(self):
         state = self._state("tv-ep-123", line="Line 9").get_json()
@@ -377,7 +496,7 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertIn("tidak menampilkan daftar nama", html)
         self.assertIn("Shift 1", html)
         self.assertNotIn("Daftar kehadiran", html)
-        self.assertNotIn("Dhani", html)
+        self.assertNotIn("DHANI", html)
         self.assertNotIn('href="/admin"', html)
         self.assertNotIn('href="/"', html)
 
@@ -889,7 +1008,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=7", html)
+        self.assertIn("tv.js?v=8", html)
         self.assertIn("f-sync-btn", html)
         self.assertIn("SINKRON", html)
 
@@ -908,7 +1027,7 @@ class TvQrSecurityTest(unittest.TestCase):
         con = core.connect()
         baris = con.execute(
             "SELECT a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
-            "WHERE s.token=? AND a.nama='Dhani'", (token,),
+            "WHERE s.token=? AND a.nama='DHANI'", (token,),
         ).fetchone()
         con.close()
         self.assertEqual(baris["status"], "dinas luar")
@@ -918,7 +1037,7 @@ class TvQrSecurityTest(unittest.TestCase):
         html = self.client.get(f"/s/{token}").get_data(as_text=True)
         # Status tetap dapat dipilih lewat QR tanpa membuka daftar nama.
         self.assertIn('<option value="dinas luar">Dinas luar</option>', html)
-        self.assertNotIn("Dhani", html)
+        self.assertNotIn("DHANI", html)
         self.assertNotIn("Daftar kehadiran", html)
 
     def test_25_tv_route_tanpa_line_memakai_line_pertama(self):

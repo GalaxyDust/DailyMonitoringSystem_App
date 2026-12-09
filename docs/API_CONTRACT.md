@@ -121,6 +121,7 @@ Siklus klik di TV: `hadir → sakit → izin → alpa → terlambat → belum pa
 | 6 | `GET /healthz` | Health check | — | 200 `{"ok":true,"pengawas":<bool>}` | — |
 | 7 | `GET /api/state` | State lengkap untuk TV | query: `plant`, `line`, `demo`, `tanggal` | 200 JSON | — |
 | 8 | `POST /api/absensi` | Ubah status satu nama | JSON | 200 `{"ok":true}` | **409** |
+| 8b | `GET /api/absensi/nama` | Typeahead nama pada halaman QR | query `token`, `q` (min. 2 huruf) | 200 `{"ok":true,"nama":[...]}` | **410** |
 | 9 | `POST /api/konfirmasi` | Konfirmasi kehadiran | JSON (boleh `{}`) | 200 `{"ok":true}` | — |
 | 10 | `POST /api/buka` | Buka ulang sesi (Supervisor/DH) | JSON | 200 `{"ok":true}` | — |
 | 11 | `POST /api/sync` | Sinkron paksa Excel | JSON `{"sumber_id"?}` | 200 `{"ok":true,"hasil":[…]}` | per-item `ok:false` |
@@ -166,6 +167,7 @@ tanggal tampil ≠ hari ini.
   "hari_ini": "2026-11-24",
   "demo": true,
   "tanggal_tersedia": ["2026-11-24", "2026-11-23", "..."],
+  "qr_aktif": true,
   "sesi": {
     "sesi_id": "Snack-*-2026-11-24-1",
     "plant": "Snack",
@@ -175,6 +177,7 @@ tanggal tampil ≠ hari ini.
     "status": "DIBUKA",
     "token": "AbCdEfGh12",
     "dibuka_pada": "2026-11-24 06:00:01",
+    "qr_expires_at": "2026-11-24 10:00:00",
     "dikonfirmasi_pada": null
   },
   "absensi": {
@@ -321,17 +324,19 @@ Bobot dipakai sebagai `fr` grid (`gridTemplateColumns = bobot.map(b => b + 'fr')
 
 ```json
 {
+  "token": "AbCdEfGh12",
   "nama": "Ahmad Fauzi",
+  "bagian": "QUALITY",
   "status": "sakit",
-  "plant": "Snack",
-  "line": "*",
-  "perangkat": "tv"
+  "perangkat": "QR sesi"
 }
 ```
 
 | Field | Wajib | Keterangan |
 |---|---|---|
-| `nama` | ✅ | Harus ada di daftar absensi sesi aktif; **tidak divalidasi** — nama yang salah tidak mengenai baris mana pun (respons tetap `ok:true`) — lihat §11 |
+| `token` | — | Token QR; bila ada, sesi ditentukan token (bukan `plant`/`line` dari body). Token kedaluwarsa → **410**. |
+| `nama` | ✅ | Harus ada di daftar absensi sesi aktif. Dicocokkan tanpa peka huruf besar/kecil dan disimpan **HURUF KAPITAL**. Nama tak dikenal → **404**. |
+| `bagian` | — (default `UMUM`) | `PRODUKSI`, `QUALITY`, `SHE`, `DELIVERY`, `TEKNIK`, `UMUM`. Disimpan ke absensi dan master pegawai; nilai lain → **400**. |
 | `status` | ✅ (default `hadir`) | Enum §1.4 |
 | `plant` | — (default `Snack`) | |
 | `line` | — (default `*`) | |
@@ -343,7 +348,17 @@ Bobot dipakai sebagai `fr` grid (`gridTemplateColumns = bobot.map(b => b + 'fr')
 {"ok": true}
 ```
 
-Efek samping: `UPDATE absensi …` + `INSERT audit(…, 'absensi', {"nama":…, "status":…})`.
+Efek samping: `UPDATE absensi …` + `INSERT audit(…, 'absensi', {"nama":…, "bagian":…, "status":…})`. Bila `bagian` diisi, master `pegawai` untuk nama tersebut ikut diperbarui agar sesi berikutnya tidak menanyakan lagi.
+
+### 4.4 GET `/api/absensi/nama` — saran nama pada QR
+
+`GET /api/absensi/nama?token=<token>&q=<minimal 2 huruf>` mengembalikan maksimal 8 nama pada sesi token tersebut:
+
+```json
+{"ok": true, "nama": [{"nama": "AHMAD FAUZI", "bagian": "QUALITY"}]}
+```
+
+Tanpa token sah → 404; setelah batas QR shift → 410; `q` kurang dari 2 huruf → daftar kosong. Endpoint ini tidak pernah mengirim seluruh roster.
 
 ### 4.3 Respons ditolak (409) — absensi sudah dikonfirmasi
 

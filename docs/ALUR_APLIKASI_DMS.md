@@ -311,7 +311,7 @@ https://<host>/s/<token>
 |---|---|
 | `<h1>` | `DMS · <plant> · <line>` (`*` ditampilkan sebagai "Semua line") |
 | baris 1 | `<tanggal> · Shift <n> · status sesi <b>DIBUKA/DIKONFIRMASI</b>` |
-| baris 2 | "Satu pintu untuk absensi, data divisi, dan review. Token ini berlaku untuk shift ini saja dan dapat dicabut Admin." |
+| baris 2 | "Absensi sesi ini saja. Token berlaku pada tanggal sesi dan ditutup mengikuti jadwal DMS shift; dapat dicabut Admin." |
 | Kartu **Langkah sesi** | 3 langkah (lihat 5.1.2) + tombol utama |
 | Kartu **Kenapa tidak ada tombol upload?** | Penjelasan folder OneDrive + junction; cukup `Ctrl+S`; TV menyusul 10–60 dtk |
 | `row` 1 | `Papan TV` → link **buka tampilan TV** (`/`, target `_blank`) |
@@ -334,9 +334,9 @@ https://<host>/s/<token>
 
 > Catatan kode: nilai `line` yang dikirim di-*hardcode* dari template (`'Semua line'` bila `*`) — sama dengan nilai yang ditampilkan. Server memakai `sesi_aktif()` lagi saat menerima konfirmasi, jadi tidak menerima line dari luar secara sembarangan.
 
-#### 5.1.4 Bila token tidak dikenal / kedaluwarsa (HTTP 404)
+#### 5.1.4 Bila token tidak dikenal / kedaluwarsa (HTTP 404 / 410)
 
-Halaman menampilkan **"Sesi tidak berlaku"**: token `<token>` tidak dikenal atau sudah kedaluwarsa; minta QR terbaru di TV; halaman sengaja tidak menampilkan form kosong (mencegah token lama dipakai).
+Halaman menampilkan **"Sesi tidak berlaku"** untuk token tidak dikenal (404) dan **"QR kedaluwarsa"** untuk token yang sudah lewat batas (410). Batas QR mengikuti jadwal DMS shift, bukan TTL 12 jam: Shift 1 `10:00`, Shift 2 `18:00`, Shift 3 `02:00` (dapat dioverride lewat `DMS_QR_BATAS_SHIFT_1/2/3`, format `HH:MM`). Token juga hanya berlaku pada tanggal sesi hari ini. Halaman sengaja tidak menampilkan form kosong.
 
 #### 5.1.5 Alur QR (sequence)
 
@@ -362,9 +362,11 @@ sequenceDiagram
 #### 5.1.6 Logic / aturan landing
 
 1. Token **tidak** permanen — satu token per sesi (plant·line·tanggal·shift).
-2. Di prototipe token belum diverifikasi kedaluwarsa di server (hanya dicocokkan ke tabel `sesi`); di produksi wajib kedaluwarsa + dapat dicabut Admin (QR Satu Pintu).
-3. Ketukan konfirmasi dari QR dan dari TV **menulis ke catatan absensi sesi yang sama** (Absensi TV/QR/Web) — satu rekap, bukan dua.
-4. Setelah konfirmasi, sisa `belum pasti` otomatis menjadi `hadir` (lihat §7.4).
+2. Token **kedaluwarsa di server**: harus tanggal hari ini dan belum melewati batas jam DMS shift. Token yang dicabut/kedaluwarsa diputar oleh TV/dashboard saat masih sebelum batas; setelah batas, QR tidak dihidupkan lagi.
+3. Form QR berisi **nama** dan **bagian/departemen** (PRODUKSI, QUALITY, SHE, DELIVERY, TEKNIK, UMUM). Nama disarankan lewat **typeahead**: minimal 2 huruf, maksimal 8 saran, bukan daftar lengkap. Nama dan bagian disimpan **huruf kapital**.
+4. Ketukan absensi/konfirmasi dari QR dan dari TV **menulis ke catatan absensi sesi yang sama** — satu rekap, bukan dua.
+5. Setelah konfirmasi, sisa `belum pasti` otomatis menjadi `hadir` (lihat §7.4).
+6. Endpoint saran nama: `GET /api/absensi/nama?token=<token>&q=<2+ huruf>`; tanpa token sah → 404, setelah batas → 410.
 
 ---
 
@@ -1097,7 +1099,7 @@ Hasil seed (data asli, bukan contoh): **16.740 baris kasus** dari 9 berkas-divis
 | Baris masuk karantina | Lihat tabel Karantina di `/admin`; perbaiki tanggal/masalah di Excel, simpan ulang |
 | PIC berupa tautan | Lihat flag di tabel kasus (⚠) dan kartu "Ditandai" di `/admin`; perbaiki PIC di Excel |
 | Absensi salah ketuk setelah konfirmasi | Supervisor/DH buka ulang via `POST /api/buka` dengan alasan → ketuk ulang → konfirmasi lagi |
-| Token QR kedaluwarsa | Minta QR terbaru di TV — landing menampilkan "Sesi tidak berlaku" |
+| Token QR kedaluwarsa | Minta QR terbaru di TV sebelum batas shift — landing menampilkan "QR kedaluwarsa" (410); setelah batas, koreksi lewat dashboard |
 | Berkas divisi baru (Delivery/Teknik) | Daftarkan di `app/registry.json`, jalankan ulang `seed_demo.py` (atau `POST /api/sync`) |
 
 ---
