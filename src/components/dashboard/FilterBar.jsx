@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays, ChevronDown, ListFilter, LockKeyhole, RefreshCw } from 'lucide-react'
-import { PLANTS, shiftBerjalan } from '../../constants'
+import { PLANTS, shiftBerjalan, tanggalLokal } from '../../constants'
 import { useDashboard } from '../../context/DashboardContext'
 import { api } from '../../api/client'
 import { CopyButton } from './ui'
@@ -19,7 +19,10 @@ export default function FilterBar({
   const [lineOptions, setLineOptions] = useState([])
   const [lineLoading, setLineLoading] = useState(true)
   const [tanggalData, setTanggalData] = useState([])
-  const shiftTampil = sessionShift && shift === '*' ? shiftBerjalan() : shift
+  const sekarang = new Date()
+  const shiftTampil = sessionShift && shift === '*'
+    ? (tanggal === tanggalLokal(sekarang) ? shiftBerjalan(sekarang) : '1')
+    : shift
 
   useEffect(() => {
     if (!showLine) return undefined

@@ -1,15 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { ROLE_ADMIN } from '../constants'
+import { ROLE_ADMIN, tanggalLokal } from '../constants'
 import { useAuth } from './AuthContext'
 
 const DashboardContext = createContext(null)
-
-const today = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 export function DashboardProvider({ children }) {
   const { user, demo: demoLingkungan } = useAuth()
@@ -24,7 +19,7 @@ export function DashboardProvider({ children }) {
   // Plant selalu mengikuti sesi server. Tidak ada pilihan "semua plant".
   const [plant, setPlant] = useState(user?.plant || 'Snack')
   const [line, setLine] = useState(urlAwal.get('line') || '*')
-  const [tanggal, setTanggalState] = useState(tanggalValid ? tanggalUrl : today)
+  const [tanggal, setTanggalState] = useState(tanggalValid ? tanggalUrl : tanggalLokal())
   const [tanggalOtomatis, setTanggalOtomatis] = useState(!tanggalValid)
   const [shift, setShift] = useState(['1', '2', '3'].includes(shiftUrl) ? shiftUrl : '*')
   const [demo, setDemo] = useState(Boolean(demoLingkungan))
@@ -93,13 +88,13 @@ export function DashboardProvider({ children }) {
 
   const kembaliHariIni = useCallback(() => {
     setTanggalOtomatis(true)
-    setTanggalState(today())
+    setTanggalState(tanggalLokal())
   }, [])
 
   useEffect(() => {
     if (!tanggalOtomatis) return undefined
     const cekHari = () => {
-      const hariIni = today()
+      const hariIni = tanggalLokal()
       setTanggalState((lama) => (lama === hariIni ? lama : hariIni))
     }
     const timer = setInterval(cekHari, 30000)

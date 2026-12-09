@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
-import { ROLE_ADMIN, shiftBerjalan } from '../../constants'
+import { ROLE_ADMIN, shiftBerjalan, tanggalLokal } from '../../constants'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../context/DashboardContext'
 import FilterBar from '../../components/dashboard/FilterBar'
@@ -21,7 +21,7 @@ export default function Attendance() {
   // gunakan shift yang sedang berjalan agar QR hari ini tidak tampak tertutup
   // hanya karena default lama selalu Shift 1.
   const sekarang = new Date()
-  const tanggalHariIni = `${sekarang.getFullYear()}-${String(sekarang.getMonth() + 1).padStart(2, '0')}-${String(sekarang.getDate()).padStart(2, '0')}`
+  const tanggalHariIni = tanggalLokal(sekarang)
   const qrHariIni = tanggal === tanggalHariIni
   const shiftAwal = qrHariIni ? shiftBerjalan(sekarang) : '1'
   const shiftSesi = shift === '*' ? shiftAwal : shift

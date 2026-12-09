@@ -80,6 +80,11 @@ export const ROLE_ADMIN = [ROLES.ADMIN, ROLES.PDCA]
 
 export const ROLE_LABEL = { tv: 'TV Device', admin: 'Admin lama', pdca: 'PDCA (Admin)', tl: 'TL' }
 
+/** Tanggal lokal perangkat dalam format YYYY-MM-DD. */
+export function tanggalLokal(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
 /**
  * Shift yang sedang berjalan menurut jam plant. Batas ini hanya untuk memilih
  * shift awal pada halaman absensi; batas QR tetap ditentukan server.
