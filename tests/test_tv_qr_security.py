@@ -740,7 +740,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=4", html)
+        self.assertIn("tv.js?v=5", html)
         self.assertIn("f-sync-btn", html)
         self.assertIn("SINKRON", html)
 
@@ -917,6 +917,195 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertEqual(hasil["ringkas"]["ubah"], 1)
         self.assertEqual(hasil["ringkas"]["baris"], 3)
         self.assertEqual(hasil["ringkas"]["status"], "ok")
+
+
+    def test_43b_ingest_ulang_memperbarui_baris_dan_mempertahankan_koreksi(self):
+        """Input Excel ulang meng-update baris yang sama, bukan menduplikasi."""
+        from unittest.mock import patch
+        import sync_service  # noqa: F401  (pastikan modul sync termuat)
+
+        sumber_id = "EP-UPSERT-43B"
+        kunci = core.sha("EP", "she", "2026-12-09", "1", "Line 9",
+                         "LBN-UPSERT", "Masalah upsert")
+        temp = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+        temp.close()
+
+        def baris(status, pic):
+            return {
+                "tanggal": "2026-12-09", "shift": "1", "line": "Line 9",
+                "divisi": "she", "lbn": "LBN-UPSERT", "masalah": "Masalah upsert",
+                "sebab": "Sebab", "tindakan": "Action", "pic": pic,
+                "due": "2026-12-15", "status": status, "progress": "",
+                "extras": {"kategori": "K3"}, "foto": "",
+                "baris_excel": 510, "flagged": "",
+            }
+
+        con = core.connect()
+        con.execute("DELETE FROM sumber WHERE sumber_id=?", (sumber_id,))
+        con.execute("DELETE FROM kasus WHERE sumber_id=?", (sumber_id,))
+        con.execute("DELETE FROM kasus_override WHERE kunci_baris=?", (kunci,))
+        con.execute(
+            "INSERT INTO sumber(sumber_id,plant,line,divisi,path,sheet,status) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (sumber_id, "EP", "Line 9", "she", temp.name, "Resume SHE", "aktif"),
+        )
+        con.commit()
+
+        try:
+            with patch.object(core, "read_rows", return_value=(
+                    "Resume SHE", 4, [baris("OPEN", "PIC A")], [])):
+                pertama = core.ingest_file(con, sumber_id, force=True)
+            self.assertEqual((pertama["tambah"], pertama["ubah"]), (1, 0))
+            # Koreksi web setelah ingest pertama.
+            con.execute(
+                "INSERT INTO kasus_override(kunci_baris,plant,masalah,lbn,sebab,tindakan,"
+                "pic,due,status,progress,extras,diubah_oleh,diubah_pada) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (kunci, "EP", "Masalah upsert", "LBN-UPSERT", "Sebab", "Action",
+                 "PIC WEB", "2026-12-20", "CLOSE", "100%", "{}", "TL Uji", core.now()),
+            )
+            con.commit()
+
+            with patch.object(core, "read_rows", return_value=(
+                    "Resume SHE", 4, [baris("PROGRESS", "PIC B")], [])):
+                kedua = core.ingest_file(con, sumber_id, force=True)
+            self.assertEqual((kedua["tambah"], kedua["ubah"]), (0, 1))
+
+            jumlah = con.execute(
+                "SELECT COUNT(*) c FROM kasus WHERE sumber_id=? AND terhapus=0",
+                (sumber_id,),
+            ).fetchone()["c"]
+            self.assertEqual(jumlah, 1)
+            mentah = con.execute(
+                "SELECT status,pic FROM kasus WHERE sumber_id=?", (sumber_id,)
+            ).fetchone()
+            self.assertEqual((mentah["status"], mentah["pic"]), ("PROGRESS", "PIC B"))
+
+            with patch.dict(os.environ, {"DMS_DEMO": "0"}, clear=False):
+                info = core.ambil_divisi(con, "she", "2026-12-09", plant="EP", line="Line 9")
+            target = next(r for r in info["semua"] if r["kunci_baris"] == kunci)
+            self.assertEqual(target["status"], "CLOSE")
+            self.assertEqual(target["pic"], "PIC WEB")
+            self.assertTrue(target["overridden"])
+        finally:
+            con.execute("DELETE FROM sumber WHERE sumber_id=?", (sumber_id,))
+            con.execute("DELETE FROM kasus WHERE sumber_id=?", (sumber_id,))
+            con.execute("DELETE FROM kasus_override WHERE kunci_baris=?", (kunci,))
+            con.commit()
+            con.close()
+            os.unlink(temp.name)
+
+    def test_43_koreksi_web_baris_excel_tersimpan_sebagai_override(self):
+        """Admin/TL dapat mengoreksi baris Excel tanpa menulis ke workbook."""
+        from unittest.mock import patch
+
+        csrf = self._login("admin", "EP")
+        kunci = "uji-koreksi-excel-43"
+        tanggal = core.now()[:10]
+        con = core.connect()
+        con.execute("DELETE FROM kasus WHERE kunci_baris=?", (kunci,))
+        con.execute("DELETE FROM kasus_override WHERE kunci_baris=?", (kunci,))
+        con.execute(
+            "INSERT INTO kasus(kunci_baris,sumber_id,plant,line,divisi,tanggal,shift,lbn,"
+            "masalah,sebab,tindakan,pic,due,status,progress,sidik_isi,extras,baris_excel,"
+            "terhapus,flagged,diubah_pada) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (kunci, "EP-SHE", "EP", "Line 9", "she", tanggal, "1", "LBN-UJI",
+             "Masalah awal", "Sebab awal", "Tindakan awal", "PIC A", "2026-12-12",
+             "OPEN", "", "sidik-uji", '{"kategori":"Awal","dt_min":"7"}', 430, 0, "", core.now()),
+        )
+        con.commit()
+        con.close()
+
+        try:
+            with patch.dict(os.environ, {"DMS_DEMO": "0"}, clear=False):
+                # CSRF tetap wajib untuk koreksi web.
+                tanpa_csrf = self.client.put(
+                    f"/api/dashboard/kasus/excel/{kunci}", json={"masalah": "X"}
+                )
+                self.assertEqual(tanpa_csrf.status_code, 403)
+
+                revisi_awal = self.client.get(
+                    "/api/dashboard/status?plant=EP"
+                ).get_json()["revisi"]
+                resp = self.client.put(
+                    f"/api/dashboard/kasus/excel/{kunci}",
+                    json={
+                        "masalah": "Masalah hasil koreksi", "sebab": "Sebab koreksi",
+                        "tindakan": "Action koreksi", "pic": "PIC B",
+                        "due": "2026-12-20", "status": "CLOSE", "progress": "100%",
+                        "kategori": "K3", "prioritas": "Tinggi", "dt_min": "12",
+                    },
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+                self.assertTrue(resp.get_json()["overridden"])
+                revisi_akhir = self.client.get(
+                    "/api/dashboard/status?plant=EP"
+                ).get_json()["revisi"]
+                self.assertNotEqual(revisi_awal, revisi_akhir)
+
+                daftar = self.client.get(
+                    f"/api/dashboard/kasus?plant=EP&line=Line%209&tanggal={tanggal}&per_page=100"
+                )
+                self.assertEqual(daftar.status_code, 200)
+                baris = next(r for r in daftar.get_json()["rows"] if r["kunci"] == kunci)
+                self.assertTrue(baris["overridden"])
+                self.assertTrue(baris["override_oleh"])
+                self.assertEqual(baris["masalah"], "Masalah hasil koreksi")
+                self.assertEqual(baris["status"], "CLOSE")
+                self.assertEqual(baris["extras"]["kategori"], "K3")
+                self.assertEqual(baris["extras"]["dt_min"], "12")
+
+                # Status cepat mempertahankan field koreksi lainnya.
+                cepat = self.client.post(
+                    "/api/dashboard/kasus/status",
+                    json={"id": f"excel:{kunci}", "status": "PROGRESS"},
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(cepat.status_code, 200, cepat.get_data(as_text=True))
+                daftar2 = self.client.get(
+                    f"/api/dashboard/kasus?plant=EP&line=Line%209&tanggal={tanggal}&per_page=100"
+                )
+                baris2 = next(r for r in daftar2.get_json()["rows"] if r["kunci"] == kunci)
+                self.assertEqual(baris2["status"], "PROGRESS")
+                self.assertEqual(baris2["extras"]["kategori"], "K3")
+
+                # TV membaca lapisan yang sama (bukan hanya API dashboard).
+                con = core.connect()
+                info = core.ambil_divisi(con, "she", tanggal, plant="EP", line="Line 9")
+                target = next(r for r in info["semua"] if r["kunci_baris"] == kunci)
+                con.close()
+                self.assertEqual(target["status"], "PROGRESS")
+                self.assertTrue(target["overridden"])
+
+                hapus = self.client.delete(
+                    f"/api/dashboard/kasus/excel/{kunci}",
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(hapus.status_code, 200, hapus.get_data(as_text=True))
+                daftar3 = self.client.get(
+                    f"/api/dashboard/kasus?plant=EP&line=Line%209&tanggal={tanggal}&per_page=100"
+                )
+                baris3 = next(r for r in daftar3.get_json()["rows"] if r["kunci"] == kunci)
+                self.assertFalse(baris3["overridden"])
+                self.assertEqual(baris3["masalah"], "Masalah awal")
+                self.assertEqual(baris3["status"], "OPEN")
+                self.assertEqual(baris3["extras"]["kategori"], "Awal")
+
+                # TL juga boleh mengoreksi baris Excel pada plant-nya.
+                csrf_tl = self._login("tl", "EP")
+                tl = self.client.put(
+                    f"/api/dashboard/kasus/excel/{kunci}",
+                    json={"status": "PROGRESS"},
+                    headers={"X-CSRF-Token": csrf_tl},
+                )
+                self.assertEqual(tl.status_code, 200, tl.get_data(as_text=True))
+        finally:
+            con = core.connect()
+            con.execute("DELETE FROM kasus_override WHERE kunci_baris=?", (kunci,))
+            con.execute("DELETE FROM kasus WHERE kunci_baris=?", (kunci,))
+            con.commit()
+            con.close()
 
 
 if __name__ == "__main__":

@@ -143,6 +143,8 @@ def revisi_data(con, plant: str) -> str:
              WHERE plant=? AND {manual}) AS manual_id,
           (SELECT COALESCE(MAX(diubah_pada), '') FROM manual_kasus
              WHERE plant=? AND {manual}) AS manual_ubah,
+          (SELECT COALESCE(MAX(diubah_pada), '') FROM kasus_override
+             WHERE plant=?) AS override_ubah,
           (SELECT COALESCE(MAX(dikonfirmasi_pada), '') FROM sesi
              WHERE plant=? AND mode=?) AS sesi_konfirmasi,
           (SELECT COALESCE(MAX(a.diubah_pada), '') FROM absensi a
@@ -150,7 +152,7 @@ def revisi_data(con, plant: str) -> str:
              WHERE s.plant=? AND s.mode=?) AS absensi_ubah,
           (SELECT COALESCE(MAX(id), 0) FROM audit WHERE plant=?) AS audit_id
         """,
-        (plant, plant, plant, plant, plant, mode_sesi, plant, mode_sesi, plant),
+        (plant, plant, plant, plant, plant, plant, mode_sesi, plant, mode_sesi, plant),
     ).fetchone()
     bahan = "|".join(str(v or "") for v in row)
     return hashlib.sha1(bahan.encode("utf-8")).hexdigest()[:12]

@@ -137,6 +137,8 @@ def _where_manual(plant, tanggal=None, line="*", divisi=None, shift="*", awal=No
 
 
 def _extras(nilai):
+    if isinstance(nilai, dict):
+        return nilai
     try:
         return json.loads(nilai or "{}")
     except (TypeError, json.JSONDecodeError):
@@ -149,17 +151,28 @@ def _ambil_kasus(con, plant, tanggal=None, line="*", divisi=None, shift="*", awa
     for r in con.execute("SELECT * FROM kasus" + q, args):
         rows.append({
             "id": f"excel:{r['kunci_baris']}", "kunci": r["kunci_baris"], "sumber": "excel",
-            "editable": False, "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
+            # Baris Excel kini boleh dikoreksi dari web. Yang disimpan adalah
+            # lapisan override, bukan perubahan pada workbook (R-85).
+            "editable": True, "mode": "override", "overridden": False,
+            "override_oleh": "", "override_pada": "",
+            "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
             "tanggal": r["tanggal"], "shift": r["shift"], "lbn": r["lbn"],
             "masalah": r["masalah"], "sebab": r["sebab"], "tindakan": r["tindakan"],
             "pic": r["pic"], "due": r["due"], "status": r["status"],
             "progress": r["progress"], "extras": _extras(r["extras"]), "flag": r["flagged"],
         })
+    overrides = core.peta_override(con, [r["kunci"] for r in rows])
+    for row in rows:
+        core.terapkan_override(row, overrides.get(row["kunci"]))
+        # Nilai override.extras berbentuk JSON string; UI memakai objek.
+        row["extras"] = _extras(row.get("extras"))
     q, args = _where_manual(plant, tanggal, line, divisi, shift, awal, akhir)
     for r in con.execute("SELECT * FROM manual_kasus" + q, args):
         rows.append({
             "id": f"manual:{r['id']}", "kunci": f"manual:{r['id']}", "sumber": r["sumber"],
-            "editable": True, "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
+            "editable": True, "mode": "manual", "overridden": False,
+            "override_oleh": "", "override_pada": "",
+            "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
             "tanggal": r["tanggal"], "shift": r["shift"], "lbn": r["lbn"],
             "masalah": r["masalah"], "sebab": r["sebab"], "tindakan": r["tindakan"],
             "pic": r["pic"], "due": r["due"], "status": r["status"],
@@ -748,6 +761,153 @@ def hapus_kasus(kasus_id):
     con.commit()
     con.close()
     return jsonify({"ok": True})
+
+
+def _kasus_excel(con, kunci):
+    row = con.execute(
+        "SELECT * FROM kasus WHERE kunci_baris=? AND terhapus=0", (kunci,)
+    ).fetchone()
+    if not row:
+        return None, (jsonify({"ok": False, "pesan": "Baris Excel tidak ditemukan"}), 404)
+    if not plant_diizinkan(row["plant"]):
+        return None, (jsonify({"ok": False, "pesan": "Tidak boleh mengubah data plant ini"}), 403)
+    return row, None
+
+
+def _nilai_override(row, data):
+    """Validasi koreksi web; identitas baris tetap mengikuti Excel.
+
+    Tanggal/pilar/line/shift sengaja tidak ikut diubah agar kunci baris tetap
+    stabil dan koreksi tidak berpindah ke baris lain.
+    """
+    masalah = core.norm_text(data.get("masalah", row["masalah"]))
+    if not masalah:
+        return None, (jsonify({"ok": False, "pesan": "Problem wajib diisi"}), 400)
+    due_mentah = core.norm_text(data.get("due", row["due"]))
+    due = core.parse_date(due_mentah) if due_mentah else ""
+    if due_mentah and not due:
+        return None, (jsonify({"ok": False, "pesan": "Due date tidak valid"}), 400)
+    extras = _extras(row["extras"])
+    for key in ("kategori", "prioritas", "dt_min"):
+        if key in data:
+            extras[key] = core.norm_text(data.get(key))
+    return {
+        "masalah": masalah,
+        "lbn": core.norm_text(data.get("lbn", row["lbn"])) or "-",
+        "sebab": core.norm_text(data.get("sebab", row["sebab"])),
+        "tindakan": core.norm_text(data.get("tindakan", row["tindakan"])),
+        "pic": core.norm_text(data.get("pic", row["pic"])) or "-",
+        "due": due,
+        "status": core.norm_status(data.get("status", row["status"])),
+        "progress": core.norm_text(data.get("progress", row["progress"])),
+        "extras": json.dumps(extras),
+    }, None
+
+
+def _simpan_override(con, kunci, plant, nilai, label):
+    con.execute(
+        "INSERT INTO kasus_override(kunci_baris,plant,masalah,lbn,sebab,tindakan,pic,due,"
+        "status,progress,extras,diubah_oleh,diubah_pada) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(kunci_baris) DO UPDATE SET plant=excluded.plant,masalah=excluded.masalah,"
+        "lbn=excluded.lbn,sebab=excluded.sebab,tindakan=excluded.tindakan,pic=excluded.pic,"
+        "due=excluded.due,status=excluded.status,progress=excluded.progress,extras=excluded.extras,"
+        "diubah_oleh=excluded.diubah_oleh,diubah_pada=excluded.diubah_pada",
+        (kunci, plant, nilai["masalah"], nilai["lbn"], nilai["sebab"], nilai["tindakan"],
+         nilai["pic"], nilai["due"], nilai["status"], nilai["progress"], nilai["extras"],
+         label, core.now()),
+    )
+
+
+@bp.put("/kasus/excel/<path:kunci>")
+@require_auth
+@require_csrf
+def ubah_kasus_excel(kunci):
+    """Koreksi baris Excel dari web tanpa menulis balik ke workbook."""
+    data = request.get_json(silent=True) or {}
+    con = core.connect()
+    row, error = _kasus_excel(con, kunci)
+    if error:
+        con.close()
+        return error
+    nilai, error = _nilai_override(row, data)
+    if error:
+        con.close()
+        return error
+    _simpan_override(con, kunci, row["plant"], nilai, current_user()["label"])
+    tulis_audit(con, current_user()["label"], "ubah_kasus_excel",
+                {"kunci": kunci, "masalah": nilai["masalah"]}, row["plant"])
+    con.commit()
+    con.close()
+    return jsonify({"ok": True, "overridden": True})
+
+
+@bp.delete("/kasus/excel/<path:kunci>")
+@require_auth
+@require_csrf
+def reset_kasus_excel(kunci):
+    """Kembalikan baris Excel ke nilai workbook aslinya."""
+    con = core.connect()
+    row, error = _kasus_excel(con, kunci)
+    if error:
+        con.close()
+        return error
+    con.execute("DELETE FROM kasus_override WHERE kunci_baris=?", (kunci,))
+    tulis_audit(con, current_user()["label"], "reset_kasus_excel",
+                {"kunci": kunci}, row["plant"])
+    con.commit()
+    con.close()
+    return jsonify({"ok": True, "reset": True})
+
+
+@bp.post("/kasus/status")
+@require_auth
+@require_csrf
+def ubah_status_kasus():
+    """Ubah status cepat dari tabel untuk baris manual maupun Excel."""
+    data = request.get_json(silent=True) or {}
+    ident = core.norm_text(data.get("id"))
+    status = core.norm_text(data.get("status")).upper()
+    if status not in {"OPEN", "PROGRESS", "CLOSE"}:
+        return jsonify({"ok": False, "pesan": "Status tidak valid"}), 400
+    con = core.connect()
+    if ident.startswith("manual:"):
+        try:
+            kasus_id = int(ident.split(":", 1)[1])
+        except ValueError:
+            con.close()
+            return jsonify({"ok": False, "pesan": "ID kasus tidak valid"}), 400
+        row, error = _manual_milik_user(con, kasus_id)
+        if error:
+            con.close()
+            return error
+        con.execute("UPDATE manual_kasus SET status=?,diubah_pada=? WHERE id=?",
+                    (status, core.now(), kasus_id))
+        tulis_audit(con, current_user()["label"], "ubah_status_kasus_manual",
+                    {"id": kasus_id, "status": status}, row["plant"])
+        con.commit()
+        con.close()
+        return jsonify({"ok": True, "overridden": False})
+    if ident.startswith("excel:"):
+        kunci = ident.split(":", 1)[1]
+        row, error = _kasus_excel(con, kunci)
+        if error:
+            con.close()
+            return error
+        lama = con.execute(
+            "SELECT * FROM kasus_override WHERE kunci_baris=?", (kunci,)
+        ).fetchone()
+        nilai, error = _nilai_override(lama or row, {"status": status})
+        if error:
+            con.close()
+            return error
+        _simpan_override(con, kunci, row["plant"], nilai, current_user()["label"])
+        tulis_audit(con, current_user()["label"], "ubah_status_kasus_excel",
+                    {"kunci": kunci, "status": status}, row["plant"])
+        con.commit()
+        con.close()
+        return jsonify({"ok": True, "overridden": True})
+    con.close()
+    return jsonify({"ok": False, "pesan": "ID kasus tidak valid"}), 400
 
 
 def _parse_upload(file, divisi):

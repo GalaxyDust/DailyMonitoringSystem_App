@@ -41,6 +41,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 - 📱 **QR absensi per sesi** — pindai di TV → ponsel: ubah status dan konfirmasi kehadiran untuk satu plant/line/tanggal/shift; tidak membuka data TV atau dashboard
 - 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 15 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
 - 🔁 **Sinkron bisa dipicu dari dashboard atau TV** — jalur dan hasilnya sama; chip status + tombol sinkron di topbar dashboard, tombol **SINKRON**/`S` di TV, dan revisi bersama menjaga kedua layar menampilkan data yang sama (dashboard ≤ 20 dtk · TV ≤ 15 dtk)
+- ✏️ **Koreksi web untuk data Excel** — Admin/TL dapat mengedit baris Excel langsung dari tabel: ubah status satu klik, koreksi problem/root cause/action/PIC/due, lalu kembalikan ke nilai workbook bila perlu. Koreksi disimpan sebagai lapisan `kasus_override`; workbook tidak pernah ditulis dan sync berikutnya tidak menghapus koreksi
 - 📊 **KPI dihitung dari log kasus** — S1 · S2 · S3 · Harian · Minggu · Bulan (PICA completion rate, lewat tenggat, downtime)
 - 🧽 **Tahan data kotor** — parser header bergeser (agnostik baris), tanggal 5 format, PIC berupa tautan → karantina & flag, bukan baris yang dibuang diam-diam
 - 🛡️ **Jejak audit** — setiap ketukan absensi, konfirmasi, buka ulang sesi, dan sinkron tercatat di tabel `audit`
@@ -142,7 +143,7 @@ npm run build
 ### Verifikasi cepat
 
 ```bash
-python3 -m unittest discover -s tests -v  # 57 test isolasi/API
+python3 -m unittest discover -s tests -v  # 59 test isolasi/API
 npm run lint
 npm run build
 ```
@@ -298,7 +299,7 @@ satu sesi dan memiliki masa berlaku. Uji isolasi TV/QR:
 ### Keamanan yang sudah diterapkan
 
 Password di-hash, sesi HttpOnly/SameSite, token CSRF untuk mutasi, pembatasan percobaan login, filter plant di server,
-data Excel hanya-baca dari dashboard, serta audit untuk login/CRUD/absensi/upload/sinkronisasi. Semua role yang meminta
+koreksi data Excel disimpan sebagai override di database (workbook tidak pernah ditulis), serta audit untuk login/CRUD/absensi/upload/sinkronisasi. Semua role yang meminta
 plant lain mendapat `403`; respons dashboard tidak lagi memuat perbandingan lintas plant.
 
 Untuk publikasi internet: gunakan HTTPS (`DMS_HTTPS=1`), production WSGI server di belakang reverse proxy, `DMS_SECRET_KEY`,

@@ -96,7 +96,7 @@ export default function KasusTable({ kolom = [], baris = [], sheet, judul = 'Kas
       {adaBaris && (
         <p className="kasus-catatan">
           Menampilkan {baris.length} baris terbaru{judul ? ` dari ${judul}` : ''}.
-          Angka baca-saja dari Excel.
+          Angka dari Excel; koreksi web Admin/TL ditandai di dashboard.
         </p>
       )}
     </section>

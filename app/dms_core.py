@@ -53,6 +53,18 @@ CREATE TABLE IF NOT EXISTS kasus (
 );
 CREATE INDEX IF NOT EXISTS ix_kasus_tanggal ON kasus(tanggal, divisi);
 CREATE INDEX IF NOT EXISTS ix_kasus_sumber ON kasus(sumber_id);
+-- Koreksi web untuk baris Excel. Baris asli tetap milik workbook (R-85);
+-- koreksi ini hanya lapisan tampilan/laporan dan tidak pernah ditulis balik
+-- ke Excel. Kunci mengikuti kunci_baris hasil ingest sehingga sync berikutnya
+-- tidak menghapus koreksi pengguna.
+CREATE TABLE IF NOT EXISTS kasus_override (
+    kunci_baris TEXT PRIMARY KEY,
+    plant TEXT,
+    masalah TEXT, lbn TEXT, sebab TEXT, tindakan TEXT, pic TEXT,
+    due TEXT, status TEXT, progress TEXT, extras TEXT,
+    diubah_oleh TEXT, diubah_pada TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_override_plant ON kasus_override(plant);
 CREATE TABLE IF NOT EXISTS karantina (
     id INTEGER PRIMARY KEY AUTOINCREMENT, sumber_id TEXT, baris_excel INTEGER,
     alasan TEXT, data TEXT, dibuat_pada TEXT
@@ -206,6 +218,53 @@ def roster_sesi(con, plant, line="*"):
 
 def is_url(v):
     return "http://" in str(v).lower() or "https://" in str(v).lower() or "sharepoint" in str(v).lower()
+
+
+# ------------------------------------------------------------------ koreksi web
+#
+# TV tetap baca-saja; dashboard dapat menampilkan koreksi web. Bila Admin/TL
+# mengoreksi baris Excel, koreksi disimpan di ``kasus_override`` dan diterapkan
+# saat membaca data.
+# Dengan begitu:
+#   * workbook tidak pernah ditulis (R-85);
+#   * sync berikutnya tidak menghapus koreksi;
+#   * koreksi dapat dikembalikan ke nilai Excel kapan saja.
+
+OVERRIDE_FIELDS = (
+    "masalah", "lbn", "sebab", "tindakan", "pic", "due", "status",
+    "progress", "extras",
+)
+
+
+def peta_override(con, kunci_baris):
+    """Ambil koreksi web untuk sekumpulan kunci_baris -> dict.
+
+    KPI periode membaca seluruh riwayat satu divisi, jadi daftar kunci bisa
+    melebihi batas variabel SQLite. Pecah per 400 kunci agar aman.
+    """
+    kunci = list(dict.fromkeys(k for k in (kunci_baris or []) if k))
+    hasil = {}
+    for i in range(0, len(kunci), 400):
+        potong = kunci[i:i + 400]
+        tanda = ",".join("?" * len(potong))
+        for r in con.execute(
+            f"SELECT * FROM kasus_override WHERE kunci_baris IN ({tanda})", potong
+        ):
+            hasil[r["kunci_baris"]] = dict(r)
+    return hasil
+
+
+def terapkan_override(row, override):
+    """Timpa field baris dengan koreksi web bila ada; tandai barisnya."""
+    if not override:
+        return row
+    for field in OVERRIDE_FIELDS:
+        if override.get(field) is not None:
+            row[field] = override[field]
+    row["overridden"] = True
+    row["override_oleh"] = override.get("diubah_oleh") or ""
+    row["override_pada"] = override.get("diubah_pada") or ""
+    return row
 
 
 # ------------------------------------------------------------------ peta kolom
@@ -747,6 +806,11 @@ def ambil_divisi(con, divisi, tanggal, plant=None, line=None, limit=8):
         if line:
             q += " AND line=?"; a.append(line)
         rows = [dict(r) for r in con.execute(q, a)]
+        # Koreksi web diterapkan sebelum sort/KPI agar TV membaca angka yang
+        # sama dengan dashboard.
+        overrides = peta_override(con, [r.get("kunci_baris") for r in rows])
+        for r in rows:
+            terapkan_override(r, overrides.get(r.get("kunci_baris")))
         # Dashboard dan TV harus menampilkan cakupan data yang sama. Excel tetap
         # sumber utama; manual dan upload fallback ikut terlihat dengan label
         # sumber masing-masing, tanpa pernah memasukkan baris demo.
@@ -787,7 +851,7 @@ def kpi_periode(con, divisi, tanggal, plant=None, line=None):
     if mode_demo():
         rows = _manual_sebagai_kasus(con, divisi, plant, line)
     else:
-        q = ("SELECT tanggal,shift,status,due,extras FROM kasus "
+        q = ("SELECT kunci_baris,tanggal,shift,status,due,extras FROM kasus "
              "WHERE divisi=? AND terhapus=0 AND sumber_id NOT LIKE 'DEMO-%'")
         a = [divisi]
         if plant:
@@ -795,6 +859,9 @@ def kpi_periode(con, divisi, tanggal, plant=None, line=None):
         if line and line != "*":
             q += " AND line=?"; a.append(line)
         rows = [dict(r) for r in con.execute(q, a)]
+        overrides = peta_override(con, [r.get("kunci_baris") for r in rows])
+        for r in rows:
+            terapkan_override(r, overrides.get(r.get("kunci_baris")))
         rows += _manual_sebagai_kasus(con, divisi, plant, line)
     try:
         d0 = dt.date.fromisoformat(tanggal)

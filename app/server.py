@@ -236,6 +236,8 @@ def bangun_halaman(con, plant, line, tanggal, today):
                 "kunci": r["kunci_baris"],
                 "sumber_id": r["sumber_id"],
                 "sumber": r.get("sumber") or "excel",
+                "overridden": bool(r.get("overridden")),
+                "override_oleh": r.get("override_oleh") or "",
                 "baris_excel": r["baris_excel"],
             })
         halaman.append({

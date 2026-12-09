@@ -666,6 +666,8 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
 | `GET /api/dashboard/kpi` | Grid Target/S1/S2/S3/Harian/Minggu/Bulan |
 | `GET/POST /api/dashboard/kasus` | Daftar berpaginasi dan tambah kasus manual |
 | `PUT/DELETE /api/dashboard/kasus/<id>` | Ubah/hapus lunak kasus manual milik plant |
+| `PUT/DELETE /api/dashboard/kasus/excel/<kunci>` | Koreksi web / reset baris Excel (tanpa menulis workbook) |
+| `POST /api/dashboard/kasus/status` | Ubah status cepat untuk baris `manual:<id>` atau `excel:<kunci>` |
 | `GET /api/dashboard/absensi` | Satu sesi plant + line + tanggal + shift |
 | `POST /api/dashboard/absensi/status` | Ubah status nama dalam sesi |
 | `POST /api/dashboard/absensi/konfirmasi` | Kunci sesi; Admin/PDCA dapat membuka kembali dengan alasan |
@@ -768,6 +770,48 @@ bentuk yang identik:
   dashboard tanpa refresh manual.
 - `GET /api/dashboard/sumber` juga memuat `ringkas` dengan bentuk yang sama.
 
-Verifikasi addendum ini: **57 test backend**, `npm run lint`, `npm run build`, dan pemeriksaan
-browser headless desktop/mobile (matriks role/plant/viewport serta lebar 360–1440 px).
+Verifikasi addendum ini: **59 test backend**, `npm run lint`, dan `npm run build`.
 Kebutuhan production tetap mengacu pada `docs/PRD_DMS.md`.
+
+## 16. Addendum v1.5 — Koreksi web untuk baris Excel (9 Des 2026)
+
+### 16.1 Prinsip
+
+- Workbook tetap **milik Excel dan tidak pernah ditulis** oleh aplikasi (R-85). Tidak ada
+  write-back ke `.xlsx` dan tidak ada upload wajib (R-88).
+- Admin/TL dapat mengoreksi baris hasil Excel dari web. Koreksi disimpan di tabel
+  `kasus_override` dengan kunci `kunci_baris` yang sama dengan hasil ingest.
+- Saat membaca data, dashboard dan TV menerapkan override di atas nilai workbook. Karena
+  KPI dihitung dari baris yang sama, koreksi langsung memengaruhi tabel, kartu KPI, dan TV.
+- Sync berikutnya melakukan upsert berdasarkan `kunci_baris`; baris yang berubah di Excel
+  diperbarui di tempat dan **tidak** menduplikasi baris. Override tetap dipertahankan.
+- Koreksi dapat dikembalikan ke nilai Excel kapan saja (tombol “Kembalikan ke Excel”).
+
+### 16.2 Endpoint
+
+| Endpoint | Body | Perilaku |
+|---|---|---|
+| `PUT /api/dashboard/kasus/excel/<kunci>` | field koreksi | Simpan/ubah override; `kunci` adalah hash `kunci_baris` |
+| `DELETE /api/dashboard/kasus/excel/<kunci>` | — | Hapus override; baris kembali ke nilai workbook |
+| `POST /api/dashboard/kasus/status` | `{ "id": "excel:<kunci>" \| "manual:<id>", "status": "OPEN"\|"PROGRESS"\|"CLOSE" }` | Status cepat dari tabel; untuk Excel dibuat override status |
+
+Semua endpoint memerlukan sesi login dan `X-CSRF-Token`. Plant divalidasi dari baris
+(`403` bila di luar plant sesi). Field identitas — tanggal, pilar, line, shift — tidak diubah
+oleh override agar kunci baris tetap stabil. Audit mencatat `ubah_kasus_excel`,
+`ubah_status_kasus_excel`, `reset_kasus_excel`, atau `ubah_status_kasus_manual`.
+
+### 16.3 Kontrak baris
+
+`GET /api/dashboard/kasus` menambahkan field:
+
+| Field | Arti |
+|---|---|
+| `editable` | `true` untuk baris manual/upload **dan** Excel (koreksi web) |
+| `mode` | `"manual"` atau `"override"` |
+| `overridden` | `true` bila baris memakai koreksi web |
+| `override_oleh`, `override_pada` | Pelaku dan waktu koreksi terakhir |
+
+`GET /api/state` (TV) menambahkan `overridden` dan `override_oleh` per baris; TV tetap
+baca-saja dan hanya menampilkan penanda “koreksi web”.
+
+Verifikasi addendum ini: **59 test backend**, `npm run lint`, dan `npm run build`.

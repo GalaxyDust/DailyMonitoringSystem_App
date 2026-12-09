@@ -138,7 +138,7 @@ DMS harus mengatasi masalah tersebut tanpa mengubah kebiasaan utama petugas: mer
 - Halaman KPI format papan EP.
 - Master line dan tampilan per line.
 - CRUD kasus manual dengan soft delete.
-- Data Excel read-only.
+- Data Excel tidak ditulis balik oleh aplikasi; koreksi web disimpan sebagai override di database.
 - Absensi, konfirmasi, penguncian, dan buka ulang teraudit.
 - Registrasi sumber Excel per plant/divisi.
 - Watcher, validasi, normalisasi, ingest idempotent, dan karantina.
@@ -400,7 +400,7 @@ Prioritas: **P0** = wajib untuk production pilot; **P1** = penting setelah alur 
 | ID | Prioritas | Kebutuhan |
 |---|---|---|
 | CASE-01 | P0 | Daftar kasus mendukung filter divisi, status, line, tanggal, shift, pencarian, dan pagination. |
-| CASE-02 | P0 | Data Excel bersifat read-only dan menampilkan sumbernya. |
+| CASE-02 | P0 | Data Excel menampilkan sumbernya dan dapat dikoreksi Admin/TL dari web sebagai override; workbook tidak pernah ditulis. |
 | CASE-03 | P0 | Pengguna dapat membuat, mengubah, dan soft-delete kasus manual sesuai hak akses. |
 | CASE-04 | P0 | Field minimum mencakup plant, line, divisi, tanggal, shift, masalah, status, PIC, dan due date. |
 | CASE-05 | P0 | Status dinormalisasi menjadi OPEN, PROGRESS, atau CLOSE. |

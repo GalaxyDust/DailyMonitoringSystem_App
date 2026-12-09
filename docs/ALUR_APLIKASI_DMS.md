@@ -616,7 +616,7 @@ schedule():
 | Kartu · caption | `kasus tanggal ini` | — |
 | Kartu · baris kv | Open · Completion · Lewat tenggat | nilai dari KPI Harian masing-masing divisi |
 | Kartu · status `.stt` | Warna: hijau `#1E6B3A` (`tersinkron`) · merah `#B02F2F` (`belum_tersinkron`) · kuning `#8A6C10` (lainnya) | `.replace(/_/g,' ')` |
-| `.rfoot` (catatan kaki) | "Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (Sinkron Excel Otomatis) dan tidak meminta petugas mengunggah apa pun (Nol Langkah Tambahan). Kolom milik Excel baca-saja; koreksi dilakukan di Excel lalu layar ini menyusul otomatis (Kepemilikan Kolom). Pengawas folder aktif: putaran `<n>`, perubahan terakhir `<waktu>`." | `S.pengawas` |
+| `.rfoot` (catatan kaki) | "Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (Sinkron Excel Otomatis) dan tidak meminta petugas mengunggah apa pun (Nol Langkah Tambahan). Admin/TL dapat mengoreksi baris dari web sebagai lapisan override; TV tetap baca-saja dan menampilkan penanda koreksi (Kepemilikan Kolom). Pengawas folder aktif: putaran `<n>`, perubahan terakhir `<waktu>`." | `S.pengawas` |
 
 Catatan: kartu Ringkasan **hanya menampilkan angka Harian** per divisi (bukan periode lain) — supaya ringkas; detail per divisi ada di halaman masing-masing.
 
@@ -1121,7 +1121,7 @@ Sumber: `docs/laporan/DMS_Aturan_Sistem_v1.md` (v1.1 — tanpa kode, nama manusi
 | **Satu Berkas per Divisi** | Satu berkas per divisi, sinkron per berkas | `registry.json` + `ingest_file` per `sumber_id` |
 | **Angka Bersumber** | Setiap angka membawa sumber dan waktu | Badge `SUMBER: EXCEL` + `Sinkron Excel <jam>` di kaki TV |
 | **Nol Langkah Tambahan** | Nol langkah tambahan bagi petugas | Tidak ada upload/ekspor/isi ulang; cukup `Ctrl+S` |
-| **Kepemilikan Kolom** | Kepemilikan kolom, bukan kepemilikan aplikasi | Kolom Excel baca-saja; koreksi di Excel, layar menyusul |
+| **Kepemilikan Kolom** | Kepemilikan kolom, bukan kepemilikan aplikasi | Workbook tidak ditulis; koreksi web disimpan sebagai override dan ditandai |
 | **Status Berkas Jujur** | Bedakan "belum diisi" dan "belum tersinkron" | 4 status halaman (§10) |
 
 ---
@@ -1215,7 +1215,7 @@ Petugas buka Excel di laptop (file yang sama seperti biasa)
 
 Aplikasi di sisi server: pengawas folder (3 dtk) → deteksi perubahan → ingest → TV menyegar ≤ 15 dtk. Petugas tidak pernah diminta upload/ekspor/isi ulang (Nol Langkah Tambahan).
 
-**Kalau datanya salah:** perbaiki di Excel, simpan lagi — TV menyusul (Kepemilikan Kolom). Kolom Excel bersifat baca-saja di aplikasi.
+**Kalau datanya salah:** Admin/TL dapat mengoreksi dari web (disimpan sebagai override) atau memperbaiki di Excel lalu menyinkronkan ulang. Workbook tetap tidak ditulis oleh aplikasi (Kepemilikan Kolom).
 
 ### 15.4 Supervisor / DH — alur pengawasan & buka ulang
 

@@ -178,10 +178,11 @@ function tableBlock(h) {
   const awal = h.baris.length ? page * 6 + 1 : 0;
   const akhir = page * 6 + rows.length;
   const nonExcel = h.baris.filter(r => r.sumber && r.sumber !== 'excel').length;
-  title.appendChild(el('span', null, `KASUS · sheet ${sheets || '—'} · ${h.jumlah} baris · tampil ${awal}–${akhir}${nonExcel ? ` · ${nonExcel} manual/upload` : ''}`));
+  const koreksi = h.baris.filter(r => r.overridden).length;
+  title.appendChild(el('span', null, `KASUS · sheet ${sheets || '—'} · ${h.jumlah} baris · tampil ${awal}–${akhir}${nonExcel ? ` · ${nonExcel} manual/upload` : ''}${koreksi ? ` · ${koreksi} koreksi web` : ''}`));
   title.appendChild(el('small', null, pages > 1
     ? `halaman kasus ${page + 1}/${pages} · ↑/↓ untuk membuka`
-    : (nonExcel ? 'Excel + manual/upload · baca saja' : (S.demo ? 'angka dummy · baca saja' : 'mengikuti Excel · baca saja'))));
+    : (koreksi ? 'termasuk koreksi web Admin/TL · baca saja' : (nonExcel ? 'Excel + manual/upload · baca saja' : (S.demo ? 'angka dummy · baca saja' : 'mengikuti Excel · baca saja')))));
   t.appendChild(title);
   const cols = gridCols(h.kolom.map(c => c.bobot));
   const hd = el('div', 'tbl-head'); hd.style.gridTemplateColumns = cols;
@@ -197,7 +198,8 @@ function tableBlock(h) {
       else if (['Tgl', 'Tanggal', 'Date', 'Shift', 'LBN', 'PIC', 'Due', 'PO', 'Mesin'].includes(c.nama)) cls = 'blue';
       else if (['Prioritas', 'Umur', 'DT (min)', 'O / R'].includes(c.nama) && !['—', '0', 'Rendah'].includes(r.sel[i])) cls = 'red';
       const cell = el('div', cls, r.sel[i]);
-      cell.title = `${r.sel[i]} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
+      const web = r.overridden ? ` · dikoreksi web${r.override_oleh ? ' oleh ' + r.override_oleh : ''}` : '';
+      cell.title = `${r.sel[i]} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${web}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
       if (r.flag && c.nama === 'PIC') cell.className += ' flagged';
       row.appendChild(cell);
     });
@@ -401,7 +403,7 @@ function pageRingkasan() {
   const note = el('div', 'rfoot');
   note.textContent = S.demo
     ? `Seluruh angka dihitung dari data dummy yang sama dengan dashboard — bukan hasil sinkronisasi Excel produksi. Gunakan DMS_DEMO=0 untuk membaca workbook. Pengawas folder: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`
-    : `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88). Kolom milik Excel baca-saja; koreksi dilakukan di Excel lalu layar ini menyusul otomatis (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
+    : `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88). Admin/TL dapat mengoreksi baris dari web sebagai lapisan override; TV tetap baca-saja dan menampilkan penanda koreksi (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
   f.appendChild(note);
   return f;
 }
