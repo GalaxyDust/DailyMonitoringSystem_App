@@ -16,9 +16,9 @@ import {
  * KPI harian — format papan DMS EP yang dipakai pada EP_3Nov:
  * Target · S1 · S2 · S3 · Harian · Minggu · Bulan.
  *
- * Angka diturunkan dari log kasus terfilter, bukan angka karangan. KPI proses
- * khusus seperti OEE/yield/defect menunggu pemetaan sel workbook dan tidak
- * ditampilkan sebagai metrik kasus.
+ * Angka diturunkan dari log kasus terfilter, bukan angka karangan. Target KPI
+ * proses (OEE/yield/defect/man power) dibaca dari blok KPI workbook; realisasi
+ * periode yang tidak ada tetap "—".
  */
 export default function Kpi() {
   const { plant, line, tanggal, shift, demo, setDemo } = useDashboard()
@@ -57,8 +57,9 @@ export default function Kpi() {
       <p>
         <b>Cara membaca:</b> biru sesuai target, merah di bawah target/lewat batas,
         abu-abu belum ada data. Baris PICA dihitung dari log kasus Excel/manual.
-        Label KPI proses mengikuti contoh EP; nilainya tetap “—” sampai pemetaan
-        sel workbook sumber tersedia, sehingga tidak ada angka proses karangan.
+        Target proses (yield, OEE, man power) dibaca dari blok KPI workbook.
+        Kolom periode yang tidak tersedia tetap “—”, jadi tidak ada angka proses
+        karangan.
       </p>
     </Card>
 

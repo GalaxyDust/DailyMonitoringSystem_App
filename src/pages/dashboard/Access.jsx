@@ -43,7 +43,7 @@ export default function Access() {
 
   return (
     <>
-      <PageHeader eyebrow="TATA KELOLA · AKSES & PASSWORD" title="Akses & Password" description="Password bersama per role. Tidak ada username; identitas audit mengikuti role dan plant." />
+      <PageHeader eyebrow="TATA KELOLA · AKSES & PASSWORD" title="Akses & Password" description="PDCA adalah admin plant. Password dibagikan per role; tidak ada username dan identitas audit mengikuti role serta plant." />
       {sukses && <div className="ds-inline-message" role="status">{sukses}</div>}
       <Card className="ds-section">
         {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : (
@@ -101,7 +101,7 @@ export default function Access() {
       </Card>
       <Card className="ds-section ds-security-note">
         <h3>Catatan keamanan</h3>
-        <p>Ganti password awal pada setiap plant sebelum dashboard dipublikasikan. Password awal production tersimpan di <code>app/var/akun-awal.txt</code> (izin 600). Gunakan HTTPS, simpan <code>DMS_SECRET_KEY</code> di environment server, dan terapkan password minimal 10 karakter.</p>
+        <p>Ganti password awal pada setiap plant sebelum dashboard dipublikasikan. Role PDCA memegang seluruh kemampuan admin plant; akun admin lama tidak lagi ditampilkan di layar login. Password awal production tersimpan di <code>app/var/akun-awal.txt</code> (izin 600). Gunakan HTTPS, simpan <code>DMS_SECRET_KEY</code> di environment server, dan terapkan password minimal 10 karakter.</p>
       </Card>
       {rotasiBuka && (
         <ConfirmModal

@@ -28,10 +28,12 @@ app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
 
 # Fullstack dashboard: autentikasi password bersama + API dashboard terproteksi.
 from auth import (
-    current_user, init_auth, require_csrf, require_roles, tulis_audit,
+    PLANTS, ROLES_ADMIN, current_user, init_auth, require_csrf, require_roles,
+    tulis_audit,
 )
 from dashboard_api import init_dashboard
 import demo_data
+import sync_service
 import tv_auth
 
 init_auth(app)
@@ -157,15 +159,22 @@ def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
     ).fetchone()
     if row:
         sesi = dict(row)
+        # Batas QR mengikuti jadwal DMS shift, bukan TTL 12 jam versi lama.
+        batas = tv_auth.expiry_qr(tanggal, shift)
+        if not sesi.get("qr_expires_at") or sesi["qr_expires_at"] > batas:
+            con.execute("UPDATE sesi SET qr_expires_at=? WHERE sesi_id=?",
+                        (batas, sesi["sesi_id"]))
+            con.commit()
+            sesi["qr_expires_at"] = batas
         # Token lama dari versi sebelumnya tidak berlaku; token kedaluwarsa
         # diputar saat TV memuat state sehingga QR selalu yang terbaru.
         if (sesi.get("qr_revoked_at") or not sesi.get("qr_expires_at")
-                or sesi["qr_expires_at"] < core.now()):
+                or sesi["qr_expires_at"] < core.now()) and tv_auth.qr_masih_buka(tanggal, shift):
             token = secrets.token_urlsafe(16)
             con.execute(
                 "UPDATE sesi SET token=?, qr_expires_at=?, qr_revoked_at=NULL "
                 "WHERE sesi_id=?",
-                (token, tv_auth.expiry_qr(), sesi["sesi_id"]),
+                (token, batas, sesi["sesi_id"]),
             )
             con.commit()
             sesi = dict(con.execute(
@@ -177,11 +186,14 @@ def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
         "INSERT INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,dibuka_pada,"
         "qr_expires_at,mode) VALUES(?,?,?,?,?,'DIBUKA',?,?,?,?)",
         (sid, plant, line, tanggal, shift, secrets.token_urlsafe(16), core.now(),
-         tv_auth.expiry_qr(), mode),
+         tv_auth.expiry_qr(tanggal, shift), mode),
     )
     for nm in core.roster_sesi(con, plant, line):
-        con.execute("INSERT OR IGNORE INTO absensi(sesi_id,nama,status,diubah_pada,perangkat) "
-                    "VALUES(?,?,'hadir',?,'auto')", (sid, nm, core.now()))
+        con.execute(
+            "INSERT OR IGNORE INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
+            "VALUES(?,?,?,'hadir',?,'auto')",
+            (sid, nm, core.bagian_pegawai(con, plant, nm), core.now()),
+        )
     con.commit()
     return dict(con.execute("SELECT * FROM sesi WHERE sesi_id=?", (sid,)).fetchone())
 
@@ -235,6 +247,8 @@ def bangun_halaman(con, plant, line, tanggal, today):
                 "kunci": r["kunci_baris"],
                 "sumber_id": r["sumber_id"],
                 "sumber": r.get("sumber") or "excel",
+                "overridden": bool(r.get("overridden")),
+                "override_oleh": r.get("override_oleh") or "",
                 "baris_excel": r["baris_excel"],
             })
         halaman.append({
@@ -243,6 +257,7 @@ def bangun_halaman(con, plant, line, tanggal, today):
             "sinkron_terakhir": sinkron,
             "jumlah": len(info["semua"]),
             "kpi": core.kpi_periode(con, key, tanggal, plant, line) if (terdaftar or ada_data) else [],
+            "proses": core.ambil_kpi_proses(con, plant, key),
             "kolom": [{"nama": c[1], "bobot": c[2]} for c in cols],
             "baris": baris,
             "berkas": [{"id": s["sumber_id"], "path": os.path.basename(s["path"] or ""),
@@ -327,16 +342,22 @@ def api_state():
         sumber_plant = {r["sumber_id"] for r in con.execute(
             "SELECT sumber_id FROM sumber WHERE plant=? "
             "AND sumber_id NOT LIKE 'DEMO-%'", (plant,))}
+    status = sync_service.status_plant(con, plant)
     out = {
         "plant": plant, "line": line, "label_line": "Semua line" if line == "*" else line,
         "tanggal": tanggal,
         "hari_ini": today.strftime("%Y-%m-%d"),
         "demo": bool(demo),
+        "revisi": status["revisi"],
+        "sinkron": {k: v for k, v in status.items() if k != "revisi"},
         "tanggal_tersedia": tersedia[:30],
         "butuh_line": line == "*",
         "line_tersedia": line_tersedia,
         "sesi": s,
-        "absensi": {"nama": ab, "total": len(ab), "hitung": hit,
+        "qr_aktif": bool(s and tv_auth.qr_aktif(s)),
+        # Nama pegawai tidak pernah dikirim ke perangkat TV. Layar bersama
+        # hanya memperoleh agregat; daftar nama ada di dashboard berlogin.
+        "absensi": {"total": len(ab), "hitung": hit,
                     "dikonfirmasi": bool(s and s["dikonfirmasi_pada"])},
         "halaman": halaman, "ringkasan": ring,
         "durasi": DURASI,
@@ -395,6 +416,39 @@ def _sesi_mutasi_tv(con, konteks, data):
     return sesi_aktif(con, konteks["plant"], line), None
 
 
+@app.route("/api/absensi/nama")
+def api_absensi_nama():
+    """Typeahead nama untuk halaman QR.
+
+    Halaman publik tidak pernah menerima seluruh daftar pegawai. Endpoint ini
+    hanya menjawab setelah pengguna mengetik minimal dua huruf dan membatasi
+    hasil maksimal delapan nama pada sesi yang tokennya sah.
+    """
+    q = core.norm_nama(request.args.get("q"))
+    if len(q) < 2:
+        return jsonify({"ok": True, "nama": []})
+    con = core.connect()
+    sesi, status_qr = tv_auth.cari_qr(con, request.args.get("token"))
+    if status_qr == "kedaluwarsa":
+        con.close()
+        return jsonify({"ok": False, "pesan": "QR sudah kedaluwarsa"}), 410
+    if not sesi:
+        con.close()
+        return jsonify({"ok": False, "pesan": "QR tidak dikenal"}), 404
+    rows = con.execute(
+        "SELECT nama,bagian FROM absensi WHERE sesi_id=? AND instr(nama, ?)>0 "
+        "ORDER BY nama LIMIT 8",
+        (sesi["sesi_id"], q),
+    ).fetchall()
+    hasil = [
+        {"nama": core.norm_nama(r["nama"]),
+         "bagian": core.norm_nama(r["bagian"]) or core.bagian_pegawai(con, sesi["plant"], r["nama"])}
+        for r in rows
+    ]
+    con.close()
+    return jsonify({"ok": True, "nama": hasil})
+
+
 @app.route("/api/absensi", methods=["POST"])
 def api_absensi():
     d = _json()
@@ -423,19 +477,38 @@ def api_absensi():
         con.close()
         return jsonify({"ok": False, "pesan": "Absensi sudah dikonfirmasi; koreksi lewat Supervisor"}), 409
     status = _status_absen(d.get("status", "hadir"))
-    nama = str(d.get("nama", "")).strip()
+    nama = core.norm_nama(d.get("nama", ""))
+    bagian_input = core.norm_nama(d.get("bagian", ""))
+    if bagian_input and bagian_input not in core.BAGIAN:
+        con.close()
+        return jsonify({"ok": False, "pesan": "Bagian tidak valid"}), 400
     if not status or not nama:
         con.close()
         return jsonify({"ok": False, "pesan": "Nama atau status absensi tidak valid"}), 400
     ada = con.execute(
-        "SELECT 1 FROM absensi WHERE sesi_id=? AND nama=?", (s["sesi_id"], nama)
+        "SELECT nama,bagian FROM absensi WHERE sesi_id=? AND UPPER(nama)=? "
+        "ORDER BY rowid LIMIT 1", (s["sesi_id"], nama),
     ).fetchone()
     if not ada:
         con.close()
         return jsonify({"ok": False, "pesan": "Nama tidak terdaftar pada sesi ini"}), 404
-    con.execute("UPDATE absensi SET status=?, diubah_pada=?, perangkat=? WHERE sesi_id=? AND nama=?",
-                (status, core.now(), d.get("perangkat", "tv"), s["sesi_id"], nama))
-    tulis_audit(con, pelaku, "absensi", {"nama": nama, "status": status}, s["plant"])
+    # Gunakan ejaan master dalam huruf kapital, bukan ketikan pengguna, agar audit konsisten.
+    nama = core.norm_nama(ada["nama"])
+    # Klien lama boleh tidak mengirim bagian; pertahankan bagian sesi/master
+    # agar tidak menimpa departemen yang sudah benar dengan UMUM.
+    bagian = (bagian_input or core.norm_nama(ada["bagian"])
+              or core.bagian_pegawai(con, s["plant"], nama) or "UMUM")
+    con.execute(
+        "UPDATE absensi SET nama=?, bagian=?, status=?, diubah_pada=?, perangkat=? "
+        "WHERE sesi_id=? AND UPPER(nama)=?",
+        (nama, bagian, status, core.now(), d.get("perangkat", "tv"), s["sesi_id"], nama),
+    )
+    # Simpan bagian ke master agar sesi berikutnya tidak perlu ditanya lagi.
+    con.execute(
+        "UPDATE pegawai SET bagian=? WHERE plant=? AND UPPER(nama)=?",
+        (bagian, s["plant"], nama),
+    )
+    tulis_audit(con, pelaku, "absensi", {"nama": nama, "bagian": bagian, "status": status}, s["plant"])
     con.commit()
     con.close()
     return jsonify({"ok": True, "plant": s["plant"], "line": s["line"]})
@@ -479,7 +552,7 @@ def api_konfirmasi():
 
 
 @app.route("/api/buka", methods=["POST"])
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def api_buka():
     """Supervisor/DH membuka ulang sesi plant-nya (alasan tercatat, R-81)."""
@@ -509,7 +582,7 @@ def _auth_sync():
         return konteks["plant"], None
     user = current_user()
     if user:
-        if user["role"] not in {"admin", "pdca"}:
+        if user["role"] not in ROLES_ADMIN:
             return None, (jsonify({"ok": False, "pesan": "Akses role tidak diizinkan"}), 403)
         if request.headers.get("X-CSRF-Token") != session.get("dms_csrf"):
             return None, (jsonify({"ok": False, "pesan": "Token keamanan tidak valid"}), 403)
@@ -519,43 +592,33 @@ def _auth_sync():
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
+    """Sinkron dari TV. Hasilnya identik dengan tombol sinkron dashboard."""
     plant, error = _auth_sync()
     if error:
         return error
     d = request.get_json(silent=True) or {}
     con = core.connect()
-    mode_demo = os.environ.get("DMS_DEMO", "1") == "1"
-    # Mode demo hanya boleh menyentuh sumber dummy; produksi tidak boleh
-    # membaca/mengubah sumber DEMO yang tertinggal di basis data.
-    filter_sumber = ("sumber_id LIKE 'DEMO-%'" if mode_demo
-                     else "sumber_id NOT LIKE 'DEMO-%'")
-    if d.get("sumber_id"):
-        sql = f"SELECT plant FROM sumber WHERE sumber_id=? AND {filter_sumber}"
-        src = con.execute(sql, (d["sumber_id"],)).fetchone()
-        if not src or src["plant"] != plant:
-            con.close()
-            return jsonify({"ok": False, "pesan": "Sumber tidak ditemukan pada plant ini"}), 404
-        ids = [d["sumber_id"]]
-    else:
-        sql = f"SELECT sumber_id FROM sumber WHERE plant=? AND {filter_sumber}"
-        ids = [r["sumber_id"] for r in con.execute(sql, (plant,))]
-    if os.environ.get("DMS_DEMO", "1") == "1":
+    try:
+        with LOCK:
+            hasil = sync_service.sync_plant(con, plant, d.get("sumber_id") or None)
+    except KeyError as exc:
         con.close()
-        return jsonify({
-            "ok": True, "plant": plant, "demo": True,
-            "hasil": [{"sumber_id": sid, "ok": True, "demo": True,
-                       "tambah": 0, "ubah": 0} for sid in ids],
-        })
-    hasil = []
-    with LOCK:
-        for sid in ids:
-            hasil.append({"sumber_id": sid, **core.ingest_file(con, sid, force=True)})
+        return jsonify({"ok": False, "pesan": str(exc)}), 404
+    pelaku = (current_user() or {}).get("label") or "TV"
+    tulis_audit(
+        con, pelaku, "sinkronisasi",
+        {"jumlah": hasil["ringkas"]["jumlah"], "berhasil": hasil["ringkas"]["berhasil"],
+         "gagal": hasil["ringkas"]["gagal"], "sumber_id": d.get("sumber_id") or "*",
+         "asal": "tv"},
+        plant,
+    )
+    con.commit()
     con.close()
-    return jsonify({"ok": True, "plant": plant, "hasil": hasil})
+    return jsonify({"ok": True, "plant": plant, "demo": sync_service.mode_demo(), **hasil})
 
 
 @app.route("/api/admin")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 def api_admin():
     plant = current_user()["plant"]
     mode_demo = os.environ.get("DMS_DEMO", "1") == "1"
@@ -636,12 +699,20 @@ def landing_sesi(token):
     if not sesi:
         con.close()
         return render_template("sesi.html", sesi=None, token=token, kedaluwarsa=False), 404
-    nama = [dict(r) for r in con.execute(
-        "SELECT nama,status FROM absensi WHERE sesi_id=? ORDER BY rowid", (sesi["sesi_id"],)
-    )]
+    # Halaman QR publik sengaja tidak mengirim daftar nama. Ringkasan angka
+    # cukup untuk memberi umpan balik, sedangkan daftar lengkap hanya ada di
+    # dashboard setelah login role berwenang.
+    hitung = {row["status"]: row["jumlah"] for row in con.execute(
+        "SELECT status, COUNT(*) AS jumlah FROM absensi WHERE sesi_id=? "
+        "GROUP BY status", (sesi["sesi_id"],)
+    )}
+    total = sum(hitung.values())
     con.close()
     # QR adalah capability absensi untuk satu sesi, bukan kredensial TV/dashboard.
-    return render_template("sesi.html", sesi=sesi, token=token, nama=nama, kedaluwarsa=False)
+    return render_template(
+        "sesi.html", sesi=sesi, token=token, hitung=hitung, total=total,
+        kedaluwarsa=False,
+    )
 
 
 @app.route("/fonts/<path:name>")
@@ -662,6 +733,13 @@ def _set_tv_cookie(resp, token):
     return resp
 
 
+def _akses_tv(line="", error=None, plant=""):
+    """Render halaman akses TV dengan pilihan plant yang konsisten."""
+    return render_template(
+        "tv_akses.html", line=line, error=error, plant=plant, plants=PLANTS,
+    )
+
+
 def _param_tv():
     params = {}
     if request.values.get("line"):
@@ -679,9 +757,7 @@ def tv():
     token = request.args.get("token", "").strip()
     if token:
         if not tv_auth.validasi_token(token):
-            return render_template(
-                "tv_akses.html", line=line, error="Token TV tidak valid atau sudah dicabut."
-            ), 401
+            return _akses_tv(line=line, error="Token TV tidak valid atau sudah dicabut."), 401
         resp = redirect("/tv?" + _param_tv())
         return _set_tv_cookie(resp, token)
 
@@ -695,8 +771,8 @@ def tv():
         valid = tv_auth.line_valid(con, user["plant"], line)
         con.close()
         if not valid:
-            return render_template(
-                "tv_akses.html", line=line,
+            return _akses_tv(
+                line=line, plant=user["plant"],
                 error=f"Line {line} tidak terdaftar pada plant {user['plant']}.",
             ), 400
         cookie_token = request.cookies.get(tv_auth.TV_COOKIE, "")
@@ -718,15 +794,15 @@ def tv():
         if demo and tv_auth.validasi_token(demo, sentuh=False):
             resp = redirect("/tv?" + _param_tv())
             return _set_tv_cookie(resp, demo)
-        return render_template("tv_akses.html", line=line, error=None), 401
+        return _akses_tv(line=line, error=None), 401
 
     con = core.connect()
     line = line or line_pertama(con, konteks["plant"])
     valid = tv_auth.line_valid(con, konteks["plant"], line)
     con.close()
     if not valid:
-        return render_template(
-            "tv_akses.html", line=line,
+        return _akses_tv(
+            line=line, plant=konteks["plant"],
             error=f"Line {line} tidak terdaftar pada plant {konteks['plant']}.",
         ), 400
 
@@ -735,16 +811,48 @@ def tv():
     )
 
 
+@app.route("/api/tv/targets")
+def api_tv_targets():
+    """Daftar plant/line untuk pemilih di landing. Tidak memuat token/data kasus."""
+    con = core.connect()
+    hasil = []
+    for plant in PLANTS:
+        lines = [r["nama"] for r in con.execute(
+            "SELECT nama FROM lini WHERE plant=? AND aktif=1 ORDER BY urutan, nama",
+            (plant,),
+        )]
+        hasil.append({"plant": plant, "lines": lines})
+    con.close()
+    return jsonify({"ok": True, "plants": hasil})
+
+
 @app.route("/tv/auth", methods=["POST"])
 def tv_auth_masuk():
     token = request.form.get("token", "").strip()
     line = request.form.get("line", "")
-    if not tv_auth.validasi_token(token):
-        return render_template(
-            "tv_akses.html", line=line or "*", error="Token TV tidak valid atau sudah dicabut."
-        ), 401
+    plant = request.form.get("plant", "").strip()
+    kredensial = tv_auth.validasi_token(token)
+    if not kredensial:
+        return _akses_tv(line=line or "*", plant=plant,
+                         error="Token TV tidak valid atau sudah dicabut."), 401
+    if plant and plant != kredensial["plant"]:
+        return _akses_tv(
+            line=line or "*", plant=plant,
+            error=f"Token ini milik plant {kredensial['plant']}, bukan {plant}.",
+        ), 403
+    if line and line != "*":
+        con = core.connect()
+        valid = tv_auth.line_valid(con, kredensial["plant"], line)
+        con.close()
+        if not valid:
+            return _akses_tv(
+                line="", plant=kredensial["plant"],
+                error=f"Line {line} tidak terdaftar pada plant {kredensial['plant']}.",
+            ), 400
     from urllib.parse import urlencode
-    params = {} if not line or line == "*" else {"line": line}
+    # "*" tetap dikirim agar pilihan "Semua line" di landing tidak berubah
+    # menjadi line pertama; halaman absensi tetap meminta line spesifik.
+    params = {"line": line} if line else {}
     resp = redirect("/tv" + ("?" + urlencode(params) if params else ""))
     return _set_tv_cookie(resp, token)
 
@@ -792,7 +900,7 @@ def admin():
     user = current_user()
     if not user:
         return redirect("/dashboard/sinkronisasi")
-    if user["role"] not in {"admin", "pdca"}:
+    if user["role"] not in ROLES_ADMIN:
         return redirect("/dashboard")
     return render_template("admin.html", csrf=session.get("dms_csrf", ""))
 

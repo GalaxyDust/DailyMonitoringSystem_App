@@ -124,9 +124,9 @@ flowchart LR
 | Kolom KPI per divisi | **6 baris** (+1 khusus Produksi) | Kasus tercatat · Open · Close · PICA completion · Lewat tenggat (· Downtime) |
 | Kolom periode KPI | **7** | Target · S1 · S2 · S3 · Harian · Minggu · Bulan |
 | Durasi rotasi TV | **20–30 dtk** | absensi 30 · she/quality 25 · produksi 30 · delivery/teknik 20 · ringkasan 20 · absensi sesudah konfirmasi 5 |
-| Refresh otomatis | **3** | TV 15 dtk · Admin 10 dtk · pengawas folder 3 dtk |
+| Refresh otomatis | **3** | TV 10 dtk (render hanya bila `revisi` berubah) · Admin 10 dtk · pengawas folder 3 dtk |
 | Indeks DB | **2** | `ix_kasus_tanggal` · `ix_kasus_sumber` |
-| Font | **1** | Kalam (via `/fonts/<nama>`) |
+| Font TV | **1** | Sans-serif sistem (Segoe UI/DejaVu); Kalam hanya aset mockup, bukan TV |
 
 ### 2.3 Peta menu
 
@@ -275,7 +275,7 @@ Ada **tiga pintu** ke aplikasi: **1 landing page** (QR ponsel) dan **2 menu dash
 | 4 | State TV (JSON) | `GET /api/state` | dipakai TV | Seluruh data layar TV | dipanggil TV |
 | 5 | State admin (JSON) | `GET /api/admin` | dipakai panel admin | Seluruh data panel admin | dipanggil /admin |
 | 6 | Gambar QR | `GET /qr/<token>.png` | gambar di TV | QR berisi tautan sesi | on demand |
-| 7 | Font | `GET /fonts/<nama>` | CSS TV | Kalam | static |
+| 7 | Font mockup | `GET /fonts/<nama>` | aset dokumentasi | Kalam (TV memakai sans-serif sistem) | static |
 | 8 | Kesehatan | `GET /healthz` | monitoring | `{"ok":true,"pengawas":bool}` | on demand |
 | 9 | Health / state (lain) | `GET /api/...` | — | lihat §5.11 | — |
 
@@ -311,7 +311,7 @@ https://<host>/s/<token>
 |---|---|
 | `<h1>` | `DMS · <plant> · <line>` (`*` ditampilkan sebagai "Semua line") |
 | baris 1 | `<tanggal> · Shift <n> · status sesi <b>DIBUKA/DIKONFIRMASI</b>` |
-| baris 2 | "Satu pintu untuk absensi, data divisi, dan review. Token ini berlaku untuk shift ini saja dan dapat dicabut Admin." |
+| baris 2 | "Absensi sesi ini saja. Token berlaku pada tanggal sesi dan ditutup mengikuti jadwal DMS shift; dapat dicabut Admin." |
 | Kartu **Langkah sesi** | 3 langkah (lihat 5.1.2) + tombol utama |
 | Kartu **Kenapa tidak ada tombol upload?** | Penjelasan folder OneDrive + junction; cukup `Ctrl+S`; TV menyusul 10–60 dtk |
 | `row` 1 | `Papan TV` → link **buka tampilan TV** (`/`, target `_blank`) |
@@ -334,9 +334,9 @@ https://<host>/s/<token>
 
 > Catatan kode: nilai `line` yang dikirim di-*hardcode* dari template (`'Semua line'` bila `*`) — sama dengan nilai yang ditampilkan. Server memakai `sesi_aktif()` lagi saat menerima konfirmasi, jadi tidak menerima line dari luar secara sembarangan.
 
-#### 5.1.4 Bila token tidak dikenal / kedaluwarsa (HTTP 404)
+#### 5.1.4 Bila token tidak dikenal / kedaluwarsa (HTTP 404 / 410)
 
-Halaman menampilkan **"Sesi tidak berlaku"**: token `<token>` tidak dikenal atau sudah kedaluwarsa; minta QR terbaru di TV; halaman sengaja tidak menampilkan form kosong (mencegah token lama dipakai).
+Halaman menampilkan **"Sesi tidak berlaku"** untuk token tidak dikenal (404) dan **"QR kedaluwarsa"** untuk token yang sudah lewat batas (410). Batas QR mengikuti jadwal DMS shift, bukan TTL 12 jam: Shift 1 `10:00`, Shift 2 `18:00`, Shift 3 `02:00` (dapat dioverride lewat `DMS_QR_BATAS_SHIFT_1/2/3`, format `HH:MM`). Token juga hanya berlaku pada tanggal sesi hari ini. Halaman sengaja tidak menampilkan form kosong.
 
 #### 5.1.5 Alur QR (sequence)
 
@@ -362,9 +362,11 @@ sequenceDiagram
 #### 5.1.6 Logic / aturan landing
 
 1. Token **tidak** permanen — satu token per sesi (plant·line·tanggal·shift).
-2. Di prototipe token belum diverifikasi kedaluwarsa di server (hanya dicocokkan ke tabel `sesi`); di produksi wajib kedaluwarsa + dapat dicabut Admin (QR Satu Pintu).
-3. Ketukan konfirmasi dari QR dan dari TV **menulis ke catatan absensi sesi yang sama** (Absensi TV/QR/Web) — satu rekap, bukan dua.
-4. Setelah konfirmasi, sisa `belum pasti` otomatis menjadi `hadir` (lihat §7.4).
+2. Token **kedaluwarsa di server**: harus tanggal hari ini dan belum melewati batas jam DMS shift. Token yang dicabut/kedaluwarsa diputar oleh TV/dashboard saat masih sebelum batas; setelah batas, QR tidak dihidupkan lagi.
+3. Form QR berisi **nama** dan **bagian/departemen** (PRODUKSI, QUALITY, SHE, DELIVERY, TEKNIK, UMUM). Nama disarankan lewat **typeahead**: minimal 2 huruf, maksimal 8 saran, bukan daftar lengkap. Nama dan bagian disimpan **huruf kapital**.
+4. Ketukan absensi/konfirmasi dari QR dan dari TV **menulis ke catatan absensi sesi yang sama** — satu rekap, bukan dua.
+5. Setelah konfirmasi, sisa `belum pasti` otomatis menjadi `hadir` (lihat §7.4).
+6. Endpoint saran nama: `GET /api/absensi/nama?token=<token>&q=<2+ huruf>`; tanpa token sah → 404, setelah batas → 410.
 
 ---
 
@@ -616,7 +618,7 @@ schedule():
 | Kartu · caption | `kasus tanggal ini` | — |
 | Kartu · baris kv | Open · Completion · Lewat tenggat | nilai dari KPI Harian masing-masing divisi |
 | Kartu · status `.stt` | Warna: hijau `#1E6B3A` (`tersinkron`) · merah `#B02F2F` (`belum_tersinkron`) · kuning `#8A6C10` (lainnya) | `.replace(/_/g,' ')` |
-| `.rfoot` (catatan kaki) | "Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (Sinkron Excel Otomatis) dan tidak meminta petugas mengunggah apa pun (Nol Langkah Tambahan). Kolom milik Excel baca-saja; koreksi dilakukan di Excel lalu layar ini menyusul otomatis (Kepemilikan Kolom). Pengawas folder aktif: putaran `<n>`, perubahan terakhir `<waktu>`." | `S.pengawas` |
+| `.rfoot` (catatan kaki) | "Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (Sinkron Excel Otomatis) dan tidak meminta petugas mengunggah apa pun (Nol Langkah Tambahan). Admin/TL dapat mengoreksi baris dari web sebagai lapisan override; TV tetap baca-saja dan menampilkan penanda koreksi (Kepemilikan Kolom). Pengawas folder aktif: putaran `<n>`, perubahan terakhir `<waktu>`." | `S.pengawas` |
 
 Catatan: kartu Ringkasan **hanya menampilkan angka Harian** per divisi (bukan periode lain) — supaya ringkas; detail per divisi ada di halaman masing-masing.
 
@@ -690,7 +692,7 @@ Kepala halaman: "Panel sinkronisasi Excel" + sub "Aplikasi **membaca** berkas di
 | `GET /admin` | Shell panel admin | — | HTML | — |
 | `GET /s/<token>` | Landing QR | path `token` | HTML sesi (200) atau 404 "Sesi tidak berlaku" | 404 |
 | `GET /qr/<token>.png` | Gambar QR | path `token` | PNG (`box_size=8, border=2`) | — |
-| `GET /fonts/<nama>` | Font Kalam | path | file font | — |
+| `GET /fonts/<nama>` | Font mockup (bukan TV) | path | file font | — |
 | `GET /healthz` | Health check | — | `{"ok":true,"pengawas":<bool>}` | — |
 | `GET /api/state` | State lengkap TV | `?plant=Snack` (default) · `?line=*` (default) · `?demo=1` (default) · `?tanggal=YYYY-MM-DD` | lihat 5.11.1 | — |
 | `POST /api/absensi` | Ubah status satu nama | JSON `{nama, status, plant, line, perangkat}` | `{"ok":true}` | **409** `{"ok":false,"pesan":"Absensi sudah dikonfirmasi; koreksi lewat Supervisor"}` |
@@ -1097,7 +1099,7 @@ Hasil seed (data asli, bukan contoh): **16.740 baris kasus** dari 9 berkas-divis
 | Baris masuk karantina | Lihat tabel Karantina di `/admin`; perbaiki tanggal/masalah di Excel, simpan ulang |
 | PIC berupa tautan | Lihat flag di tabel kasus (⚠) dan kartu "Ditandai" di `/admin`; perbaiki PIC di Excel |
 | Absensi salah ketuk setelah konfirmasi | Supervisor/DH buka ulang via `POST /api/buka` dengan alasan → ketuk ulang → konfirmasi lagi |
-| Token QR kedaluwarsa | Minta QR terbaru di TV — landing menampilkan "Sesi tidak berlaku" |
+| Token QR kedaluwarsa | Minta QR terbaru di TV sebelum batas shift — landing menampilkan "QR kedaluwarsa" (410); setelah batas, koreksi lewat dashboard |
 | Berkas divisi baru (Delivery/Teknik) | Daftarkan di `app/registry.json`, jalankan ulang `seed_demo.py` (atau `POST /api/sync`) |
 
 ---
@@ -1121,7 +1123,7 @@ Sumber: `docs/laporan/DMS_Aturan_Sistem_v1.md` (v1.1 — tanpa kode, nama manusi
 | **Satu Berkas per Divisi** | Satu berkas per divisi, sinkron per berkas | `registry.json` + `ingest_file` per `sumber_id` |
 | **Angka Bersumber** | Setiap angka membawa sumber dan waktu | Badge `SUMBER: EXCEL` + `Sinkron Excel <jam>` di kaki TV |
 | **Nol Langkah Tambahan** | Nol langkah tambahan bagi petugas | Tidak ada upload/ekspor/isi ulang; cukup `Ctrl+S` |
-| **Kepemilikan Kolom** | Kepemilikan kolom, bukan kepemilikan aplikasi | Kolom Excel baca-saja; koreksi di Excel, layar menyusul |
+| **Kepemilikan Kolom** | Kepemilikan kolom, bukan kepemilikan aplikasi | Workbook tidak ditulis; koreksi web disimpan sebagai override dan ditandai |
 | **Status Berkas Jujur** | Bedakan "belum diisi" dan "belum tersinkron" | 4 status halaman (§10) |
 
 ---
@@ -1215,7 +1217,7 @@ Petugas buka Excel di laptop (file yang sama seperti biasa)
 
 Aplikasi di sisi server: pengawas folder (3 dtk) → deteksi perubahan → ingest → TV menyegar ≤ 15 dtk. Petugas tidak pernah diminta upload/ekspor/isi ulang (Nol Langkah Tambahan).
 
-**Kalau datanya salah:** perbaiki di Excel, simpan lagi — TV menyusul (Kepemilikan Kolom). Kolom Excel bersifat baca-saja di aplikasi.
+**Kalau datanya salah:** Admin/TL dapat mengoreksi dari web (disimpan sebagai override) atau memperbaiki di Excel lalu menyinkronkan ulang. Workbook tetap tidak ditulis oleh aplikasi (Kepemilikan Kolom).
 
 ### 15.4 Supervisor / DH — alur pengawasan & buka ulang
 

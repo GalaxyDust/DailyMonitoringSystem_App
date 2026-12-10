@@ -84,7 +84,7 @@ upsert idempoten (0 tambah / 0 ubah saat baca ulang), TV menyegar otomatis, gerb
 | 4 | **Frontend tidak di-stack di dalam Flask secara permanen** — Flask menyajikan `dist/` hasil `vite build` *atau* di belakang reverse proxy | Satu origin untuk TV/QR; tanpa CORS di produksi |
 | 5 | **Kontrak API v1 dibekukan** (`docs/API_CONTRACT.md`) | Frontend bisa jalan paralel; perubahan bentuk = v2 |
 | 6 | **Auth = Entra ID (akun M365)** untuk endpoint tulis | Sesuai keputusan platform (`DMS_Keputusan_Platform_dan_Akses_Online_v1.md`); tanpa lisensi per pengguna |
-| 7 | **Excel tidak dibekukan & tetap baca-saja** | Sinkron Excel Otomatis, Kepemilikan Kolom |
+| 7 | **Excel tidak dibekukan; workbook tidak ditulis** | Sinkron Excel Otomatis, Kepemilikan Kolom; koreksi web disimpan sebagai override di database |
 
 ---
 

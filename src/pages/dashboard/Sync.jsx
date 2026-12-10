@@ -7,7 +7,7 @@ import FilterBar from '../../components/dashboard/FilterBar'
 import { Button, Card, DemoBanner, EmptyState, ErrorState, formatDateTime, KpiCard, Loading, PageHeader, StatusBadge } from '../../components/dashboard/ui'
 
 export default function Sync() {
-  const { plant, demo } = useDashboard()
+  const { plant, demo, sinkronkan, canSync, syncBusy } = useDashboard()
   const { data, loading, error, reload } = useAsync(() => api.sumber({ plant }), [plant])
   const [busy, setBusy] = useState('')
   const [pesan, setPesan] = useState('')
@@ -18,16 +18,12 @@ export default function Sync() {
     setPesan('')
     setPesanGagal(false)
     try {
-      const r = await api.sync({ plant, ...(sumberId ? { sumber_id: sumberId } : {}) })
-      const hasil = r.hasil || []
-      const gagal = hasil.filter((x) => x.ok === false).length
-      const tambah = hasil.reduce((n, x) => n + (x.tambah || 0), 0)
-      const ubah = hasil.reduce((n, x) => n + (x.ubah || 0), 0)
-      setPesanGagal(gagal > 0)
+      const r = await sinkronkan(sumberId)
+      const k = r.ringkas || {}
+      setPesanGagal((k.gagal || 0) > 0)
       setPesan(r.demo
-        ? 'Sinkronisasi dummy selesai. Tidak ada workbook produksi yang dibaca.'
-        : `${hasil.length - gagal} dari ${hasil.length} sumber berhasil · ${tambah} baris baru · ${ubah} berubah${gagal ? ` · ${gagal} sumber perlu perhatian` : ''}.`)
-      reload()
+        ? `Sinkronisasi dummy selesai · ${k.baris || 0} baris hari ini dimuat ulang (bukan workbook produksi). TV ikut menyegar ≤15 detik.`
+        : `${k.berhasil || 0} dari ${k.jumlah || 0} sumber berhasil · ${k.tambah || 0} baris baru · ${k.ubah || 0} berubah${k.gagal ? ` · ${k.gagal} sumber perlu perhatian` : ''}. TV ikut menyegar ≤15 detik.`)
     } catch (e) {
       setPesanGagal(true)
       setPesan(e.message)
@@ -49,10 +45,11 @@ export default function Sync() {
         eyebrow="INTEGRASI DATA · SINKRONISASI"
         title="Sinkronisasi Excel"
         description="Aplikasi membaca workbook satu arah. Koreksi data produksi dilakukan di Excel."
-        actions={<Button onClick={() => sinkron()} disabled={Boolean(busy)}><RefreshCw size={16} className={busy === 'semua' ? 'spin' : ''} /> {busy === 'semua' ? 'Memproses…' : 'Sinkronkan sekarang'}</Button>}
+        actions={<Button onClick={() => sinkron()} disabled={Boolean(busy) || syncBusy || !canSync} title={!canSync ? 'Hanya Admin/PDCA yang dapat memicu sinkronisasi' : undefined}><RefreshCw size={16} className={busy === 'semua' ? 'spin' : ''} /> {busy === 'semua' ? 'Memproses…' : 'Sinkronkan sekarang'}</Button>}
       />
       <FilterBar onRefresh={reload} loading={loading} showLine={false} showDate={false} showShift={false} />
       {demo && <DemoBanner />}
+      {!canSync && <div className="ds-scope-banner"><ShieldAlert size={16} /><span><b>Mode baca-saja.</b> Role Anda dapat melihat status, tetapi sinkronisasi dari dashboard hanya untuk Admin/PDCA. TV tetap dapat memakai tombol <b>S</b>.</span></div>}
       {pesan && <div className={pesanGagal ? 'ds-action-error' : 'ds-inline-message'} role={pesanGagal ? 'alert' : 'status'}>{pesan}</div>}
 
       <div className="ds-kpi-grid ds-kpi-4">
@@ -74,7 +71,7 @@ export default function Sync() {
                   <td><b>{String(s.path || '').split('/').pop()}</b><small>{s.sheet}</small></td>
                   <td><StatusBadge status={s.status} /></td><td>{formatDateTime(s.sinkron_terakhir)}</td>
                   <td>{s.baris_terbaca || 0}</td><td>{s.pesan || '—'}</td>
-                  <td><Button variant="secondary" onClick={() => sinkron(s.sumber_id)} disabled={Boolean(busy)} aria-label={`Sinkronkan ${s.sumber_id}`}>
+                  <td><Button variant="secondary" onClick={() => sinkron(s.sumber_id)} disabled={Boolean(busy) || syncBusy || !canSync} aria-label={`Sinkronkan ${s.sumber_id}`}>
                     <RefreshCw size={14} className={busy === s.sumber_id ? 'spin' : ''} /> {busy === s.sumber_id ? 'Proses' : 'Sinkron'}
                   </Button></td>
                 </tr>

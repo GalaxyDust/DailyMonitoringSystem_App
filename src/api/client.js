@@ -50,8 +50,12 @@ export const api = {
   tambahKasus: (body) => request('/api/dashboard/kasus', { method: 'POST', body }),
   ubahKasus: (id, body) => request(`/api/dashboard/kasus/${id}`, { method: 'PUT', body }),
   hapusKasus: (id) => request(`/api/dashboard/kasus/${id}`, { method: 'DELETE' }),
+  ubahKasusExcel: (kunci, body) => request(`/api/dashboard/kasus/excel/${encodeURIComponent(kunci)}`, { method: 'PUT', body }),
+  resetKasusExcel: (kunci) => request(`/api/dashboard/kasus/excel/${encodeURIComponent(kunci)}`, { method: 'DELETE' }),
+  ubahStatusKasus: (id, status) => request('/api/dashboard/kasus/status', { method: 'POST', body: { id, status } }),
 
   sumber: (params) => request(`/api/dashboard/sumber${query(params)}`),
+  status: (params) => request(`/api/dashboard/status${query(params)}`),
   sync: (body) => request('/api/dashboard/sync', { method: 'POST', body }),
   absensi: (params) => request(`/api/dashboard/absensi${query(params)}`),
   statusAbsensi: (body) => request('/api/dashboard/absensi/status', { method: 'POST', body }),

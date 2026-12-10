@@ -11,7 +11,8 @@ body{font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--soft);col
 .card{width:min(440px,100%);background:#fff;border:1px solid var(--rule);border-radius:16px;padding:26px;box-shadow:0 16px 40px rgba(27,44,87,.08)}
 h1{font-size:22px;color:var(--navy)} .sub{font-size:13px;color:var(--grey);line-height:1.55;margin:8px 0 20px}
 label{display:block;font-size:12px;font-weight:700;color:var(--navy);margin-bottom:7px}
-input{width:100%;padding:13px 14px;border:1px solid var(--rule);border-radius:9px;font:inherit;font-size:14px}
+input,select{width:100%;padding:13px 14px;border:1px solid var(--rule);border-radius:9px;font:inherit;font-size:14px;background:#fff;color:#1E2430}
+select{margin-bottom:14px}
 button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:9px;background:var(--teal);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 .error{background:#FBE9E7;border:1px solid #E5B4AE;color:var(--red);border-radius:9px;padding:11px;font-size:12.5px;line-height:1.45;margin-bottom:14px}
 .note{font-size:12px;color:var(--grey);line-height:1.55;margin-top:16px}.note a{color:var(--teal)}
@@ -21,15 +22,20 @@ code{background:var(--soft);padding:2px 5px;border-radius:4px}
 <body>
 <main class="card">
   <h1>Akses TV DMS</h1>
-  <p class="sub">Masukkan token TV plant. Plant dan hak akses ditentukan server dari token ini; parameter <code>?plant=</code> tidak lagi menjadi identitas.</p>
+  <p class="sub">Pilih plant lalu masukkan token TV. Hak akses tetap ditentukan server dari token; pilihan plant hanya dicocokkan, bukan menjadi identitas baru.</p>
   {% if error %}<div class="error">{{ error }}</div>{% endif %}
   <form method="post" action="/tv/auth">
     <input type="hidden" name="line" value="{{ line }}">
-    <label for="token">Token TV plant</label>
-    <input id="token" name="token" type="password" required autocomplete="off" placeholder="Token dari Admin plant">
+    <label for="plant">Plant</label>
+    <select id="plant" name="plant" required>
+      <option value="">Pilih plant…</option>
+      {% for p in plants or [] %}<option value="{{ p }}"{% if plant == p %} selected{% endif %}>{{ p|upper }}</option>{% endfor %}
+    </select>
+    <label for="token">Token / password TV</label>
+    <input id="token" name="token" type="password" required autocomplete="off" placeholder="Token dari PDCA/Admin plant">
     <button type="submit">Buka tampilan TV</button>
   </form>
-  <p class="note">Token dipasang sekali pada perangkat TV dan disimpan sebagai cookie HttpOnly. Untuk membuka dari akun dashboard, gunakan tombol <b>TV lini</b>. <a href="/login">Login dashboard</a></p>
+  <p class="note">Token dipasang sekali pada perangkat TV dan disimpan sebagai cookie HttpOnly. Untuk memilih plant/line sekaligus, gunakan tombol <b>Tampilkan TV</b> di landing. <a href="/login">Login dashboard</a></p>
 </main>
 </body>
 </html>

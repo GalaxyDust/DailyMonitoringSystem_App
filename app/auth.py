@@ -22,6 +22,9 @@ import dms_core as core
 
 PLANTS = ("Snack", "EP", "NP", "Dairy")
 ROLES = ("admin", "pdca", "tl")
+# Admin adalah PDCA. Akun "admin" lama tetap dipertahankan untuk kompatibilitas
+# data, tetapi seluruh kemampuan administrasi dibuka untuk role PDCA.
+ROLES_ADMIN = ("admin", "pdca")
 
 
 def demo_aktif() -> bool:
@@ -80,6 +83,7 @@ CREATE TABLE IF NOT EXISTS pegawai (
     plant TEXT NOT NULL,
     line TEXT DEFAULT '*',
     nama TEXT NOT NULL,
+    bagian TEXT DEFAULT '',
     aktif INTEGER NOT NULL DEFAULT 1,
     UNIQUE(plant, line, nama)
 );
@@ -148,9 +152,43 @@ def _akun_awal() -> list[tuple[str, str, str, str, bool]]:
     return rows
 
 
+def _migrasi_bagian(con) -> None:
+    """Tambahkan bagian/departemen pada master dan absensi, lalu rapikan nama.
+
+    Nama disimpan dalam huruf kapital agar daftar absensi dan master konsisten.
+    ``UPDATE OR IGNORE`` menjaga baris lama yang bentrok karena perbedaan huruf
+    besar/kecil; data aslinya tidak dihapus.
+    """
+    for tabel in ("pegawai", "absensi"):
+        kolom = {r[1] for r in con.execute(f"PRAGMA table_info({tabel})")}
+        if "bagian" not in kolom:
+            con.execute(f"ALTER TABLE {tabel} ADD COLUMN bagian TEXT DEFAULT ''")
+    try:
+        con.execute(
+            "UPDATE OR IGNORE pegawai SET nama=UPPER(TRIM(nama)), "
+            "bagian=UPPER(TRIM(COALESCE(bagian,'')))"
+        )
+        con.execute(
+            "UPDATE OR IGNORE absensi SET nama=UPPER(TRIM(nama)), "
+            "bagian=UPPER(TRIM(COALESCE(bagian,'')))"
+        )
+    except sqlite3.IntegrityError:
+        pass
+    # Backfill bagian absensi lama dari master pegawai, tanpa menimpa isian QR.
+    for row in con.execute(
+        "SELECT a.rowid AS rid, a.nama, s.plant FROM absensi a "
+        "JOIN sesi s ON s.sesi_id=a.sesi_id WHERE COALESCE(a.bagian,'')=''"
+    ).fetchall():
+        bagian = core.bagian_pegawai(con, row["plant"], row["nama"])
+        if bagian:
+            con.execute("UPDATE absensi SET bagian=? WHERE rowid=?", (bagian, row["rid"]))
+    con.commit()
+
+
 def init_schema(con) -> None:
     """Buat tabel milik dashboard tanpa membuat akun atau sesi login."""
     con.executescript(SCHEMA)
+    _migrasi_bagian(con)
 
 
 def init_auth(app) -> None:
@@ -413,18 +451,20 @@ def auth_blueprint():
         })
 
     @bp.get("/accounts")
-    @require_roles("admin")
+    @require_roles(*ROLES_ADMIN)
     def accounts():
         con = core.connect()
+        pengguna = current_user()
         rows = [dict(r) for r in con.execute(
             "SELECT id,role,plant,label,aktif,dibuat_pada,login_terakhir FROM akun "
-            "WHERE plant=? ORDER BY role,plant", (current_user()["plant"],)
+            "WHERE plant=? AND (role<>'admin' OR ?='admin') ORDER BY role,plant",
+            (pengguna["plant"], pengguna["role"]),
         )]
         con.close()
         return jsonify({"ok": True, "accounts": rows})
 
     @bp.post("/accounts/<int:akun_id>/password")
-    @require_roles("admin")
+    @require_roles(*ROLES_ADMIN)
     @require_csrf
     def ganti_password(akun_id: int):
         data = request.get_json(silent=True) or {}
@@ -433,9 +473,13 @@ def auth_blueprint():
             return jsonify({"ok": False, "pesan": "Password baru minimal 10 karakter"}), 400
         con = core.connect()
         akun = con.execute("SELECT * FROM akun WHERE id=?", (akun_id,)).fetchone()
-        if not akun or akun["plant"] != current_user()["plant"]:
+        pengguna = current_user()
+        if not akun or akun["plant"] != pengguna["plant"]:
             con.close()
             return jsonify({"ok": False, "pesan": "Akun tidak ditemukan"}), 404
+        if akun["role"] == "admin" and pengguna["role"] != "admin":
+            con.close()
+            return jsonify({"ok": False, "pesan": "Akun admin lama hanya dapat diubah oleh admin lama"}), 403
         con.execute(
             "UPDATE akun SET password_hash=? WHERE id=?",
             (generate_password_hash(password), akun_id),

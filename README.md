@@ -36,10 +36,13 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 
 ## ✨ Fitur Utama
 
-- 🖥️ **TV Lantai 7 halaman rotasi** — Absensi → SHE → Quality → Produksi → Delivery → Teknik → Ringkasan (satu divisi per layar, kolom mengikuti Excel)
+- 🖥️ **TV Lantai dengan tab dan rotasi** — Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan; tab bisa diklik, panah keyboard dan rotasi otomatis tetap berjalan
+- 📊 **KPI proses mengikuti Excel** — Yield RM, Yield PM, OFRO, OEE, Man Power, dan defect/FTR dibaca dari blok Target/Real workbook; sel kosong atau formula error tidak diubah menjadi angka
 - 🔐 **Absensi sebagai gerbang (Absensi Dulu)** — rotasi divisi terkunci sampai kehadiran dikonfirmasi; koreksi hanya lewat Supervisor/DH dengan alasan tercatat
-- 📱 **QR absensi per sesi** — pindai di TV → ponsel: ubah status dan konfirmasi kehadiran untuk satu plant/line/tanggal/shift; tidak membuka data TV atau dashboard
-- 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 15 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
+- 📱 **QR absensi per sesi** — pindai di TV → ponsel: ketik nama sendiri, pilih status, lalu konfirmasi kehadiran untuk satu plant/line/tanggal/shift; tanpa daftar nama dan tidak membuka data TV atau dashboard
+- 🔄 **Sinkron Excel otomatis, satu arah (Sinkron Excel Otomatis)** — pengawas folder (3 dtk) → ingest → TV menyegar ≤ 10 dtk; aplikasi **tidak pernah** menulis workbook (Kepemilikan Kolom)
+- 🔁 **Sinkron bisa dipicu dari dashboard atau TV** — jalur dan hasilnya sama; chip status + tombol sinkron di topbar dashboard, tombol **SINKRON**/`S` di TV, dan revisi bersama menjaga kedua layar menampilkan data yang sama (dashboard ≤ 20 dtk · TV ≤ 10 dtk; TV hanya menggambar ulang bila `revisi` berubah)
+- ✏️ **Koreksi web untuk data Excel** — Admin/TL dapat mengedit baris Excel langsung dari tabel: ubah status satu klik, koreksi problem/root cause/action/PIC/due, lalu kembalikan ke nilai workbook bila perlu. Koreksi disimpan sebagai lapisan `kasus_override`; workbook tidak pernah ditulis dan sync berikutnya tidak menghapus koreksi
 - 📊 **KPI dihitung dari log kasus** — S1 · S2 · S3 · Harian · Minggu · Bulan (PICA completion rate, lewat tenggat, downtime)
 - 🧽 **Tahan data kotor** — parser header bergeser (agnostik baris), tanggal 5 format, PIC berupa tautan → karantina & flag, bukan baris yang dibuang diam-diam
 - 🛡️ **Jejak audit** — setiap ketukan absensi, konfirmasi, buka ulang sesi, dan sinkron tercatat di tabel `audit`
@@ -52,7 +55,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 <div align="center">
 
 <img src="docs/assets/mockup/tv.png" alt="Mockup halaman TV SHE" width="720" />
-<br/><i>Halaman divisi (SHE): grid KPI S1–Bulan · tabel kasus dari <code>Resume SHE</code> · baris PICA terbuka</i>
+<br/><i>Halaman divisi (SHE): grid KPI S1–Bulan · tabel kasus dari <code>Resume SHE</code> · jumlah PICA terbuka pada judul tabel (tanpa baris ganda)</i>
 
 </div>
 
@@ -102,7 +105,7 @@ play.bat 9000     rem jika port 8000 sudah dipakai
 
 Kedua script memaksa `DMS_DEMO=1` dan memakai database terpisah
 `app\var\dms-lokal.sqlite3`, sehingga data produksi tidak berubah. Login demo memakai
-pola `<role>-<plant>-123`, contoh `admin-snack-123`, `pdca-snack-123`, atau
+pola `<role>-<plant>-123`, contoh `pdca-snack-123` (admin plant) atau
 `tl-snack-123`. Hentikan server dengan **Ctrl+C**. Untuk mengulang dari data lokal bersih,
 hentikan server, hapus `app\var\dms-lokal.sqlite3`, lalu jalankan `install.bat` lagi.
 
@@ -126,12 +129,12 @@ npm run build
 
 | URL | Isi |
 |---|---|
-| `/` | 🏠 Landing page DMS |
+| `/` | 🏠 Landing DMS + pemilih TV (plant/line/token) |
 | `/login` | 🔐 Login role + plant |
-| `/dashboard` | 📊 Dashboard Admin/PDCA/TL sesuai plant sesi |
-| `/tv` | 📺 TV lantai — rotasi 7 halaman, token terikat plant |
-| `/admin` | 🛠️ Panel sinkronisasi Excel lama (Admin/PDCA) |
-| `/s/<token>` | 📱 Absensi QR satu sesi (buka dari pindaian QR di TV) |
+| `/dashboard` | 📊 Dashboard PDCA (Admin)/TL sesuai plant sesi |
+| `/tv` | 📺 TV lantai — tab + rotasi 7 halaman, token terikat plant |
+| `/admin` | 🛠️ Panel sinkronisasi Excel lama (PDCA/Admin) |
+| `/s/<token>` | 📱 Absensi QR satu sesi; tidak menampilkan daftar nama |
 | `/api/state` | 🔌 State papan (JSON) — khusus TV/kredensial |
 | `/healthz` | ❤️ Health check |
 
@@ -141,7 +144,7 @@ npm run build
 ### Verifikasi cepat
 
 ```bash
-python3 -m unittest discover -s tests -v  # 50 test isolasi/API
+python3 -m unittest discover -s tests -v  # 64 test isolasi/API
 npm run lint
 npm run build
 ```
@@ -169,7 +172,7 @@ Cakupan uji dan batas production dijelaskan pada **[PRD §18](docs/PRD_DMS.md)**
 │   ├── API_CONTRACT.md         kontrak API v1.2 (pegangan frontend ↔ backend)
 │   ├── BACKEND_PLAN.md         roadmap backend (Tahap A–D · SQLite → PostgreSQL)
 │   ├── FRONTEND_STRUCTURE.md   struktur & penempatan frontend (panduan developer front-end)
-│   ├── assets/                 mockup · font Kalam · foto papan asli
+│   ├── assets/                 mockup · font Kalam (bukan TV) · foto papan asli
 │   └── laporan/                aturan sistem v1.1 (nama manusiawi, tanpa kode) · rancangan · deck
 └── .gitignore                  ← deps/build · python · .env · app/var/ · log & OS
 ```
@@ -261,17 +264,19 @@ Buka `http://localhost:5173` untuk pengembangan, atau `http://localhost:8000` se
 |---|---|---|
 | `/` | publik | Landing page DMS |
 | `/login` | publik | Login password bersama (tanpa username) |
-| `/dashboard` | Admin/PDCA/TL | Ringkasan, grafik, kasus, absensi, sinkronisasi, upload, audit |
+| `/dashboard` | PDCA (Admin)/TL | Ringkasan, grafik, kasus, absensi, sinkronisasi, upload, audit |
 | `/tv` | token TV plant / sesi dashboard | Tampilan TV milik tim lantai produksi |
-| `/s/<token>` | QR sesi | Absensi ponsel untuk satu sesi; kedaluwarsa dan tidak membuka data plant |
+| `/s/<token>` | QR sesi | Absensi ponsel untuk satu sesi; tanpa daftar nama, hanya berlaku pada tanggal sesi, dan tidak membuka data plant |
 
 Setiap akun terikat pada **satu plant**. Password awal prototipe mengikuti pola:
-`admin-<plant>-123`, `pdca-<plant>-123`, dan `tl-<plant>-123`
-(contoh Snack: `admin-snack-123`, `pdca-snack-123`, `tl-snack-123`).
-Ganti melalui menu **Akses & Password** atau environment `DMS_ADMIN_<PLANT>_PASSWORD`,
-`DMS_PDCA_<PLANT>_PASSWORD`, dan `DMS_TL_<PLANT>_PASSWORD` sebelum digunakan.
+`pdca-<plant>-123` dan `tl-<plant>-123`
+(contoh Snack: `pdca-snack-123`, `tl-snack-123`). **PDCA adalah admin plant** dan
+memegang seluruh kemampuan administrasi. Akun `admin` lama tetap ada untuk
+kompatibilitas data, tetapi tidak ditampilkan di layar login.
+Ganti melalui menu **Akses & Password** atau environment `DMS_PDCA_<PLANT>_PASSWORD`
+dan `DMS_TL_<PLANT>_PASSWORD` sebelum digunakan.
 
-Tidak ada akun, grafik, maupun API laporan lintas plant: Admin, PDCA, dan TL sama-sama
+Tidak ada akun, grafik, maupun API laporan lintas plant: PDCA (Admin) dan TL sama-sama
 hanya membuka plant yang dipilih saat login.
 
 TV tidak lagi mempercayai parameter `?plant=`. Plant TV berasal dari token TV yang
@@ -297,7 +302,7 @@ satu sesi dan memiliki masa berlaku. Uji isolasi TV/QR:
 ### Keamanan yang sudah diterapkan
 
 Password di-hash, sesi HttpOnly/SameSite, token CSRF untuk mutasi, pembatasan percobaan login, filter plant di server,
-data Excel hanya-baca dari dashboard, serta audit untuk login/CRUD/absensi/upload/sinkronisasi. Semua role yang meminta
+koreksi data Excel disimpan sebagai override di database (workbook tidak pernah ditulis), serta audit untuk login/CRUD/absensi/upload/sinkronisasi. Semua role yang meminta
 plant lain mendapat `403`; respons dashboard tidak lagi memuat perbandingan lintas plant.
 
 Untuk publikasi internet: gunakan HTTPS (`DMS_HTTPS=1`), production WSGI server di belakang reverse proxy, `DMS_SECRET_KEY`,

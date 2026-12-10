@@ -67,6 +67,44 @@ def _status(rng: random.Random, close_bias: float = 0.62) -> str:
     return "OPEN"
 
 
+REF_PROSES = {
+    "Snack": "docs/reference/12. Konsep Penilaian DMS Snack Des 24.xlsx",
+    "EP": "docs/reference/12. Konsep Penilaian DMS EP Des 24.xlsx",
+    "NP": "docs/reference/12. Konsep Penilaian DMS NP Des 24 (1).xlsx",
+}
+
+
+def _seed_kpi_demo(con) -> None:
+    """Isi ringkasan KPI proses contoh dari blok Target/Real workbook.
+
+    Ini hanya melengkapi mode demo agar TV memperlihatkan struktur Yield RM,
+    Yield PM, OEE, dan Man Power seperti Excel. Nilainya dibaca dari workbook
+    referensi, bukan dikarang; TV tetap memberi banner MODE DEMO.
+    """
+    for plant, rel in REF_PROSES.items():
+        path = os.path.join(core.ROOT, rel)
+        if not os.path.exists(path):
+            continue
+        ada = con.execute(
+            "SELECT 1 FROM kpi_proses WHERE plant=? AND divisi='produksi' LIMIT 1",
+            (plant,),
+        ).fetchone()
+        if ada:
+            continue
+        try:
+            items = core.baca_kpi_proses(path, None, "produksi")
+        except Exception:
+            continue
+        for urut, item in enumerate(items):
+            con.execute(
+                "INSERT OR IGNORE INTO kpi_proses(plant,divisi,label,target,real,"
+                "satuan,urutan,sumber_id,diubah_pada) VALUES(?,?,?,?,?,?,?,?,?)",
+                (plant, "produksi", item["label"], item["target"], item["real"],
+                 item["satuan"], urut, f"DEMO-{plant.upper()}-PRODUKSI", core.now()),
+            )
+    con.commit()
+
+
 def pastikan_hari_ini(con) -> int:
     """Lengkapi dummy hari berjalan bila server melewati tengah malam.
 
@@ -76,6 +114,7 @@ def pastikan_hari_ini(con) -> int:
     """
     if os.environ.get("DMS_DEMO", "1") != "1":
         return 0
+    _seed_kpi_demo(con)
     with _SEED_LOCK:
         hari_ini = dt.date.today().isoformat()
         dibutuhkan = {

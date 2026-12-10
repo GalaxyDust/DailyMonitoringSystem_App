@@ -3,10 +3,12 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowUpRight, ChevronRight, ClipboardCheck, Factory, FileClock,
   FileUp, Gauge, LayoutDashboard, LockKeyhole, LogOut, Menu, Monitor,
-  RefreshCw, ShieldCheck, WifiOff, X,
+  RefreshCw, ShieldCheck, Users, WifiOff, X,
 } from 'lucide-react'
+import { ROLE_ADMIN } from '../../constants'
 import { useAuth } from '../../context/AuthContext'
 import { DashboardProvider, useDashboard } from '../../context/DashboardContext'
+import SyncStatusChip from '../../components/dashboard/SyncStatusChip'
 import useOnline from '../../hooks/useOnline'
 
 const MENU = [
@@ -39,6 +41,13 @@ const MENU = [
       { to: '/dashboard/akses', label: 'Akses & Password', icon: ShieldCheck, admin: true },
     ],
   },
+]
+
+const MOBILE_NAV = [
+  { to: '/dashboard', label: 'Ringkasan', icon: LayoutDashboard, end: true },
+  { to: '/dashboard/kpi', label: 'KPI', icon: Gauge },
+  { to: '/dashboard/kasus', label: 'Kasus', icon: ClipboardCheck },
+  { to: '/dashboard/absensi', label: 'Absensi', icon: Users },
 ]
 
 const TITLES = [
@@ -113,7 +122,7 @@ function Shell() {
 
         <div className="ds-nav-scroll">
           {MENU.map((group) => {
-            const items = group.items.filter((item) => !item.admin || user.role === 'admin')
+            const items = group.items.filter((item) => !item.admin || ROLE_ADMIN.includes(user.role))
             if (!items.length) return null
             return (
               <div className="ds-nav-group" key={group.label}>
@@ -159,6 +168,7 @@ function Shell() {
             <span>DMS</span><ChevronRight size={13} /><b>{title}</b>
           </div>
           <div className="ds-topbar-right">
+            <SyncStatusChip />
             <span className="ds-secure-chip"><ShieldCheck size={14} /> Sesi terproteksi</span>
             {demo && <span className="ds-demo-chip">DATA DUMMY</span>}
             <span className="ds-role-chip">{user.role.toUpperCase()} · {user.plant}</span>
@@ -168,6 +178,15 @@ function Shell() {
           <Outlet />
         </main>
       </div>
+
+      <nav className="ds-mobile-nav" aria-label="Navigasi utama">
+        {MOBILE_NAV.map(({ to, label, icon: Icon, end }) => (
+          <NavLink key={to} to={to} end={end}
+            className={({ isActive }) => `ds-mobile-nav-item${isActive ? ' active' : ''}`}>
+            <Icon size={20} /><span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   )
 }

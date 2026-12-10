@@ -117,10 +117,11 @@ Siklus klik di TV: `hadir → sakit → izin → alpa → terlambat → belum pa
 | 2 | `GET /admin` | Shell panel admin (HTML) | — | 200 HTML | — |
 | 3 | `GET /s/<token>` | Landing QR sesi (HTML) | path `token` | 200 HTML sesi | **404** token tidak dikenal |
 | 4 | `GET /qr/<token>.png` | Gambar QR sesi | path `token` | 200 `image/png` | — |
-| 5 | `GET /fonts/<nama>` | Font Kalam | path `nama` | 200 font | — |
+| 5 | `GET /fonts/<nama>` | Font mockup dokumentasi (TV memakai sans-serif sistem) | path `nama` | 200 font | — |
 | 6 | `GET /healthz` | Health check | — | 200 `{"ok":true,"pengawas":<bool>}` | — |
 | 7 | `GET /api/state` | State lengkap untuk TV | query: `plant`, `line`, `demo`, `tanggal` | 200 JSON | — |
 | 8 | `POST /api/absensi` | Ubah status satu nama | JSON | 200 `{"ok":true}` | **409** |
+| 8b | `GET /api/absensi/nama` | Typeahead nama pada halaman QR | query `token`, `q` (min. 2 huruf) | 200 `{"ok":true,"nama":[...]}` | **410** |
 | 9 | `POST /api/konfirmasi` | Konfirmasi kehadiran | JSON (boleh `{}`) | 200 `{"ok":true}` | — |
 | 10 | `POST /api/buka` | Buka ulang sesi (Supervisor/DH) | JSON | 200 `{"ok":true}` | — |
 | 11 | `POST /api/sync` | Sinkron paksa Excel | JSON `{"sumber_id"?}` | 200 `{"ok":true,"hasil":[…]}` | per-item `ok:false` |
@@ -132,7 +133,7 @@ Siklus klik di TV: `hadir → sakit → izin → alpa → terlambat → belum pa
 
 ## 3. GET `/api/state` — state lengkap TV
 
-Endpoint utama yang dipanggil TV (polling 15 dtk) dan dapat dipakai semua tampilan React.
+Endpoint utama yang dipanggil TV (polling 10 dtk; render hanya bila `revisi` berubah) dan dapat dipakai semua tampilan React.
 
 ### 3.1 Query parameters
 
@@ -166,6 +167,7 @@ tanggal tampil ≠ hari ini.
   "hari_ini": "2026-11-24",
   "demo": true,
   "tanggal_tersedia": ["2026-11-24", "2026-11-23", "..."],
+  "qr_aktif": true,
   "sesi": {
     "sesi_id": "Snack-*-2026-11-24-1",
     "plant": "Snack",
@@ -175,12 +177,10 @@ tanggal tampil ≠ hari ini.
     "status": "DIBUKA",
     "token": "AbCdEfGh12",
     "dibuka_pada": "2026-11-24 06:00:01",
+    "qr_expires_at": "2026-11-24 10:00:00",
     "dikonfirmasi_pada": null
   },
   "absensi": {
-    "nama": [
-      {"nama": "Ahmad Fauzi", "status": "hadir"}
-    ],
     "total": 28,
     "hitung": {
       "hadir": 25, "sakit": 1, "izin": 0, "alpa": 0,
@@ -201,6 +201,7 @@ tanggal tampil ≠ hari ini.
        "tambah": 0, "ubah": 1, "pesan": "OK"}
     ]
   },
+  "revisi": "a1b2c3d4e5f6",
   "jam": "08.30"
 }
 ```
@@ -219,6 +220,7 @@ tanggal tampil ≠ hari ini.
 | `sinkron_terakhir` | string\|"" | Waktu sinkron terakhir; `""` bila belum pernah |
 | `jumlah` | number | Jumlah baris kasus pada tanggal tampil |
 | `kpi` | array | Grid KPI (lihat 3.2.2); **kosong** bila `!terdaftar` |
+| `proses` | array | Ringkasan Target/Real dari blok KPI workbook: `{label, target, real, satuan, urutan}`; kosong bila sel tidak valid |
 | `kolom` | array | `{nama, bobot}` — kontrak kolom statis (lihat 3.2.3) |
 | `baris` | array | Maks **7** baris; tampilkan 6 (lihat 3.2.4) |
 | `berkas` | array | Berkas sumber divisi itu (lihat 3.2.5) |
@@ -322,17 +324,19 @@ Bobot dipakai sebagai `fr` grid (`gridTemplateColumns = bobot.map(b => b + 'fr')
 
 ```json
 {
+  "token": "AbCdEfGh12",
   "nama": "Ahmad Fauzi",
+  "bagian": "QUALITY",
   "status": "sakit",
-  "plant": "Snack",
-  "line": "*",
-  "perangkat": "tv"
+  "perangkat": "QR sesi"
 }
 ```
 
 | Field | Wajib | Keterangan |
 |---|---|---|
-| `nama` | ✅ | Harus ada di daftar absensi sesi aktif; **tidak divalidasi** — nama yang salah tidak mengenai baris mana pun (respons tetap `ok:true`) — lihat §11 |
+| `token` | — | Token QR; bila ada, sesi ditentukan token (bukan `plant`/`line` dari body). Token kedaluwarsa → **410**. |
+| `nama` | ✅ | Harus ada di daftar absensi sesi aktif. Dicocokkan tanpa peka huruf besar/kecil dan disimpan **HURUF KAPITAL**. Nama tak dikenal → **404**. |
+| `bagian` | — (default `UMUM`) | `PRODUKSI`, `QUALITY`, `SHE`, `DELIVERY`, `TEKNIK`, `UMUM`. Disimpan ke absensi dan master pegawai; nilai lain → **400**. |
 | `status` | ✅ (default `hadir`) | Enum §1.4 |
 | `plant` | — (default `Snack`) | |
 | `line` | — (default `*`) | |
@@ -344,7 +348,17 @@ Bobot dipakai sebagai `fr` grid (`gridTemplateColumns = bobot.map(b => b + 'fr')
 {"ok": true}
 ```
 
-Efek samping: `UPDATE absensi …` + `INSERT audit(…, 'absensi', {"nama":…, "status":…})`.
+Efek samping: `UPDATE absensi …` + `INSERT audit(…, 'absensi', {"nama":…, "bagian":…, "status":…})`. Bila `bagian` diisi, master `pegawai` untuk nama tersebut ikut diperbarui agar sesi berikutnya tidak menanyakan lagi.
+
+### 4.4 GET `/api/absensi/nama` — saran nama pada QR
+
+`GET /api/absensi/nama?token=<token>&q=<minimal 2 huruf>` mengembalikan maksimal 8 nama pada sesi token tersebut:
+
+```json
+{"ok": true, "nama": [{"nama": "AHMAD FAUZI", "bagian": "QUALITY"}]}
+```
+
+Tanpa token sah → 404; setelah batas QR shift → 410; `q` kurang dari 2 huruf → daftar kosong. Endpoint ini tidak pernah mengirim seluruh roster.
 
 ### 4.3 Respons ditolak (409) — absensi sudah dikonfirmasi
 
@@ -530,9 +544,9 @@ Item `hasil[]` — field umum:
 |---|---|
 | `GET /` | HTML TV (`tv.html`). Data via `GET /api/state` |
 | `GET /admin` | HTML panel admin (`admin.html`). Data via `GET /api/admin` |
-| `GET /s/<token>` | HTML landing sesi; **404** `"Sesi tidak berlaku"` bila token tidak ada di tabel `sesi` |
+| `GET /s/<token>` | HTML absensi sesi tanpa daftar nama; **410** bila token kedaluwarsa atau tanggal sesi bukan hari ini; **404** bila token tidak dikenal |
 | `GET /qr/<token>.png` | PNG QR (`box_size=8, border=2`) berisi `https://<host>/s/<token>` |
-| `GET /fonts/<nama>` | Berkas dari `docs/assets/fonts/` (mis. Kalam) |
+| `GET /fonts/<nama>` | Berkas dari `docs/assets/fonts/` untuk mockup; TV memakai sans-serif sistem |
 | `GET /healthz` | `{"ok": true, "pengawas": <bool>}` |
 
 ---
@@ -612,12 +626,13 @@ GET /api/state?plant=Snack&line=*&demo=1
 
 ```
 GET /s/<token>  (HTML)
-  → tampilkan plant/line/tanggal/shift dan daftar absensi sesi
-  → ketuk nama → POST /api/absensi {token, nama, status, perangkat:"QR sesi"}
+  → tampilkan plant/line/tanggal/shift + ringkasan angka (tanpa daftar nama)
+  → ketik nama sendiri → POST /api/absensi {token, nama, status, perangkat:"QR sesi"}
   → konfirmasi → POST /api/konfirmasi {token, pelaku:"QR sesi"}
   → reload
 
 Token QR tidak dapat dipakai sebagai kredensial GET /api/state atau dashboard.
+Token hanya berlaku pada tanggal sesi; QR hari lain ditolak 410.
 ```
 
 ### 13.3 Panel admin
@@ -666,10 +681,13 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
 | `GET /api/dashboard/kpi` | Grid Target/S1/S2/S3/Harian/Minggu/Bulan |
 | `GET/POST /api/dashboard/kasus` | Daftar berpaginasi dan tambah kasus manual |
 | `PUT/DELETE /api/dashboard/kasus/<id>` | Ubah/hapus lunak kasus manual milik plant |
+| `PUT/DELETE /api/dashboard/kasus/excel/<kunci>` | Koreksi web / reset baris Excel (tanpa menulis workbook) |
+| `POST /api/dashboard/kasus/status` | Ubah status cepat untuk baris `manual:<id>` atau `excel:<kunci>` |
 | `GET /api/dashboard/absensi` | Satu sesi plant + line + tanggal + shift |
 | `POST /api/dashboard/absensi/status` | Ubah status nama dalam sesi |
 | `POST /api/dashboard/absensi/konfirmasi` | Kunci sesi; Admin/PDCA dapat membuka kembali dengan alasan |
-| `GET /api/dashboard/sumber`, `POST /api/dashboard/sync` | Status dan sinkronisasi workbook |
+| `GET /api/dashboard/status` | Status sinkronisasi + `revisi` bersama dashboard/TV |
+| `GET /api/dashboard/sumber`, `POST /api/dashboard/sync` | Status dan sinkronisasi workbook (mutasi: Admin/PDCA + CSRF) |
 | `POST /api/dashboard/upload/preview`, `/<id>/commit`, `/<id>/rollback` | Fallback upload bervalidasi |
 | `GET /api/dashboard/audit` | Audit plant pada sesi |
 | `GET/POST /api/dashboard/tv-tokens*` | Admin melihat/merotasi kredensial TV plant |
@@ -714,14 +732,130 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
   problem, dan root cause, bukan action plan. Keduanya tidak mengubah workbook. Klasifikasi
   `operator` bernilai `Operator` atau `Non-operator/umum`; variasi salah ketik seperti
   `Nearmis`, `Near meas`, `Oprt`, dan `Op BwS` dikenali.
-- `GET /s/<token>` adalah halaman absensi QR. Tidak ada lagi tautan TV/admin/data divisi. QR
-  hanya dapat memutasi sesi yang disebut token dan tidak dapat membaca `/api/state`.
+- `GET /s/<token>` adalah halaman absensi QR tanpa daftar nama. Peserta mengetik namanya sendiri;
+  daftar lengkap hanya ada di dashboard setelah login PDCA (Admin)/TL. QR hanya dapat memutasi
+  sesi yang disebut token, hanya berlaku pada tanggal sesi, dan tidak dapat membaca `/api/state`.
 - Siklus status absensi konsisten pada dashboard, TV, dan QR: hadir, sakit, izin, dinas luar,
   alpa, terlambat, belum pasti. Panel lama `/admin` mengarahkan tamu ke alur login dashboard dan
   hanya dapat dibuka Admin/PDCA; TV tidak lagi menautkan panel yang membutuhkan sesi dashboard.
 - Respons API tervalidasi untuk header `Cache-Control: no-store`, `Referrer-Policy: no-referrer`,
   dan `X-Content-Type-Options: nosniff` pada endpoint sensitif.
 
-Verifikasi addendum ini: 50 test backend, lint, production build, dan pemeriksaan browser
-headless desktop/mobile (matriks role/plant/viewport serta lebar 360–1440 px). Kebutuhan
-production tetap mengacu pada `docs/PRD_DMS.md`.
+## 15. Addendum v1.4 — Sinkronisasi bersama dashboard & TV (9 Des 2026)
+
+### 15.1 Satu jalur sinkronisasi
+
+`POST /api/dashboard/sync` dan `POST /api/sync` sekarang memakai modul yang sama
+(`app/sync_service.py`). Keduanya menerima `{ "sumber_id": "opsional" }` dan mengembalikan
+bentuk yang identik:
+
+```json
+{
+  "ok": true,
+  "demo": true,
+  "plant": "Snack",
+  "hasil": [
+    { "sumber_id": "DEMO-SNACK-SHE", "ok": true, "demo": true,
+      "baris": 2, "tambah": 0, "ubah": 0, "karantina": 0, "pesan": "..." }
+  ],
+  "ringkas": {
+    "demo": true, "waktu": "2026-12-09 06:57:09", "jumlah": 5,
+    "berhasil": 5, "gagal": 0, "tambah": 0, "ubah": 0,
+    "baris": 35, "karantina": 0, "status": "ok"
+  }
+}
+```
+
+- Dashboard: sesi login **Admin/PDCA** + header `X-CSRF-Token`. Role TL mendapat `403`
+  saat memicu, tetapi tetap boleh membaca status.
+- TV: header `X-TV-Token`; plant selalu berasal dari token.
+- `sumber_id` yang bukan milik plant/mode aktif → `404`.
+- `ringkas.status`: `ok` | `sebagian` | `gagal`.
+- Mode demo tidak membaca workbook: data dummy hari ini dipastikan tersedia, lalu waktu
+  sinkron dan jumlah baris dummy diperbarui. Mode produksi membaca ulang workbook.
+
+### 15.2 Status dan revisi bersama
+
+- `GET /api/dashboard/status?plant=<plant>` (login) →
+  `{ ok, demo, plant, terakhir, jumlah_sumber, aktif, gagal, revisi }`.
+- `GET /api/state` menambah `revisi` dan `sinkron: { terakhir, jumlah_sumber, aktif, gagal }`.
+- `revisi` adalah sidik 12 karakter dari perubahan sinkron/ingest, kasus manual, absensi,
+  konfirmasi sesi, dan audit pada plant tersebut. Dashboard mem-polling setiap **20 detik**
+  dan TV setiap **15 detik**; saat `revisi` berubah, klien memuat ulang data. Dengan begitu
+  sinkron dari dashboard terlihat di TV, dan sinkron dari TV (tombol `S`) terlihat di
+  dashboard tanpa refresh manual.
+- `GET /api/dashboard/sumber` juga memuat `ringkas` dengan bentuk yang sama.
+
+Verifikasi addendum ini: **59 test backend**, `npm run lint`, dan `npm run build`.
+Kebutuhan production tetap mengacu pada `docs/PRD_DMS.md`.
+
+## 16. Addendum v1.5 — Koreksi web untuk baris Excel (9 Des 2026)
+
+### 16.1 Prinsip
+
+- Workbook tetap **milik Excel dan tidak pernah ditulis** oleh aplikasi (R-85). Tidak ada
+  write-back ke `.xlsx` dan tidak ada upload wajib (R-88).
+- Admin/TL dapat mengoreksi baris hasil Excel dari web. Koreksi disimpan di tabel
+  `kasus_override` dengan kunci `kunci_baris` yang sama dengan hasil ingest.
+- Saat membaca data, dashboard dan TV menerapkan override di atas nilai workbook. Karena
+  KPI dihitung dari baris yang sama, koreksi langsung memengaruhi tabel, kartu KPI, dan TV.
+- Sync berikutnya melakukan upsert berdasarkan `kunci_baris`; baris yang berubah di Excel
+  diperbarui di tempat dan **tidak** menduplikasi baris. Override tetap dipertahankan.
+- Koreksi dapat dikembalikan ke nilai Excel kapan saja (tombol “Kembalikan ke Excel”).
+
+### 16.2 Endpoint
+
+| Endpoint | Body | Perilaku |
+|---|---|---|
+| `PUT /api/dashboard/kasus/excel/<kunci>` | field koreksi | Simpan/ubah override; `kunci` adalah hash `kunci_baris` |
+| `DELETE /api/dashboard/kasus/excel/<kunci>` | — | Hapus override; baris kembali ke nilai workbook |
+| `POST /api/dashboard/kasus/status` | `{ "id": "excel:<kunci>" \| "manual:<id>", "status": "OPEN"\|"PROGRESS"\|"CLOSE" }` | Status cepat dari tabel; untuk Excel dibuat override status |
+
+Semua endpoint memerlukan sesi login dan `X-CSRF-Token`. Plant divalidasi dari baris
+(`403` bila di luar plant sesi). Field identitas — tanggal, pilar, line, shift — tidak diubah
+oleh override agar kunci baris tetap stabil. Audit mencatat `ubah_kasus_excel`,
+`ubah_status_kasus_excel`, `reset_kasus_excel`, atau `ubah_status_kasus_manual`.
+
+### 16.3 Kontrak baris
+
+`GET /api/dashboard/kasus` menambahkan field:
+
+| Field | Arti |
+|---|---|
+| `editable` | `true` untuk baris manual/upload **dan** Excel (koreksi web) |
+| `mode` | `"manual"` atau `"override"` |
+| `overridden` | `true` bila baris memakai koreksi web |
+| `override_oleh`, `override_pada` | Pelaku dan waktu koreksi terakhir |
+
+`GET /api/state` (TV) menambahkan `overridden` dan `override_oleh` per baris; TV tetap
+baca-saja dan hanya menampilkan penanda “koreksi web”.
+
+Verifikasi addendum ini: **59 test backend**, `npm run lint`, dan `npm run build`.
+
+## 17. Addendum v1.6 — Tab TV, refresh revisi, dan pemilih TV di landing (9 Des 2026)
+
+### 17.1 TV
+
+- Tab tampilan: **Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan**.
+  Tab hanya mengubah halaman aktif; rotasi otomatis, tombol panah, dan tombol `A`/`S` tetap bekerja.
+- `GET /api/state` mengembalikan `revisi`. TV memeriksa endpoint ini tiap **10 detik** dan hanya
+  menggambar ulang saat `revisi` berubah, sehingga sync/override/absensi terlihat tanpa reload
+  penuh dan tanpa kedip.
+- Tabel kasus menampilkan jumlah PICA terbuka pada judulnya. Blok PICA terpisah dihapus agar
+  problem/rootcause yang sama tidak dicetak dua kali.
+- `proses` pada setiap halaman pilar berisi ringkasan Target/Real dari blok KPI workbook
+  (`kpi_proses`): Yield RM, Yield PM, OFRO, OEE, Man Power, dan Defect/FTR bila selnya valid.
+  Nilai kosong atau formula error tidak dikirim sebagai angka.
+- Font TV memakai sans-serif sistem; aset Kalam hanya dipakai mockup dokumentasi.
+
+### 17.2 Pemilih TV di landing
+
+| Endpoint | Body / query | Perilaku |
+|---|---|---|
+| `GET /api/tv/targets` | — | Daftar `{plant, lines[]}` untuk pemilih; tidak berisi token atau data kasus |
+| `POST /tv/auth` | form `plant`, `line`, `token` | Token diverifikasi server; plant pilihan harus sama dengan plant token (`403` bila beda); line divalidasi (`400`) |
+
+Landing hanya memuat penjelasan dan formulir. Papan TV tidak ditampilkan sebelum token lolos;
+TV tetap baca-saja.
+
+Verifikasi addendum ini: **64 test backend**, `npm run lint`, dan `npm run build`.

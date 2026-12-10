@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Eye, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
 import { useDashboard } from '../../context/DashboardContext'
 import { PILARS } from '../../constants'
 import FilterBar from '../../components/dashboard/FilterBar'
-import { Button, Card, ConfirmModal, DemoBanner, EmptyState, ErrorState, Field, formatDate, Loading, Modal, PageHeader, SourceBadge, StatusBadge } from '../../components/dashboard/ui'
+import { Badge, Button, Card, ConfirmModal, DemoBanner, EmptyState, ErrorState, Field, formatDate, Loading, Modal, PageHeader, SourceBadge } from '../../components/dashboard/ui'
 
 const KOSONG = {
   plant: 'Snack', line: 'Line 9', divisi: 'she', tanggal: '', shift: '1', lbn: '',
@@ -29,6 +29,9 @@ export default function Cases() {
   const [formError, setFormError] = useState('')
   const [hapusTarget, setHapusTarget] = useState(null)
   const [menghapus, setMenghapus] = useState(false)
+  const [resetTarget, setResetTarget] = useState(null)
+  const [mereset, setMereset] = useState(false)
+  const [quickBusy, setQuickBusy] = useState('')
   const [aksiError, setAksiError] = useState('')
   const [sukses, setSukses] = useState('')
 
@@ -59,12 +62,13 @@ export default function Cases() {
 
   function bukaEdit(row) {
     setForm({
-      ...KOSONG, ...row, id: row.id, plant: row.plant, line: row.line,
+      ...KOSONG, ...row, id: row.id, kunci: row.kunci, plant: row.plant, line: row.line,
       kategori: row.extras?.kategori || '', prioritas: row.extras?.prioritas || '',
       dt_min: row.extras?.dt_min || '',
     })
     setFormError('')
-    setModal({ mode: row.editable ? 'edit' : 'lihat', row })
+    const mode = row.sumber === 'excel' ? 'override' : row.editable ? 'edit' : 'lihat'
+    setModal({ mode, row })
   }
 
   async function simpan(e) {
@@ -72,10 +76,17 @@ export default function Cases() {
     setSaving(true)
     setFormError('')
     try {
-      if (modal.mode === 'edit') await api.ubahKasus(String(form.id).split(':')[1], form)
-      else await api.tambahKasus(form)
+      if (modal.mode === 'override') {
+        await api.ubahKasusExcel(form.kunci, form)
+        setSukses('Koreksi web tersimpan. Workbook Excel tidak diubah dan koreksi tetap bertahan saat sync berikutnya.')
+      } else if (modal.mode === 'edit') {
+        await api.ubahKasus(String(form.id).split(':')[1], form)
+        setSukses('Perubahan kasus manual tersimpan.')
+      } else {
+        await api.tambahKasus(form)
+        setSukses('Kasus manual berhasil ditambahkan.')
+      }
       setModal(null)
-      setSukses(modal.mode === 'edit' ? 'Perubahan kasus manual tersimpan.' : 'Kasus manual berhasil ditambahkan.')
       setAksiError('')
       reload()
     } catch (err) {
@@ -101,15 +112,58 @@ export default function Cases() {
     }
   }
 
+  async function resetOverride() {
+    if (!resetTarget) return
+    setMereset(true)
+    setAksiError('')
+    try {
+      await api.resetKasusExcel(resetTarget.kunci)
+      if (modal?.row?.kunci === resetTarget.kunci) setModal(null)
+      setSukses('Baris dikembalikan ke nilai Excel aslinya.')
+      setResetTarget(null)
+      reload()
+    } catch (err) {
+      setAksiError(err.message)
+    } finally {
+      setMereset(false)
+    }
+  }
+
+  async function ubahStatus(row, nilai) {
+    if (!nilai || nilai === row.status) return
+    setQuickBusy(row.id)
+    setAksiError('')
+    try {
+      const hasil = await api.ubahStatusKasus(row.id, nilai)
+      setSukses(hasil.overridden
+        ? `Status ${nilai} tersimpan sebagai koreksi web untuk baris Excel ini.`
+        : `Status ${nilai} diperbarui.`)
+      reload()
+    } catch (err) {
+      setAksiError(err.message)
+      reload()
+    } finally {
+      setQuickBusy('')
+    }
+  }
+
   const readonly = modal?.mode === 'lihat'
+  const overrideMode = modal?.mode === 'override'
+  const identityLocked = overrideMode
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+
+  const judulModal = modal?.mode === 'tambah'
+    ? 'Tambah Kasus Manual'
+    : modal?.mode === 'override'
+      ? 'Koreksi Data Excel'
+      : modal?.mode === 'edit' ? 'Edit Kasus Manual' : 'Detail Kasus'
 
   return (
     <>
       <PageHeader
         eyebrow="OPERASIONAL · DATA KASUS"
         title="Data Kasus"
-        description="Data Excel bersifat baca-saja. Input manual dan upload tetap membawa label sumber."
+        description="Excel tetap sumber utama. PDCA (Admin) dan TL dapat mengoreksi baris Excel langsung dari web; koreksi disimpan sebagai lapisan edit dan tidak menimpa workbook."
         actions={<Button onClick={bukaTambah} disabled={!linePilihan.length} title={linePilihan.length ? undefined : 'Master line belum tersedia'}><Plus size={17} /> Tambah kasus manual</Button>}
       />
       <FilterBar onRefresh={reload} loading={loading} />
@@ -141,11 +195,32 @@ export default function Cases() {
                       <td>{PILARS.find((p) => p.key === r.divisi)?.short || r.divisi}</td>
                       <td>{r.line === '*' ? 'Semua line' : r.line}<small>{['*', 'All'].includes(r.shift) ? 'Semua shift' : `Shift ${r.shift}`}</small></td>
                       <td>{r.pic}</td><td>{formatDate(r.due)}</td>
-                      <td><StatusBadge status={r.status} /></td><td><SourceBadge source={r.sumber} /></td>
+                      <td>
+                        <select
+                          className={`ds-status-select status-${String(r.status).toLowerCase()}`}
+                          value={r.status}
+                          onChange={(e) => ubahStatus(r, e.target.value)}
+                          disabled={quickBusy === r.id}
+                          aria-label={`Ubah status kasus ${r.masalah}`}
+                          title="Ubah status langsung dari tabel"
+                        >
+                          <option value="OPEN">OPEN</option>
+                          <option value="PROGRESS">PROGRESS</option>
+                          <option value="CLOSE">CLOSE</option>
+                        </select>
+                        {quickBusy === r.id && <span className="ds-status-saving">menyimpan…</span>}
+                      </td>
+                      <td>
+                        <div className="ds-source-cell">
+                          <SourceBadge source={r.sumber} />
+                          {r.overridden && <Badge tone="warning">Koreksi web</Badge>}
+                        </div>
+                      </td>
                       <td>
                         <div className="ds-row-actions">
-                          <button onClick={() => bukaEdit(r)} title={r.editable ? 'Edit' : 'Lihat detail'} aria-label={`${r.editable ? 'Edit' : 'Lihat'} kasus ${r.masalah}`}>{r.editable ? <Pencil size={15} /> : <Eye size={15} />}</button>
-                          {r.editable && <button className="danger" onClick={() => setHapusTarget(r)} title="Hapus" aria-label={`Hapus kasus ${r.masalah}`} disabled={menghapus}><Trash2 size={15} /></button>}
+                          <button onClick={() => bukaEdit(r)} title={r.sumber === 'excel' ? 'Koreksi baris Excel' : 'Edit'} aria-label={`${r.sumber === 'excel' ? 'Koreksi' : 'Edit'} kasus ${r.masalah}`}>{r.editable ? <Pencil size={15} /> : <Eye size={15} />}</button>
+                          {r.overridden && <button onClick={() => setResetTarget(r)} title="Kembalikan ke nilai Excel" aria-label={`Kembalikan kasus ${r.masalah} ke Excel`}><RotateCcw size={15} /></button>}
+                          {r.mode === 'manual' && <button className="danger" onClick={() => setHapusTarget(r)} title="Hapus" aria-label={`Hapus kasus ${r.masalah}`} disabled={menghapus}><Trash2 size={15} /></button>}
                         </div>
                       </td>
                     </tr>
@@ -173,27 +248,64 @@ export default function Cases() {
         />
       )}
 
+      {resetTarget && (
+        <ConfirmModal
+          title="Kembalikan ke nilai Excel?"
+          message={`Koreksi web pada "${resetTarget.masalah}" akan dihapus. Baris kembali menampilkan nilai dari workbook sumber; audit reset tetap tersimpan.`}
+          confirmLabel="Kembalikan ke Excel"
+          tone="primary"
+          busy={mereset}
+          onClose={() => { if (!mereset) setResetTarget(null) }}
+          onConfirm={resetOverride}
+        />
+      )}
+
       {modal && (
         <Modal
-          title={modal.mode === 'tambah' ? 'Tambah Kasus Manual' : modal.mode === 'edit' ? 'Edit Kasus Manual' : 'Detail Kasus'}
+          title={judulModal}
           onClose={() => setModal(null)}
-          footer={!readonly && <><Button variant="secondary" onClick={() => setModal(null)}>Batal</Button><Button onClick={simpan} disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</Button></>}
+          footer={!readonly && (
+            <>
+              {overrideMode && modal.row?.overridden && (
+                <Button
+                  variant="secondary"
+                  onClick={() => { setResetTarget(modal.row); setModal(null) }}
+                  disabled={saving}
+                >
+                  <RotateCcw size={15} /> Kembalikan ke Excel
+                </Button>
+              )}
+              <Button variant="secondary" onClick={() => setModal(null)}>Batal</Button>
+              <Button onClick={simpan} disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
+            </>
+          )}
         >
           <form className="ds-form-grid" onSubmit={simpan}>
             {formError && <div className="ds-form-error">{formError}</div>}
+            {overrideMode && (
+              <p className="ds-form-note ds-override-note">
+                Perubahan disimpan di DMS sebagai koreksi web. File Excel tidak diubah dan sync berikutnya tidak menimpa koreksi ini.
+              </p>
+            )}
+            {overrideMode && form.overridden && (
+              <p className="ds-form-note">
+                Koreksi terakhir oleh <b>{form.override_oleh || 'pengguna'}</b>
+                {form.override_pada ? ` pada ${form.override_pada}` : ''}. Gunakan “Kembalikan ke Excel” untuk membatalkan.
+              </p>
+            )}
             <Field label="Problem / masalah"><textarea required disabled={readonly} value={form.masalah} onChange={set('masalah')} rows="2" /></Field>
             <div className="ds-form-row">
-              <Field label="Pilar"><select disabled={readonly} value={form.divisi} onChange={set('divisi')}>{PILARS.map((p) => <option key={p.key} value={p.key}>{p.nama}</option>)}</select></Field>
+              <Field label="Pilar"><select disabled={readonly || identityLocked} value={form.divisi} onChange={set('divisi')}>{PILARS.map((p) => <option key={p.key} value={p.key}>{p.nama}</option>)}</select></Field>
               <Field label="Status"><select disabled={readonly} value={form.status} onChange={set('status')}><option>OPEN</option><option>PROGRESS</option><option>CLOSE</option></select></Field>
             </div>
             <div className="ds-form-row three">
-              <Field label="Tanggal"><input type="date" disabled={readonly} value={form.tanggal} onChange={set('tanggal')} /></Field>
-              <Field label="Line"><select required disabled={readonly || !linePilihan.length} value={form.line} onChange={set('line')}>
+              <Field label="Tanggal"><input type="date" disabled={readonly || identityLocked} value={form.tanggal} onChange={set('tanggal')} /></Field>
+              <Field label="Line"><select required disabled={readonly || identityLocked || !linePilihan.length} value={form.line} onChange={set('line')}>
                 {form.line === '*' && <option value="*">Semua line (workbook)</option>}
                 {form.line !== '*' && !linePilihan.includes(form.line) && form.line && <option value={form.line}>{form.line} (di luar master)</option>}
                 {linePilihan.map((nama) => <option key={nama} value={nama}>{nama}</option>)}
               </select></Field>
-              <Field label="Shift"><select disabled={readonly} value={form.shift} onChange={set('shift')}>
+              <Field label="Shift"><select disabled={readonly || identityLocked} value={form.shift} onChange={set('shift')}>
                 {!['1', '2', '3'].includes(String(form.shift)) && form.shift && <option value={form.shift}>{form.shift} (dari Excel)</option>}
                 <option>1</option><option>2</option><option>3</option>
               </select></Field>
@@ -207,7 +319,7 @@ export default function Cases() {
             {form.divisi === 'she' && (
               <>
                 <div className="ds-form-row three">
-                  <Field label="Kategori SHE"><input disabled value={form.extras?.kategori || '—'} /></Field>
+                  <Field label="Kategori SHE"><input disabled={readonly} value={form.kategori} onChange={set('kategori')} /></Field>
                   <Field label="Kategori masalah"><input disabled value={form.extras?.category_problem || '—'} /></Field>
                   <Field label="Near miss"><input disabled value={form.extras?.near_miss || '—'} /></Field>
                 </div>
@@ -218,14 +330,14 @@ export default function Cases() {
                 <p className="ds-form-note">Near miss, jenis paparan, dan kelompok operator adalah klasifikasi bantu dari teks Excel. Kolom asli workbook tidak diubah.</p>
               </>
             )}
-            <div className="ds-form-row three">
+            <div className={form.divisi === 'she' ? 'ds-form-row' : 'ds-form-row three'}>
               <Field label="Due date"><input type="date" disabled={readonly} value={form.due || ''} onChange={set('due')} /></Field>
-              <Field label="Kategori"><input disabled={readonly} value={form.kategori} onChange={set('kategori')} /></Field>
+              {form.divisi !== 'she' && <Field label="Kategori"><input disabled={readonly} value={form.kategori} onChange={set('kategori')} /></Field>}
               <Field label="Prioritas"><input disabled={readonly} value={form.prioritas} onChange={set('prioritas')} /></Field>
             </div>
             {form.divisi === 'produksi' && <Field label="Downtime (menit)"><input type="number" min="0" disabled={readonly} value={form.dt_min} onChange={set('dt_min')} /></Field>}
             <Field label="Progress / catatan"><textarea disabled={readonly} value={form.progress} onChange={set('progress')} rows="2" /></Field>
-            {readonly && <p className="ds-form-note">Data dari Excel tidak dapat diedit di dashboard. Koreksi dilakukan pada workbook sumber.</p>}
+            {overrideMode && <p className="ds-form-note">Tanggal, pilar, line, dan shift dikunci agar baris tetap cocok dengan kunci Excel. Problem, root cause, action, PIC, due, status, progress, dan atribut utama lain dapat dikoreksi; klasifikasi bantu dari Excel tetap ditampilkan sebagai referensi.</p>}
           </form>
         </Modal>
       )}

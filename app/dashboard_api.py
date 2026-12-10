@@ -17,6 +17,7 @@ from flask import Blueprint, jsonify, request
 import dms_core as core
 from auth import (
     PLANTS,
+    ROLES_ADMIN,
     current_user,
     plant_diizinkan,
     plants_untuk_user,
@@ -32,6 +33,7 @@ except ImportError:  # pragma: no cover
     load_workbook = None
 
 import demo_data
+import sync_service
 import tv_auth
 
 
@@ -136,6 +138,8 @@ def _where_manual(plant, tanggal=None, line="*", divisi=None, shift="*", awal=No
 
 
 def _extras(nilai):
+    if isinstance(nilai, dict):
+        return nilai
     try:
         return json.loads(nilai or "{}")
     except (TypeError, json.JSONDecodeError):
@@ -148,17 +152,28 @@ def _ambil_kasus(con, plant, tanggal=None, line="*", divisi=None, shift="*", awa
     for r in con.execute("SELECT * FROM kasus" + q, args):
         rows.append({
             "id": f"excel:{r['kunci_baris']}", "kunci": r["kunci_baris"], "sumber": "excel",
-            "editable": False, "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
+            # Baris Excel kini boleh dikoreksi dari web. Yang disimpan adalah
+            # lapisan override, bukan perubahan pada workbook (R-85).
+            "editable": True, "mode": "override", "overridden": False,
+            "override_oleh": "", "override_pada": "",
+            "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
             "tanggal": r["tanggal"], "shift": r["shift"], "lbn": r["lbn"],
             "masalah": r["masalah"], "sebab": r["sebab"], "tindakan": r["tindakan"],
             "pic": r["pic"], "due": r["due"], "status": r["status"],
             "progress": r["progress"], "extras": _extras(r["extras"]), "flag": r["flagged"],
         })
+    overrides = core.peta_override(con, [r["kunci"] for r in rows])
+    for row in rows:
+        core.terapkan_override(row, overrides.get(row["kunci"]))
+        # Nilai override.extras berbentuk JSON string; UI memakai objek.
+        row["extras"] = _extras(row.get("extras"))
     q, args = _where_manual(plant, tanggal, line, divisi, shift, awal, akhir)
     for r in con.execute("SELECT * FROM manual_kasus" + q, args):
         rows.append({
             "id": f"manual:{r['id']}", "kunci": f"manual:{r['id']}", "sumber": r["sumber"],
-            "editable": True, "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
+            "editable": True, "mode": "manual", "overridden": False,
+            "override_oleh": "", "override_pada": "",
+            "plant": r["plant"], "line": r["line"], "divisi": r["divisi"],
             "tanggal": r["tanggal"], "shift": r["shift"], "lbn": r["lbn"],
             "masalah": r["masalah"], "sebab": r["sebab"], "tindakan": r["tindakan"],
             "pic": r["pic"], "due": r["due"], "status": r["status"],
@@ -188,13 +203,9 @@ def _ringkas(rows, acuan):
 
 
 def _sumber(con, plant):
-    if demo_aktif():
-        return [dict(r) for r in con.execute(
-            "SELECT * FROM sumber WHERE plant=? AND sumber_id LIKE 'DEMO-%' ORDER BY divisi", (plant,)
-        )]
-    return [dict(r) for r in con.execute(
-        "SELECT * FROM sumber WHERE plant=? AND sumber_id NOT LIKE 'DEMO-%' ORDER BY divisi", (plant,)
-    )]
+    # Satu definisi sumber dengan modul sinkronisasi agar dashboard dan TV
+    # tidak pernah memilih kumpulan sumber yang berbeda.
+    return sync_service.sumber_plant(con, plant)
 
 
 def _status_pilar(con, plant, divisi, tanggal, rows):
@@ -229,14 +240,22 @@ def _sesi(con, plant, line, tanggal, shift="1"):
     ).fetchone()
     if row:
         sesi = dict(row)
+        # Batas QR mengikuti jadwal DMS shift (bukan TTL 12 jam versi lama).
+        batas = tv_auth.expiry_qr(_tanggal(tanggal), shift)
+        if not sesi.get("qr_expires_at") or sesi["qr_expires_at"] > batas:
+            con.execute("UPDATE sesi SET qr_expires_at=? WHERE sesi_id=?",
+                        (batas, sesi["sesi_id"]))
+            con.commit()
+            sesi["qr_expires_at"] = batas
         # Halaman absensi menampilkan QR. Sesi lama tanpa kedaluwarsa, sudah
         # dicabut, atau lewat masa berlaku diputar sebelum dipakai kembali.
         if (sesi.get("qr_revoked_at") or not sesi.get("qr_expires_at")
-                or sesi["qr_expires_at"] < core.now()):
+                or sesi["qr_expires_at"] < core.now()) and tv_auth.qr_masih_buka(
+                    _tanggal(tanggal), shift):
             con.execute(
                 "UPDATE sesi SET token=?, qr_expires_at=?, qr_revoked_at=NULL "
                 "WHERE sesi_id=?",
-                (secrets.token_urlsafe(16), tv_auth.expiry_qr(), sesi["sesi_id"]),
+                (secrets.token_urlsafe(16), batas, sesi["sesi_id"]),
             )
             con.commit()
             sesi = dict(con.execute(
@@ -248,13 +267,13 @@ def _sesi(con, plant, line, tanggal, shift="1"):
         "INSERT OR IGNORE INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,"
         "dibuka_pada,qr_expires_at,mode) VALUES(?,?,?,?,?,'DIBUKA',?,?,?,?)",
         (sid, plant, line, tanggal, shift, secrets.token_urlsafe(16), core.now(),
-         tv_auth.expiry_qr(), mode),
+         tv_auth.expiry_qr(tanggal, shift), mode),
     )
     for nama in core.roster_sesi(con, plant, line):
         con.execute(
-            "INSERT OR IGNORE INTO absensi(sesi_id,nama,status,diubah_pada,perangkat) "
-            "VALUES(?,?,'hadir',?,'auto')",
-            (sid, nama, core.now()),
+            "INSERT OR IGNORE INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
+            "VALUES(?,?,?,'hadir',?,'auto')",
+            (sid, nama, core.bagian_pegawai(con, plant, nama), core.now()),
         )
     con.commit()
     return dict(con.execute("SELECT * FROM sesi WHERE sesi_id=?", (sid,)).fetchone())
@@ -279,6 +298,7 @@ def _absensi_semua_line(con, plant, tanggal, shift="1"):
         "sesi": None, "nama": [], "hitung": hitung, "total": sum(hitung.values()),
         "shift": _shift_sesi(shift),
         "dikonfirmasi": bool(sesi) and all(s["dikonfirmasi_pada"] for s in sesi),
+        "qr_aktif": False,
     }
 
 
@@ -301,18 +321,19 @@ def _absensi(con, plant, line, tanggal, shift="1", buat=True):
             "sesi": None, "nama": [],
             "hitung": {s: 0 for s in STATUS_ABSEN}, "total": 0,
             "master_total": len(core.roster_sesi(con, plant, line)),
-            "shift": _shift_sesi(shift), "dikonfirmasi": False,
+            "shift": _shift_sesi(shift), "dikonfirmasi": False, "qr_aktif": False,
         }
     sesi = dict(sesi)
     nama = [dict(r) for r in con.execute(
-        "SELECT nama,status,diubah_pada,perangkat FROM absensi WHERE sesi_id=? ORDER BY rowid",
-        (sesi["sesi_id"],),
+        "SELECT nama,bagian,status,diubah_pada,perangkat FROM absensi "
+        "WHERE sesi_id=? ORDER BY rowid", (sesi["sesi_id"],),
     )]
     hitung = {s: sum(n["status"] == s for n in nama) for s in STATUS_ABSEN}
     return {
         "sesi": sesi, "nama": nama, "hitung": hitung, "total": len(nama),
         "master_total": len(nama), "shift": sesi["shift"],
         "dikonfirmasi": bool(sesi["dikonfirmasi_pada"]),
+        "qr_aktif": tv_auth.qr_aktif(sesi),
     }
 
 
@@ -353,8 +374,7 @@ def ringkasan():
         downtime_map[r["line"]] = downtime_map.get(r["line"], 0) + menit
     # Tidak ada perbandingan atau agregasi lintas plant dalam respons.
     perbandingan = []
-    sumber = _sumber(con, f["plant"])
-    sinkron = max([s["sinkron_terakhir"] or "" for s in sumber], default="")
+    sinkron = sync_service.status_plant(con, f["plant"])
     absensi = _absensi(con, f["plant"], f["line"], f["tanggal"], f["shift"], buat=False)
     con.close()
     return jsonify({
@@ -367,7 +387,7 @@ def ringkasan():
                     "master_total": absensi.get("master_total", absensi["total"]),
                     "shift": absensi["shift"],
                     "dikonfirmasi": absensi["dikonfirmasi"]},
-        "sinkron": {"terakhir": sinkron, "jumlah_sumber": len(sumber)},
+        "sinkron": sinkron,
     })
 
 
@@ -394,12 +414,12 @@ def _kpi_groups(rows, tanggal):
     ]
 
 
-def _kpi_grid(rows, tanggal, divisi):
+def _kpi_grid(rows, tanggal, divisi, proses=None):
     """Grid KPI ala papan DMS: Target | S1 | S2 | S3 | Harian | Minggu | Bulan.
 
-    Baris proses (OEE, yield, defect, indeks) mengikuti contoh EP. Nilainya
-    sengaja "—" sampai pemetaan sel workbook bersih tersedia; PICA dan downtime
-    dihitung dari log kasus, sehingga tidak ada angka proses karangan.
+    Target baris proses (yield, OEE, man power) dibaca dari blok KPI workbook
+    melalui ``kpi_proses``. Nilai periode yang tidak tersedia tetap "—"; PICA
+    dan downtime dihitung dari log kasus. Tidak ada angka proses karangan.
     """
     grup = _kpi_groups(rows, tanggal)
     if not grup:
@@ -415,9 +435,21 @@ def _kpi_grid(rows, tanggal, divisi):
                 vals.append({"v": fmt(a[key]), "st": status_fn(a[key], a)})
         return {"item": item, "target": target, "vals": vals}
 
-    def proses(item, target):
+    def proses_baris(item, target):
         return {"item": item, "target": target,
                 "vals": [{"v": "—", "st": 3} for _ in agregat]}
+
+    peta_proses = {p["label"]: p for p in (proses or [])}
+
+    def target_proses(label, cadangan="—"):
+        p = peta_proses.get(label)
+        if not p or p.get("target") is None:
+            return cadangan
+        nilai = p["target"]
+        if p.get("satuan") == "persen":
+            pct = nilai * 100 if abs(nilai) <= 1.5 else nilai
+            return f"{pct:.1f}".replace(".", ",") + "%"
+        return f"{nilai:g}".replace(".", ",")
 
     pica_nama = {
         "she": "PICA Safety – completion",
@@ -434,15 +466,15 @@ def _kpi_grid(rows, tanggal, divisi):
 
     if divisi == "she":
         return [
-            proses("KAK (kecelakaan kerja)", "Zero"),
+            proses_baris("KAK (kecelakaan kerja)", "Zero"),
             pica,
-            proses("KPI SHE INDEX", "—"),
+            proses_baris("KPI SHE INDEX", "—"),
         ]
     if divisi == "quality":
         return [
-            proses("Defect internal (packing)", "≤ 0,8%"),
+            proses_baris("Defect internal (packing)", target_proses("Defect Filling")),
             pica,
-            proses("KPI PQI INDEX", "—"),
+            proses_baris("KPI PQI INDEX", "—"),
         ]
     if divisi == "produksi":
         downtime = {
@@ -456,11 +488,11 @@ def _kpi_grid(rows, tanggal, divisi):
             ],
         }
         return [
-            proses("Yield RM E2E %", "96,0"),
-            proses("Yield PM %", "97,0"),
-            proses("OFR0 (AVG ≤ 10%)", "98–110%"),
-            proses("OEE %", "85"),
-            proses("Man Power Standart", "1,00"),
+            proses_baris("Yield RM E2E %", target_proses("Yield RM")),
+            proses_baris("Yield PM %", target_proses("Yield PM")),
+            proses_baris("OFR0 (AVG ≤ 10%)", target_proses("OFRO")),
+            proses_baris("OEE %", target_proses("OEE")),
+            proses_baris("Man Power Standart", target_proses("Man Power")),
             pica,
             downtime,
         ]
@@ -575,7 +607,8 @@ def kpi():
     hasil = []
     for key, nama, warna in core.DIVISI:
         rows = _ambil_kasus(con, f["plant"], line=f["line"], divisi=key, shift="*")
-        grid = _kpi_grid(rows, f["tanggal"], key)
+        proses = core.ambil_kpi_proses(con, f["plant"], key)
+        grid = _kpi_grid(rows, f["tanggal"], key, proses=proses)
         rows_tanggal = [r for r in rows if r["tanggal"] == f["tanggal"]]
         hasil.append({
             "key": key,
@@ -584,6 +617,7 @@ def kpi():
             "status": _status_pilar(con, f["plant"], key, f["tanggal"], rows_tanggal),
             "jumlah": len(rows_tanggal),
             "kpi": grid,
+            "proses": proses,
         })
     con.close()
     return jsonify({
@@ -754,6 +788,153 @@ def hapus_kasus(kasus_id):
     return jsonify({"ok": True})
 
 
+def _kasus_excel(con, kunci):
+    row = con.execute(
+        "SELECT * FROM kasus WHERE kunci_baris=? AND terhapus=0", (kunci,)
+    ).fetchone()
+    if not row:
+        return None, (jsonify({"ok": False, "pesan": "Baris Excel tidak ditemukan"}), 404)
+    if not plant_diizinkan(row["plant"]):
+        return None, (jsonify({"ok": False, "pesan": "Tidak boleh mengubah data plant ini"}), 403)
+    return row, None
+
+
+def _nilai_override(row, data):
+    """Validasi koreksi web; identitas baris tetap mengikuti Excel.
+
+    Tanggal/pilar/line/shift sengaja tidak ikut diubah agar kunci baris tetap
+    stabil dan koreksi tidak berpindah ke baris lain.
+    """
+    masalah = core.norm_text(data.get("masalah", row["masalah"]))
+    if not masalah:
+        return None, (jsonify({"ok": False, "pesan": "Problem wajib diisi"}), 400)
+    due_mentah = core.norm_text(data.get("due", row["due"]))
+    due = core.parse_date(due_mentah) if due_mentah else ""
+    if due_mentah and not due:
+        return None, (jsonify({"ok": False, "pesan": "Due date tidak valid"}), 400)
+    extras = _extras(row["extras"])
+    for key in ("kategori", "prioritas", "dt_min"):
+        if key in data:
+            extras[key] = core.norm_text(data.get(key))
+    return {
+        "masalah": masalah,
+        "lbn": core.norm_text(data.get("lbn", row["lbn"])) or "-",
+        "sebab": core.norm_text(data.get("sebab", row["sebab"])),
+        "tindakan": core.norm_text(data.get("tindakan", row["tindakan"])),
+        "pic": core.norm_text(data.get("pic", row["pic"])) or "-",
+        "due": due,
+        "status": core.norm_status(data.get("status", row["status"])),
+        "progress": core.norm_text(data.get("progress", row["progress"])),
+        "extras": json.dumps(extras),
+    }, None
+
+
+def _simpan_override(con, kunci, plant, nilai, label):
+    con.execute(
+        "INSERT INTO kasus_override(kunci_baris,plant,masalah,lbn,sebab,tindakan,pic,due,"
+        "status,progress,extras,diubah_oleh,diubah_pada) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(kunci_baris) DO UPDATE SET plant=excluded.plant,masalah=excluded.masalah,"
+        "lbn=excluded.lbn,sebab=excluded.sebab,tindakan=excluded.tindakan,pic=excluded.pic,"
+        "due=excluded.due,status=excluded.status,progress=excluded.progress,extras=excluded.extras,"
+        "diubah_oleh=excluded.diubah_oleh,diubah_pada=excluded.diubah_pada",
+        (kunci, plant, nilai["masalah"], nilai["lbn"], nilai["sebab"], nilai["tindakan"],
+         nilai["pic"], nilai["due"], nilai["status"], nilai["progress"], nilai["extras"],
+         label, core.now()),
+    )
+
+
+@bp.put("/kasus/excel/<path:kunci>")
+@require_auth
+@require_csrf
+def ubah_kasus_excel(kunci):
+    """Koreksi baris Excel dari web tanpa menulis balik ke workbook."""
+    data = request.get_json(silent=True) or {}
+    con = core.connect()
+    row, error = _kasus_excel(con, kunci)
+    if error:
+        con.close()
+        return error
+    nilai, error = _nilai_override(row, data)
+    if error:
+        con.close()
+        return error
+    _simpan_override(con, kunci, row["plant"], nilai, current_user()["label"])
+    tulis_audit(con, current_user()["label"], "ubah_kasus_excel",
+                {"kunci": kunci, "masalah": nilai["masalah"]}, row["plant"])
+    con.commit()
+    con.close()
+    return jsonify({"ok": True, "overridden": True})
+
+
+@bp.delete("/kasus/excel/<path:kunci>")
+@require_auth
+@require_csrf
+def reset_kasus_excel(kunci):
+    """Kembalikan baris Excel ke nilai workbook aslinya."""
+    con = core.connect()
+    row, error = _kasus_excel(con, kunci)
+    if error:
+        con.close()
+        return error
+    con.execute("DELETE FROM kasus_override WHERE kunci_baris=?", (kunci,))
+    tulis_audit(con, current_user()["label"], "reset_kasus_excel",
+                {"kunci": kunci}, row["plant"])
+    con.commit()
+    con.close()
+    return jsonify({"ok": True, "reset": True})
+
+
+@bp.post("/kasus/status")
+@require_auth
+@require_csrf
+def ubah_status_kasus():
+    """Ubah status cepat dari tabel untuk baris manual maupun Excel."""
+    data = request.get_json(silent=True) or {}
+    ident = core.norm_text(data.get("id"))
+    status = core.norm_text(data.get("status")).upper()
+    if status not in {"OPEN", "PROGRESS", "CLOSE"}:
+        return jsonify({"ok": False, "pesan": "Status tidak valid"}), 400
+    con = core.connect()
+    if ident.startswith("manual:"):
+        try:
+            kasus_id = int(ident.split(":", 1)[1])
+        except ValueError:
+            con.close()
+            return jsonify({"ok": False, "pesan": "ID kasus tidak valid"}), 400
+        row, error = _manual_milik_user(con, kasus_id)
+        if error:
+            con.close()
+            return error
+        con.execute("UPDATE manual_kasus SET status=?,diubah_pada=? WHERE id=?",
+                    (status, core.now(), kasus_id))
+        tulis_audit(con, current_user()["label"], "ubah_status_kasus_manual",
+                    {"id": kasus_id, "status": status}, row["plant"])
+        con.commit()
+        con.close()
+        return jsonify({"ok": True, "overridden": False})
+    if ident.startswith("excel:"):
+        kunci = ident.split(":", 1)[1]
+        row, error = _kasus_excel(con, kunci)
+        if error:
+            con.close()
+            return error
+        lama = con.execute(
+            "SELECT * FROM kasus_override WHERE kunci_baris=?", (kunci,)
+        ).fetchone()
+        nilai, error = _nilai_override(lama or row, {"status": status})
+        if error:
+            con.close()
+            return error
+        _simpan_override(con, kunci, row["plant"], nilai, current_user()["label"])
+        tulis_audit(con, current_user()["label"], "ubah_status_kasus_excel",
+                    {"kunci": kunci, "status": status}, row["plant"])
+        con.commit()
+        con.close()
+        return jsonify({"ok": True, "overridden": True})
+    con.close()
+    return jsonify({"ok": False, "pesan": "ID kasus tidak valid"}), 400
+
+
 def _parse_upload(file, divisi):
     nama = file.filename or ""
     ext = nama.rsplit(".", 1)[-1].lower() if "." in nama else ""
@@ -910,7 +1091,7 @@ def upload_commit(batch_id):
 
 
 @bp.post("/upload/<int:batch_id>/rollback")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def upload_rollback(batch_id):
     con = core.connect()
@@ -965,33 +1146,53 @@ def sumber():
         karantina = [dict(r) for r in con.execute(
             f"SELECT * FROM karantina WHERE sumber_id IN ({mark}) ORDER BY id DESC LIMIT 20", ids
         )]
+    ringkas = sync_service.status_plant(con, plant)
     con.close()
-    return jsonify({"ok": True, "demo": demo_aktif(), "sumber": rows, "log": log, "karantina": karantina})
+    return jsonify({
+        "ok": True, "demo": demo_aktif(), "plant": plant, "sumber": rows,
+        "log": log, "karantina": karantina, "ringkas": ringkas,
+    })
+
+
+@bp.get("/status")
+@require_auth
+def status():
+    """Status sinkronisasi ringan untuk chip topbar dan polling 20 dtk."""
+    plant, error = _plant_dari_request(request.args.get("plant"))
+    if error:
+        return error
+    con = core.connect()
+    if demo_aktif():
+        demo_data.pastikan_hari_ini(con)
+    data = sync_service.status_plant(con, plant)
+    con.close()
+    return jsonify({"ok": True, "demo": demo_aktif(), "plant": plant, **data})
 
 
 @bp.post("/sync")
-@require_auth
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def sync():
+    """Sinkronkan plant dari dashboard; jalur dan hasilnya sama dengan TV."""
     data = request.get_json(silent=True) or {}
     plant, error = _plant_dari_request(data.get("plant"))
     if error:
         return error
     con = core.connect()
-    sumber = _sumber(con, plant)
-    hasil = []
-    if demo_aktif():
-        for s in sumber:
-            con.execute("UPDATE sumber SET sinkron_terakhir=?,pesan=? WHERE sumber_id=?",
-                        (core.now(), "Sinkronisasi dummy — bukan membaca Excel", s["sumber_id"]))
-            hasil.append({"sumber_id": s["sumber_id"], "ok": True, "demo": True})
-    else:
-        for s in sumber:
-            hasil.append({"sumber_id": s["sumber_id"], **core.ingest_file(con, s["sumber_id"], force=True)})
-    tulis_audit(con, current_user()["label"], "sinkronisasi", {"jumlah": len(hasil)}, plant)
+    try:
+        hasil = sync_service.sync_plant(con, plant, data.get("sumber_id") or None)
+    except KeyError as exc:
+        con.close()
+        return jsonify({"ok": False, "pesan": str(exc)}), 404
+    tulis_audit(
+        con, current_user()["label"], "sinkronisasi",
+        {"jumlah": hasil["ringkas"]["jumlah"], "berhasil": hasil["ringkas"]["berhasil"],
+         "gagal": hasil["ringkas"]["gagal"], "sumber_id": data.get("sumber_id") or "*"},
+        plant,
+    )
     con.commit()
     con.close()
-    return jsonify({"ok": True, "demo": demo_aktif(), "hasil": hasil})
+    return jsonify({"ok": True, "demo": demo_aktif(), "plant": plant, **hasil})
 
 
 @bp.get("/absensi")
@@ -1038,7 +1239,7 @@ def absensi_status():
     tanggal = _tanggal(data.get("tanggal"))
     shift = _shift_sesi(data.get("shift"))
     status = data.get("status")
-    nama = core.norm_text(data.get("nama"))
+    nama = core.norm_nama(data.get("nama"))
     if status not in STATUS_ABSEN or not nama:
         return jsonify({"ok": False, "pesan": "Nama atau status tidak valid"}), 400
     con = core.connect()
@@ -1053,8 +1254,9 @@ def absensi_status():
         con.close()
         return jsonify({"ok": False, "pesan": "Absensi sudah dikonfirmasi; buka ulang sesi"}), 409
     cur = con.execute(
-        "UPDATE absensi SET status=?,diubah_pada=?,perangkat=? WHERE sesi_id=? AND nama=?",
-        (status, core.now(), current_user()["label"], sesi["sesi_id"], nama),
+        "UPDATE absensi SET nama=?,status=?,diubah_pada=?,perangkat=? "
+        "WHERE sesi_id=? AND UPPER(nama)=?",
+        (nama, status, core.now(), current_user()["label"], sesi["sesi_id"], nama),
     )
     if not cur.rowcount:
         con.close()
@@ -1098,7 +1300,7 @@ def absensi_konfirmasi():
 
 
 @bp.post("/absensi/buka")
-@require_roles("admin", "pdca")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def absensi_buka():
     data = request.get_json(silent=True) or {}
@@ -1129,7 +1331,7 @@ def absensi_buka():
 
 
 @bp.get("/tv-tokens")
-@require_roles("admin")
+@require_roles(*ROLES_ADMIN)
 def tv_tokens():
     plant = current_user()["plant"]
     lingkungan = tv_auth.token_demo(plant)
@@ -1144,7 +1346,7 @@ def tv_tokens():
 
 
 @bp.post("/tv-tokens/rotasi")
-@require_roles("admin")
+@require_roles(*ROLES_ADMIN)
 @require_csrf
 def rotasi_tv_token():
     plant = current_user()["plant"]

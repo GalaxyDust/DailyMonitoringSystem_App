@@ -8,6 +8,15 @@ export function useAsync(fn, deps = []) {
 
   const reload = useCallback(() => setTick((n) => n + 1), [])
 
+  // Satu kanal perubahan untuk seluruh dashboard. Saat sinkronisasi (dari
+  // dashboard, TV, atau watcher) menaikkan revisi, semua halaman yang memakai
+  // useAsync ikut memuat ulang tanpa perlu refresh manual.
+  useEffect(() => {
+    const onDataChanged = () => setTick((n) => n + 1)
+    window.addEventListener('dms:data-changed', onDataChanged)
+    return () => window.removeEventListener('dms:data-changed', onDataChanged)
+  }, [])
+
   useEffect(() => {
     let aktif = true
     Promise.resolve()

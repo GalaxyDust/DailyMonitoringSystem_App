@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../context/DashboardContext'
-import { PILARS } from '../../constants'
+import { PILARS, ROLE_ADMIN } from '../../constants'
 import FilterBar from '../../components/dashboard/FilterBar'
 import { Button, Card, ConfirmModal, DemoBanner, EmptyState, ErrorState, Field, formatDateTime, Loading, PageHeader, StatusBadge } from '../../components/dashboard/ui'
 
@@ -151,7 +151,7 @@ export default function Upload() {
             <tbody>
               {(riwayat.data?.rows || []).map((b) => (
                 <tr key={b.id}><td>{formatDateTime(b.dibuat_pada)}</td><td><FileSpreadsheet size={14} /> {b.nama_file}</td><td>{b.divisi}</td><td><StatusBadge status={b.status} /></td><td>{b.valid}</td><td>{b.invalid}</td><td>{b.dibuat_oleh}</td>
-                  <td>{b.status === 'committed' && ['admin', 'pdca'].includes(user.role) && <Button variant="danger-ghost" onClick={() => setRollbackTarget(b)} disabled={rollbackBusy}>Rollback</Button>}</td>
+                  <td>{b.status === 'committed' && ROLE_ADMIN.includes(user.role) && <Button variant="danger-ghost" onClick={() => setRollbackTarget(b)} disabled={rollbackBusy}>Rollback</Button>}</td>
                 </tr>
               ))}
               {!riwayat.data?.rows?.length && <tr><td colSpan="8"><EmptyState title="Belum ada upload" /></td></tr>}

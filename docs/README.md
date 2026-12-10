@@ -38,7 +38,7 @@ docs/
 ├── assets/                         ← GAMBAR, FONT, MOCKUP
 │   ├── papan/                          foto papan DMS asli B.U.E Factory 10
 │   ├── mockup/                         ilustrasi layar (tv=SHE, tv_quality, tv_produksi, tv_absen, tv_qr, form, dasbor, admin, kasus, laporan)
-│   ├── fonts/                          Kalam (tulisan tangan spidol untuk ilustrasi papan)
+│   ├── fonts/                          Kalam (hanya untuk ilustrasi/mockup, TV memakai sans-serif)
 │   ├── gf_logo.png, gf_cover_band.jpg
 │
 └── template/
@@ -60,7 +60,7 @@ python3 docs/scripts/build_deck.py         # rakit deck        → docs/laporan/
 - Seluruh angka di deck dibaca dari `docs/data/data_plants.json`, jadi bila workbook diperbarui,
   cukup jalankan ulang `analyze_workbook.py` lalu `build_deck.py`.
 - Ilustrasi TV (slide 6–7 dan 24–26) memakai bentuk papan fisik — grid KPI, angka spidol
-  biru/merah (font Kalam), baris PICA — tetapi **satu divisi per layar** dengan kolom mengikuti
+  biru/merah (sans-serif sistem), baris PICA — tetapi **satu divisi per layar** dengan kolom mengikuti
   Excel, ditambah halaman absensi awal dan layar QR satu pintu.
 - `render_deck.py` dipakai untuk memeriksa visual slide (menghasilkan PNG per slide).
 

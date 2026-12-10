@@ -579,7 +579,7 @@ Sistem tidak boleh meminta petugas mengunggah file, mengekspor CSV, mengirim lam
 > **Komentar:** setiap langkah tambahan adalah titik kegagalan kepatuhan.
 
 ### Kepemilikan kolom — WAJIB
-Kolom yang ada di Excel divisi itu dimiliki Excel dan **baca-saja** di aplikasi; koreksi dilakukan di Excel dan aplikasi menyusul otomatis. Aplikasi hanya memiliki kolom yang tidak ada di Excel (absensi, konfirmasi sesi, jejak audit, eskalasi, tenggat, foto tambahan, persetujuan, skor proses). Tidak ada satu kolom pun ditulis di dua tempat — tidak ada konflik, tidak perlu masa transisi. Untuk kolom milik Excel, aplikasi menampilkan **"Perbaiki di Excel"** beserta nama berkas dan barisnya.
+Kolom yang ada di Excel divisi itu dimiliki Excel dan workbook tidak pernah ditulis aplikasi. Admin/TL dapat mengoreksi baris dari web; koreksi disimpan sebagai override di database dan ditandai, sementara koreksi di Excel tetap disusul otomatis. Aplikasi hanya memiliki kolom yang tidak ada di Excel (absensi, konfirmasi sesi, jejak audit, eskalasi, tenggat, foto tambahan, persetujuan, skor proses). Tidak ada satu kolom pun ditulis di dua tempat — tidak ada konflik, tidak perlu masa transisi. Untuk kolom milik Excel, aplikasi menampilkan sumber baris dan opsi **koreksi web** (override); workbook tetap dapat diperbaiki di Excel.
 
 > **Komentar:** kepemilikan yang jelas = tidak ada rebutan siapa yang "membetulkan" angka.
 

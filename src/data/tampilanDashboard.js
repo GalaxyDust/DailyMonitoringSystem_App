@@ -133,7 +133,7 @@ export const KARTU_PILAR = [
 /** Bar chart — beban kasus per pilar (hari ini). */
 export const GRAFIK = {
   judul: 'Beban kasus per pilar',
-  catatan: 'hari ini · angka baca-saja dari Excel',
+  catatan: 'hari ini · angka dari Excel',
   batang: [
     { key: 'she', label: 'SHE', nilai: 2, warna: '#B02F2F' },
     { key: 'quality', label: 'QC', nilai: 7, warna: '#D7B32A' },

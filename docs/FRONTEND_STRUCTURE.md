@@ -45,7 +45,7 @@ Prinsip yang mengikat UI (aturan sistem (lihat `docs/laporan/DMS_Aturan_Sistem_v
 | **QR Satu Pintu** QR satu pintu | Landing `/s/<token>` (ponsel) satu alur: absensi → review |
 | **Kolom Statis, Isi Dinamis** kolom statis, isi dinamis | Kolom tabel **statis** mengikuti kontrak Excel; baris dinamis per tanggal — jangan bikin kolom dinamis dari API |
 | **Nol Langkah Tambahan** nol langkah tambahan | Tidak ada tombol upload/ekspor di mana pun |
-| **Kepemilikan Kolom** kepemilikan kolom | Tidak ada form edit sel kasus; koreksi dilakukan di Excel |
+| **Kepemilikan Kolom** kepemilikan kolom | Workbook tidak ditulis; koreksi web disimpan sebagai override dan ditandai |
 | **Status Berkas Jujur** (v1.1) | 4 status yang bisa dibedakan sistem (`tersinkron` / `belum_diisi` / `belum_tersinkron` / `menunggu_berkas`) + **jam acuan selalu tampil** + angka basi **bercap waktu** ("data terakhir hh.mm") — rincian di `DMS_Aturan_Sistem_v1.md` §10 |
 
 **Aturan akses (v1.1, 24 Nov 2026 — keputusan produk):**
@@ -475,7 +475,7 @@ dev mengandalkan proxy Vite. Bila perlu beda host, tambah `VITE_API_BASE` di `.e
 ## 13. Yang TIDAK boleh / tidak perlu dibuat
 
 1. ❌ **Tombol/form upload Excel** — melanggar Sinkron Excel Otomatis/Nol Langkah Tambahan.
-2. ❌ **Form edit sel kasus** — kolom milik Excel, baca-saja (Kepemilikan Kolom).
+2. ❌ **Form edit yang menulis balik ke workbook Excel** — koreksi web disimpan sebagai override di database; workbook tidak ditulis (Kepemilikan Kolom).
 3. ❌ **Kolom tabel dinamis dari API** — kolom kontrak statis; baris saja yang dinamis (Kolom Statis, Isi Dinamis).
 4. ❌ **Lima file halaman pilar** (`ShePage`, `QualityPage`, …) — satu `Pillar.jsx` generik.
 5. ❌ **Library UI besar** (MUI, AntD, Chakra) — CSS tokens cukup.
@@ -531,3 +531,19 @@ dev mengandalkan proxy Vite. Bila perlu beda host, tambah `VITE_API_BASE` di `.e
 ---
 
 *Dokumen ini v1.1 (24 Nov 2026). Perubahan struktur folder atau aturan akses (A-01/A-02) harus diperbarui di sini agar developer frontend tidak bekerja dari asumsi.*
+
+---
+
+## 14. Addendum v1.3 — Landing + TV picker (9 Des 2026)
+
+- Route `/` menampilkan **Landing DMS** (React), bukan lagi TV legacy. TV tetap di `/tv`.
+- Landing memuat bagian **TV lantai** yang hanya berisi penjelasan dan formulir:
+  pilih `plant`, pilih `line` (termasuk *Semua line*), lalu masukkan token TV.
+- Form dikirim native ke `POST /tv/auth`; server mencocokkan plant token dengan plant pilihan
+  (`403` bila beda), memvalidasi line (`400`), lalu memasang cookie HttpOnly dan mengarahkan ke `/tv`.
+- `GET /api/tv/targets` hanya mengembalikan `{plant, lines[]}`; tidak memuat token, kasus, atau isi papan.
+- TV: tab **Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan**, polling 10 dtk
+  berbasis `revisi`, dan font sans-serif sistem. Tab baru boleh memakai kelas `.tv-tab` di `app/static/tv.css`.
+- Dashboard Overview memakai hero putih yang lebih tenang; tidak ada perubahan perilaku/fetch.
+- KPI proses (Yield RM/PM, OEE, Man Power) dibaca dari blok Target/Real workbook dan dipakai sebagai
+  target di `/api/dashboard/kpi` serta kartu proses TV. Sel kosong/error tetap `—`.

@@ -17,11 +17,12 @@ import dms_core as core
 REG = os.path.join(core.ROOT, "app", "registry.json")
 
 NAMA_DEMO = [
-    "Dhani", "Rani", "Sigit", "Asep", "Yanti", "Budi", "Wawan",
-    "Rina", "Joko", "Sari", "Agus", "Dewi", "Bagas", "Nita",
-    "Fajar", "Putri", "Rizal", "Maya", "Hendra", "Lilis", "Yoga",
-    "Tari", "Bayu", "Nisa", "Iwan", "Ratna", "Doni", "Wulan",
+    "DHANI", "RANI", "SIGIT", "ASEP", "YANTI", "BUDI", "WAWAN",
+    "RINA", "JOKO", "SARI", "AGUS", "DEWI", "BAGAS", "NITA",
+    "FAJAR", "PUTRI", "RIZAL", "MAYA", "HENDRA", "LILIS", "YOGA",
+    "TARI", "BAYU", "NISA", "IWAN", "RATNA", "DONI", "WULAN",
 ]
+BAGIAN_DEMO = "PRODUKSI"
 
 
 def daftarkan(con, ubah_path=None):
@@ -56,9 +57,9 @@ def sesi_baru(con, plant="Snack", line="Line 9"):
     )
     for nm in NAMA_DEMO:
         con.execute(
-            "INSERT INTO absensi(sesi_id,nama,status,diubah_pada,perangkat) VALUES(?,?,?, ?, ?) "
-            "ON CONFLICT(sesi_id,nama) DO NOTHING",
-            (sid, nm, "hadir", core.now(), "seed"),
+            "INSERT INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
+            "VALUES(?,?,?,?, ?, ?) ON CONFLICT(sesi_id,nama) DO NOTHING",
+            (sid, core.norm_nama(nm), BAGIAN_DEMO, "hadir", core.now(), "seed"),
         )
     con.commit()
     return sid

@@ -129,3 +129,9 @@ body{background:#f4f6fa;color:#1e2430}.ds-shell{--ds-navy:#1b2c57;--ds-teal:#2e8
 .ds-qr-card .ds-copy-row{width:100%}
 .ds-qr-card .ds-copy-row .ds-btn{flex:1;justify-content:center}
 .ds-qr-expiry{font-size:10px;color:var(--ds-muted)}
+
+/* Bagian/departemen pada kartu absensi */
+.ds-person-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.ds-person-main .ds-person-name{flex:0 0 auto;width:100%}
+.ds-person-bagian{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:4px;background:#eef2f6;color:#5b6b7a;font-size:9px;font-weight:800;letter-spacing:.04em}
+.ds-qr-closed{border-color:#ead8a5;background:#fffdf6}

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DMS · TV Lantai — satu divisi per layar</title>
-<link rel="stylesheet" href="/static/tv.css?v=3">
+<title>DMS · TV Lantai — tab divisi dan rotasi</title>
+<link rel="stylesheet" href="/static/tv.css?v=6">
 </head>
 <body>
 <div id="wrap">
@@ -26,6 +26,7 @@
         <span><i style="background:#A9A9A2"></i>belum diisi</span>
       </div>
     </header>
+    <nav id="tv-tabs" class="tv-tabs" aria-label="Pilih tampilan TV"></nav>
     <main id="body"><div class="loading">Menghubungkan ke basis data…</div></main>
     <footer id="foot">
       <div class="f-left">
@@ -35,6 +36,7 @@
         <span id="f-extra">—</span>
       </div>
       <div class="f-right">
+        <button id="f-sync-btn" class="f-sync-btn" type="button" title="Sinkron sekarang (S)">SINKRON</button>
         <span id="f-dots"></span>
         <b id="f-page">Halaman 1/7</b>
       </div>
@@ -49,6 +51,6 @@
 window.DMS_TV_TOKEN = {{ tv_token|tojson }};
 window.DMS_TV_LINE = {{ tv_line|tojson }};
 </script>
-<script src="/static/tv.js?v=3"></script>
+<script src="/static/tv.js?v=8"></script>
 </body>
 </html>
