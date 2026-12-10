@@ -446,13 +446,17 @@ function pagePapan() {
 
   // Strip atas: identitas papan + kehadiran. Angka agregat saja, tanpa nama.
   const strip = el('div', 'papan-strip');
-  const judul = el('div', 'papan-strip-title');
   const totalKasus = (S.ringkasan || []).reduce((a, r) => a + (Number(r.jumlah) || 0), 0);
   const totalOpen = (S.ringkasan || []).reduce((a, r) => a + (Number(String(r.open).replace(',', '.')) || 0), 0);
   const totalLewat = (S.ringkasan || []).reduce((a, r) => a + (Number(String(r.lewat).replace(',', '.')) || 0), 0);
-  judul.appendChild(el('b', null, 'PAPAN PRODUKSI HARIAN'));
-  judul.appendChild(el('span', null, `${S.plant} · ${S.label_line || S.line} · ${tglID(S.tanggal)} · ${totalKasus} kasus · ${totalOpen} open · ${totalLewat} lewat tenggat`));
-  strip.appendChild(judul);
+  const totals = el('div', 'papan-totals');
+  [['KASUS HARI INI', totalKasus, ''], ['OPEN', totalOpen, 'red'], ['LEWAT TENGGAT', totalLewat, 'red']].forEach(([label, value, tone]) => {
+    const item = el('div', 'papan-total ' + tone);
+    item.appendChild(el('b', null, String(value)));
+    item.appendChild(el('span', null, label));
+    totals.appendChild(item);
+  });
+  strip.appendChild(totals);
 
   const abs = S.absensi || { hitung: {}, total: 0 };
   const hit = abs.hitung || {};
@@ -500,6 +504,7 @@ function pagePapan() {
     [['OPEN', hitungStatus('OPEN'), 'open'],
      ['PROGRESS', hitungStatus('PROGRESS'), 'progress'],
      ['CLOSE', hitungStatus('CLOSE'), 'close'],
+     ['LEWAT', Number(String(r.lewat ?? 0).replace(',', '.')) || 0, 'late'],
      ['PICA', jumlahKasus ? persenPapan(r.completion) : '—', 'pica']].forEach(([label, value, tone]) => {
       const item = el('div', 'papan-metric ' + tone);
       item.appendChild(el('b', null, String(value)));
@@ -514,25 +519,48 @@ function pagePapan() {
       kosong.appendChild(el('span', null, h.pesan || 'Halaman ini tetap tampil sampai berkas masuk.'));
       body.appendChild(kosong);
     } else {
-      const kpi = el('div', 'papan-kpi');
-      const kpiHead = el('div', 'papan-kpi-head');
-      kpiHead.appendChild(el('span', null, 'INDIKATOR'));
-      kpiHead.appendChild(el('span', null, 'HARI'));
-      kpiHead.appendChild(el('span', null, 'TARGET'));
-      kpi.appendChild(kpiHead);
-      (h.kpi || []).slice(0, 4).forEach(k => {
-        const hari = Array.isArray(k.vals) && k.vals[3] ? k.vals[3] : { v: '—', st: 3 };
-        const row = el('div', 'papan-kpi-row');
-        row.appendChild(el('span', 'papan-kpi-name', k.item));
-        const value = el('b', 'papan-kpi-value s' + (hari.st ?? 3), String(hari.v ?? '—'));
-        row.appendChild(value);
-        row.appendChild(el('span', 'papan-kpi-target', String(k.target ?? '—')));
-        kpi.appendChild(row);
-      });
-      if (!(h.kpi || []).length) {
-        kpi.appendChild(el('div', 'papan-kpi-empty', 'Belum ada indikator pada workbook ini.'));
+      // Divisi dengan blok KPI proses (mis. Produksi) memakai angka proses
+      // workbook; divisi lain memakai tabel shift S1/S2/S3/Hari.
+      if ((h.proses || []).length) {
+        const proses = el('div', 'papan-proses');
+        const pHead = el('div', 'papan-proses-head');
+        pHead.appendChild(el('span', null, 'KPI PROSES'));
+        pHead.appendChild(el('small', null, 'AKTUAL / TARGET'));
+        proses.appendChild(pHead);
+        const pGrid = el('div', 'papan-proses-grid');
+        h.proses.slice(0, 4).forEach(item => {
+          const card = el('div', 'papan-proses-item');
+          card.appendChild(el('span', 'pl', item.label));
+          card.appendChild(el('b', 'pv', angkaProses(item.real != null ? item.real : item.target, item.satuan)));
+          card.appendChild(el('small', 'pt', item.target != null ? `target ${angkaProses(item.target, item.satuan)}` : 'target belum diisi'));
+          pGrid.appendChild(card);
+        });
+        proses.appendChild(pGrid);
+        body.appendChild(proses);
+      } else {
+        const kpi = el('div', 'papan-kpi');
+        const kpiHead = el('div', 'papan-kpi-head');
+        kpiHead.appendChild(el('span', null, 'INDIKATOR'));
+        ['S1', 'S2', 'S3', 'HARI'].forEach(label => kpiHead.appendChild(el('span', null, label)));
+        kpi.appendChild(kpiHead);
+        (h.kpi || []).slice(0, 5).forEach(k => {
+          const row = el('div', 'papan-kpi-row');
+          const name = el('div', 'papan-kpi-name');
+          name.appendChild(el('span', null, k.item));
+          name.appendChild(el('small', null, `TGT ${k.target ?? '—'}`));
+          row.appendChild(name);
+          [0, 1, 2, 3].forEach((i) => {
+            const val = Array.isArray(k.vals) && k.vals[i] ? k.vals[i] : { v: '—', st: 3 };
+            const cell = el('b', 'papan-kpi-value s' + (val.st ?? 3) + (i === 3 ? ' now' : ''), String(val.v ?? '—'));
+            row.appendChild(cell);
+          });
+          kpi.appendChild(row);
+        });
+        if (!(h.kpi || []).length) {
+          kpi.appendChild(el('div', 'papan-kpi-empty', 'Belum ada indikator pada workbook ini.'));
+        }
+        body.appendChild(kpi);
       }
-      body.appendChild(kpi);
 
       const terbuka = barisKasus.filter(x => x.status !== 'CLOSE');
       const pica = el('div', 'papan-pica');
@@ -543,6 +571,14 @@ function pagePapan() {
       const iProblem = (h.kolom || []).findIndex(c => /problem|masalah|temuan|issue/i.test(c.nama));
       const iPic = (h.kolom || []).findIndex(c => /^pic$/i.test(c.nama));
       const iDue = (h.kolom || []).findIndex(c => /due|tenggat|target selesai/i.test(c.nama));
+      const infoPola = {
+        she: /area|kat\. safety/i,
+        quality: /category|prioritas/i,
+        produksi: /dt \(min\)|downtime/i,
+        delivery: /plan vs real|plan\/real/i,
+        teknik: /mesin|work order/i,
+      }[h.key];
+      const iInfo = infoPola ? (h.kolom || []).findIndex(c => infoPola.test(c.nama)) : -1;
       terbuka.slice(0, 3).forEach(row => {
         const item = el('div', 'papan-pica-row');
         const top = el('div', 'papan-pica-top');
@@ -552,7 +588,9 @@ function pagePapan() {
         item.appendChild(top);
         const pic = iPic >= 0 ? row.sel[iPic] : '';
         const due = iDue >= 0 ? row.sel[iDue] : '';
+        const info = iInfo >= 0 ? row.sel[iInfo] : '';
         const meta = [];
+        if (info && info !== '—') meta.push(h.key === 'produksi' ? `DT ${info} mnt` : info);
         if (pic && pic !== '—') meta.push(`PIC ${pic}`);
         if (due && due !== '—') meta.push(`due ${due}`);
         item.appendChild(el('small', null, meta.length ? meta.join(' · ') : 'PIC dan tenggat belum diisi'));
@@ -658,6 +696,7 @@ function render() {
   const body = document.getElementById('body');
   body.innerHTML = '';
   const key = PAGES[idx];
+  document.body.dataset.page = key;
   if (key === 'absensi') body.appendChild(pageAbsensi());
   else if (key === 'papan') body.appendChild(pagePapan());
   else body.appendChild(pageDivisi(S.halaman.find(x => x.key === key)));

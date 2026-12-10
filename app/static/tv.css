@@ -314,3 +314,53 @@ html,body{height:100%;background:#20242E;font-family:'DM Sans','DejaVu Sans',Ver
 .papan-metric.progress b{color:var(--gold-d)}
 .papan-metric.close b{color:var(--ok)}
 .papan-pica-rest{flex:1;min-height:30px;display:grid;place-items:center;padding:6px;text-align:center;font-size:8.5px;color:var(--lgrey);border-top:1px dashed #E4DFD2;background:#FCFBF6}
+
+/* Papan: metrik lima status + tabel shift S1/S2/S3/Hari. */
+.papan-metrics{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.papan-metric{padding:5px 2px}
+.papan-metric b{font-size:19px}
+.papan-metric small{font-size:6.8px;letter-spacing:.03em}
+.papan-metric.late b{color:var(--mred)}
+.papan-kpi-head,.papan-kpi-row{grid-template-columns:minmax(0,1fr) repeat(4,34px);gap:2px}
+.papan-kpi-head{padding:0 5px;font-size:6.5px}
+.papan-kpi-head span:not(:first-child){text-align:right}
+.papan-kpi-row{height:34px;padding:0 5px}
+.papan-kpi-name{display:flex;flex-direction:column;gap:1px;min-width:0;line-height:1.1}
+.papan-kpi-name>span{font-size:9.8px;color:var(--dark);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.papan-kpi-name>small{font-size:6.8px;font-weight:700;letter-spacing:.03em;color:var(--lgrey);white-space:nowrap}
+.papan-kpi-value{text-align:right;font-size:11.5px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums;white-space:nowrap}
+.papan-kpi-value.now{background:var(--wb-head);padding:3px 2px;border-radius:2px;color:var(--navy)}
+.papan-kpi-target{font-size:9px}
+
+/* Blok KPI proses untuk divisi yang punya angka proses (Produksi). */
+.papan-proses{border:1px solid #D8D3C6;background:#fff;border-radius:4px;overflow:hidden;flex:0 0 auto}
+.papan-proses-head{height:21px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;background:var(--wb-head);border-bottom:1px solid #D8D3C6}
+.papan-proses-head span{font-size:7px;font-weight:800;letter-spacing:.06em;color:var(--navy)}
+.papan-proses-head small{font-size:6.5px;font-weight:800;letter-spacing:.04em;color:var(--lgrey)}
+.papan-proses-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px}
+.papan-proses-item{background:#F8F7F1;border:1px solid #E6E2D7;border-radius:3px;padding:4px 5px;min-width:0}
+.papan-proses-item .pl{display:block;font-size:7.3px;font-weight:800;letter-spacing:.03em;color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.papan-proses-item .pv{display:block;font-family:'Manrope',sans-serif;font-size:16px;line-height:1.15;color:var(--navy);white-space:nowrap}
+.papan-proses-item .pt{display:block;font-size:6.8px;font-weight:700;color:var(--lgrey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Papan: ringkas kepala layar dan ganti judul ganda dengan total plant. */
+body[data-page="papan"] #head{height:80px;flex-basis:80px;padding-top:10px}
+body[data-page="papan"] .h-legend{display:none}
+body[data-page="papan"] .h-title{font-size:23px}
+body[data-page="papan"] .h-badge{font-size:18px;padding:6px 16px}
+body[data-page="papan"] .h-right{top:10px}
+body[data-page="papan"] .h-date{font-size:16px}
+body[data-page="papan"] .h-shift{font-size:13px;margin-top:4px}
+body[data-page="papan"] .tv-tabs{flex-basis:42px;height:42px}
+.papan-strip{flex-basis:46px;height:46px}
+.papan-totals{display:flex;align-items:center;gap:20px;min-width:0}
+.papan-total{display:flex;flex-direction:column;gap:1px;border-left:2px solid #2E868C;padding-left:9px}
+.papan-total b{font-family:'Manrope',sans-serif;font-size:20px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+.papan-total span{font-size:7.5px;font-weight:800;letter-spacing:.07em;color:#9FB0CA;white-space:nowrap}
+.papan-total.red{border-left-color:#E0B65A}
+.papan-total.red b{color:#F2C96B}
+.papan-att-item b{font-size:17px}
+.papan-pica-row{flex-basis:62px}
+.papan-pica-row small{font-size:8.4px}
+.papan-kpi-name>span{font-size:10px}
+.papan-kpi-value{font-size:12px}
