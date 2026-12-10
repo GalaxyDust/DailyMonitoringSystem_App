@@ -135,8 +135,8 @@ function head() {
   const sub = document.getElementById('h-sub');
   if (key === 'absensi') { badge.textContent = 'LANGKAH 1 · ABSENSI'; badge.style.background = '#2E868C'; sub.textContent = 'DIKERJAKAN SEBELUM DMS'; }
   else if (key === 'papan') { badge.textContent = 'PAPAN HARIAN'; badge.style.background = '#1B2C57'; sub.textContent = 'LIMA PILAR · SATU PANDANGAN'; }
-  else { badge.textContent = h.nama; badge.style.background = h.warna; badge.style.color = key === 'quality' ? '#2B2B28' : '#fff'; sub.textContent = 'RINCIAN DIVISI'; }
-  if (key !== 'quality') badge.style.color = '#fff';
+  else { badge.textContent = h.nama; badge.style.background = '#1B2C57'; sub.textContent = 'RINCIAN DIVISI'; }
+  badge.style.color = '#fff';
   document.getElementById('h-date').textContent = tglID(S.tanggal);
   document.getElementById('h-shift').textContent = S.sesi
     ? `Shift ${S.sesi.shift} · ${S.jam} · sesi ${S.sesi.status}`
@@ -298,10 +298,45 @@ function emptyBlock(h) {
 function pageDivisi(h) {
   const f = document.createDocumentFragment();
   if (h.status !== 'tersinkron') { f.appendChild(emptyBlock(h)); return f; }
+
+  // Samakan bahasa visual dengan Papan Harian: strip total, kartu KPI, kartu kasus.
+  const wrap = el('div', 'divisi');
+  const strip = el('div', 'papan-strip');
+  const judul = el('div', 'papan-strip-title');
+  const nama = el('b', null, h.nama.toUpperCase());
+  nama.style.borderLeft = '3px solid ' + h.warna;
+  nama.style.paddingLeft = '9px';
+  judul.appendChild(nama);
+  const terbuka = h.baris.filter(r => r.status === 'OPEN').length;
+  judul.appendChild(el('span', null, `${h.jumlah} kasus · ${terbuka} open · ${h.kpi.length} indikator KPI`));
+  strip.appendChild(judul);
+  const totals = el('div', 'papan-totals');
+  const hitung = { OPEN: 0, PROGRESS: 0, CLOSE: 0 };
+  h.baris.forEach(r => { if (hitung[r.status] != null) hitung[r.status] += 1; });
+  const nilaiKpi = namaKpi => {
+    const k = h.kpi.find(x => x.item.toLowerCase().startsWith(namaKpi.toLowerCase()));
+    return k ? k.vals[3].v : '—';
+  };
+  [
+    ['OPEN', hitung.OPEN, 'red'],
+    ['PROGRESS', hitung.PROGRESS, ''],
+    ['CLOSE', hitung.CLOSE, ''],
+    ['LEWAT TENGGAT', nilaiKpi('Lewat tenggat'), 'red'],
+    ['PICA', nilaiKpi('PICA completion'), ''],
+  ].forEach(([label, value, tone]) => {
+    const item = el('div', 'papan-total ' + tone);
+    item.appendChild(el('b', null, String(value)));
+    item.appendChild(el('span', null, label));
+    totals.appendChild(item);
+  });
+  strip.appendChild(totals);
+  wrap.appendChild(strip);
+
   const proses = kpiProses(h);
-  if (proses) f.appendChild(proses);
-  f.appendChild(kpiBlock(h));
-  f.appendChild(tableBlock(h).node);
+  if (proses) wrap.appendChild(proses);
+  wrap.appendChild(kpiBlock(h));
+  wrap.appendChild(tableBlock(h).node);
+  f.appendChild(wrap);
   return f;
 }
 
