@@ -5,6 +5,13 @@ import { defineConfig } from 'vite'
 // host + allowedHosts diperlukan untuk preview dan akses dari jaringan.
 export default defineConfig({
   plugins: [react()],
+  // Perangkat plant dan ponsel lama masih memakai Chrome/WebView < 104.
+  // Tanpa target ini, Lightning CSS mengubah media query menjadi sintaks
+  // rentang `(width<=760px)` yang tidak dikenali browser tersebut sehingga
+  // sidebar desktop tetap tampil di layar kecil.
+  build: {
+    target: ['chrome87', 'firefox78', 'safari14', 'edge88'],
+  },
   server: {
     host: true,
     allowedHosts: true,

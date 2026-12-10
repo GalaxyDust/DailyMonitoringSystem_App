@@ -17,6 +17,8 @@ body{font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--soft);c
 h2{font-size:15px;color:var(--navy);margin-bottom:8px}
 .sub{font-size:13px;color:var(--grey);margin-top:7px;line-height:1.55}
 .scope{display:flex;gap:9px;align-items:flex-start;background:#EDF6F5;border-color:#C9E1DF;color:#23575B;font-size:12.5px}
+.scope-ico{width:19px;height:19px;border-radius:50%;background:#D6ECE9;color:#23575B;display:grid;place-items:center;flex:0 0 auto;margin-top:1px}
+.scope-ico svg{width:11px;height:11px}
 .scope b{color:#173F43}
 .counts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:14px}
 .counts div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:8px}
@@ -26,7 +28,8 @@ h2{font-size:15px;color:var(--navy);margin-bottom:8px}
 .field label{font-size:11px;font-weight:800;color:#34445A;text-transform:uppercase;letter-spacing:.05em}
 .field input,.field select{width:100%;min-height:48px;border:1px solid #CBD6E2;border-radius:10px;padding:11px 12px;font:inherit;font-size:16px;background:#fff;color:#1E2430}
 .field input:focus,.field select:focus{outline:3px solid rgba(46,134,140,.18);border-color:var(--teal)}
-#nama{text-transform:uppercase;letter-spacing:.02em}
+#nama:not(:placeholder-shown){text-transform:uppercase;letter-spacing:.02em}
+#nama::placeholder{text-transform:none;letter-spacing:0;font-weight:500}
 .search-wrap{position:relative}
 .suggest{position:absolute;z-index:8;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid #CBD6E2;border-radius:11px;box-shadow:0 12px 28px rgba(20,35,74,.14);max-height:245px;overflow:auto}
 .suggest[hidden]{display:none}
@@ -40,7 +43,9 @@ h2{font-size:15px;color:var(--navy);margin-bottom:8px}
 button.primary{width:100%;min-height:50px;padding:13px;margin-top:14px;border:0;border-radius:11px;background:var(--teal);color:#fff;font-size:15px;font-weight:800;font-family:inherit;cursor:pointer}
 button.primary:not(:disabled):active{transform:translateY(1px)}
 button.primary:disabled{background:#8B93A1;cursor:default}
-button.secondary{width:100%;min-height:46px;padding:11px;margin-top:10px;border:1px solid #CBD6E2;border-radius:10px;background:#fff;color:var(--navy);font-size:13px;font-weight:800;font-family:inherit}
+button.secondary{width:100%;min-height:46px;padding:11px;margin-top:10px;border:1px solid #BFD8D6;border-radius:10px;background:#fff;color:#22666C;font-size:13px;font-weight:800;font-family:inherit;cursor:pointer}
+button.secondary:not(:disabled):hover{background:#F2F9F8}
+button.secondary:disabled{opacity:.55;cursor:default}
 .warn{background:#FBF0D6;border:1px solid #E4CD83;color:var(--gold);border-radius:10px;padding:12px;font-size:12.5px;line-height:1.55}
 .error{display:none;margin-top:11px;padding:11px 12px;border:1px solid #F1C4C4;border-radius:9px;background:#FFF1F1;color:var(--red);font-size:12.5px}
 .success{display:none;margin-top:11px;padding:11px 12px;border:1px solid #BFDEC9;border-radius:9px;background:#EEF8F1;color:#1E6B3A;font-size:12.5px;font-weight:700}
@@ -66,7 +71,7 @@ code{overflow-wrap:anywhere}
 </section>
 
 <div class="card scope">
-  <span>✓</span>
+  <span class="scope-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
   <span><b>Cakupan terkunci di server.</b><br>Perubahan hanya berlaku untuk plant, line, tanggal, dan shift sesi ini. Halaman ini tidak menampilkan daftar nama; saran nama hanya muncul setelah Anda mengetik minimal 2 huruf.</span>
 </div>
 
@@ -86,12 +91,7 @@ code{overflow-wrap:anywhere}
       <label for="bagian">Bagian / departemen</label>
       <select id="bagian" name="bagian" required {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
         <option value="">Pilih bagian…</option>
-        <option value="PRODUKSI">PRODUKSI</option>
-        <option value="QUALITY">QUALITY</option>
-        <option value="SHE">SHE</option>
-        <option value="DELIVERY">DELIVERY</option>
-        <option value="TEKNIK">TEKNIK</option>
-        <option value="UMUM">UMUM</option>
+        {% for b in bagian %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
@@ -123,7 +123,7 @@ code{overflow-wrap:anywhere}
   </div>
   <div class="error" id="galat-konfirmasi" role="alert"></div>
   {% if not sesi.dikonfirmasi_pada %}
-  <button class="primary" id="ok" {% if not total %}disabled{% endif %}>{% if total %}KONFIRMASI KEHADIRAN{% else %}MASTER PEGAWAI BELUM DIISI{% endif %}</button>
+  <button class="secondary" id="ok" {% if not total %}disabled{% endif %}>{% if total %}KONFIRMASI KEHADIRAN{% else %}MASTER PEGAWAI BELUM DIISI{% endif %}</button>
   {% else %}
   <button class="primary" disabled>KEHADIRAN SUDAH DIKONFIRMASI</button>
   {% endif %}

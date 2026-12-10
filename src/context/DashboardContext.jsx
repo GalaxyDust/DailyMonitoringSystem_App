@@ -1,47 +1,35 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { ROLE_ADMIN } from '../constants'
+import { ROLE_ADMIN, tanggalLokal } from '../constants'
 import { useAuth } from './AuthContext'
 
 const DashboardContext = createContext(null)
-
-const today = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 
 export function DashboardProvider({ children }) {
   const { user, demo: demoLingkungan } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
-  // Tautan dapat membawa filter non-sensitif. Plant tidak pernah dibaca dari
-  // URL karena selalu berasal dari sesi server.
+  // Plant hanya dari sesi server; URL membawa filter non-sensitif.
   const urlAwal = useMemo(() => new URLSearchParams(window.location.search), [])
   const tanggalUrl = urlAwal.get('tanggal') || ''
   const tanggalValid = /^\d{4}-\d{2}-\d{2}$/.test(tanggalUrl)
   const shiftUrl = urlAwal.get('shift') || ''
-  // Plant selalu mengikuti sesi server. Tidak ada pilihan "semua plant".
   const [plant, setPlant] = useState(user?.plant || 'Snack')
   const [line, setLine] = useState(urlAwal.get('line') || '*')
-  const [tanggal, setTanggalState] = useState(tanggalValid ? tanggalUrl : today)
+  const [tanggal, setTanggalState] = useState(tanggalValid ? tanggalUrl : tanggalLokal())
   const [tanggalOtomatis, setTanggalOtomatis] = useState(!tanggalValid)
   const [shift, setShift] = useState(['1', '2', '3'].includes(shiftUrl) ? shiftUrl : '*')
   const [demo, setDemo] = useState(Boolean(demoLingkungan))
-  // Status sinkronisasi dipakai bersama oleh chip topbar dan halaman
-  // Sinkronisasi. Revisi mencegah polling memuat ulang data yang tidak berubah.
+  // Revisi mencegah polling memuat ulang data yang tidak berubah.
   const [syncStatus, setSyncStatus] = useState(null)
   const [syncBusy, setSyncBusy] = useState(false)
   const [syncError, setSyncError] = useState('')
   const revisiTerakhir = useRef('')
 
-  // Filter utama ikut tersimpan di URL agar refresh dan tombol Bagikan
-  // menghasilkan tampilan yang sama. Parameter halaman (mis. divisi) dijaga.
+  // Filter ikut tersimpan di URL agar refresh dan tautan Bagikan konsisten.
   useEffect(() => {
-    // Halaman Akses hanya untuk admin. Saat role lain diarahkan keluar,
-    // jangan tulis ulang query pada path lama — replace URL tersebut dapat
-    // memenangkan balapan dengan <Navigate to="/dashboard"> dan menghasilkan
-    // halaman kosong tanpa redirect.
+    // Jangan menulis URL Akses saat role lain sedang diarahkan keluar.
     if (location.pathname.startsWith('/dashboard/akses') && !ROLE_ADMIN.includes(user?.role)) return
     const next = new URLSearchParams(window.location.search)
     if (line && line !== '*') next.set('line', line); else next.delete('line')
@@ -49,17 +37,12 @@ export function DashboardProvider({ children }) {
     if (shift && shift !== '*') next.set('shift', shift); else next.delete('shift')
     if (location.pathname !== '/dashboard/kasus') next.delete('divisi')
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
-    // searchParams sengaja dibaca saat efek berjalan; dependensi filter mencegah
-    // penulisan berulang ketika router menerbitkan objek parameter baru.
+    // searchParams dibaca saat efek berjalan; dependensi filter mencegah loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [line, tanggal, shift, location.pathname, user?.role])
 
-  // Tombol Back/Forward dan tautan eksternal membawa filter melalui URL.
-  // Sinkronkan kembali ke state tanpa membaca plant (selalu dari sesi).
   useEffect(() => {
-    // Parameter yang tidak ada berarti pertahankan konteks. Ini mencegah
-    // menu menuju /dashboard/absensi (tanpa query) menghapus line aktif
-    // sebelum efek penulisan URL sempat menambahkan filter tersebut.
+    // Parameter yang tidak ada berarti pertahankan filter aktif.
     if (searchParams.has('line')) {
       const lineUrl = searchParams.get('line') || '*'
       if (lineUrl !== line) {
@@ -78,14 +61,11 @@ export function DashboardProvider({ children }) {
         setShift(shiftUrlBaru)
       }
     }
-    // searchParams adalah pemicu navigasi. Nilai state dipakai hanya untuk
-    // mencegah penulisan ulang ketika nilainya memang sudah sama.
+    // searchParams memicu sinkronisasi; state hanya untuk mencegah penulisan ulang.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams])
 
-  // Filter tanggal mengikuti hari berjalan selama pengguna belum memilih
-  // tanggal manual. Dashboard yang dibiarkan terbuka melewati tengah malam
-  // tetap menampilkan data hari ini, sama seperti TV.
+  // Tanggal mengikuti hari berjalan sampai pengguna memilih tanggal manual.
   const setTanggal = useCallback((nilai) => {
     setTanggalOtomatis(false)
     setTanggalState(nilai)
@@ -93,13 +73,13 @@ export function DashboardProvider({ children }) {
 
   const kembaliHariIni = useCallback(() => {
     setTanggalOtomatis(true)
-    setTanggalState(today())
+    setTanggalState(tanggalLokal())
   }, [])
 
   useEffect(() => {
     if (!tanggalOtomatis) return undefined
     const cekHari = () => {
-      const hariIni = today()
+      const hariIni = tanggalLokal()
       setTanggalState((lama) => (lama === hariIni ? lama : hariIni))
     }
     const timer = setInterval(cekHari, 30000)
@@ -110,9 +90,7 @@ export function DashboardProvider({ children }) {
     if (user?.plant) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPlant(user.plant)
-      // Jangan mereset line di sini. Saat /api/me selesai, tautan dalam
-      // seperti ?line=Line 9 sudah menjadi state awal. Reset di efek ini
-      // membuat URL langsung berubah menjadi "Semua line".
+      // Jangan reset line: tautan ?line=... sudah menjadi state awal.
     }
   }, [user])
 
@@ -132,7 +110,7 @@ export function DashboardProvider({ children }) {
       const revisi = hasil.revisi || ''
       let berubah = false
       if (revisiTerakhir.current && revisi && revisi !== revisiTerakhir.current) {
-        // Data berubah di luar halaman ini (TV, watcher, atau user lain).
+        // Perubahan dari TV, watcher, atau pengguna lain.
         berubah = true
         window.dispatchEvent(new Event('dms:data-changed'))
       }
@@ -144,8 +122,7 @@ export function DashboardProvider({ children }) {
     }
   }, [plant])
 
-  // Polling ringan 20 dtk + saat tab kembali aktif. TV sendiri memakai 15 dtk,
-  // sehingga kedua layar konvergen tanpa WebSocket.
+  // Polling 20 dtk + saat tab aktif kembali; TV memakai 15 dtk.
   useEffect(() => {
     if (!user) return undefined
     let aktif = true
@@ -173,8 +150,7 @@ export function DashboardProvider({ children }) {
         ...(sumberId ? { sumber_id: sumberId } : {}),
       })
       const status = await muatStatus()
-      // muatStatus sudah menyegarkan saat revisi berubah. Dispatch manual hanya
-      // diperlukan bila status gagal dibaca atau revisi tidak berubah.
+      // Dispatch manual hanya bila status gagal dibaca atau revisi tidak berubah.
       if (!status?.berubah) {
         window.dispatchEvent(new Event('dms:data-changed'))
       }
@@ -188,7 +164,6 @@ export function DashboardProvider({ children }) {
   }, [plant, muatStatus])
 
   const value = useMemo(() => ({
-    // Plant sengaja read-only: hanya sesi server yang dapat menentukannya.
     plant, line, setLine, tanggal, setTanggal, kembaliHariIni, shift, setShift,
     plants, demo, setDemo, filters: { plant, line, tanggal, shift },
     syncStatus, syncBusy, syncError, sinkronkan, muatStatus, canSync,

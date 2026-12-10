@@ -696,8 +696,9 @@ prasyarat, atau QR sebagai akses data divisi. Kontrak prototipe aktif adalah:
 
 - `/api/dashboard/lini` bersumber dari tabel master `lini`, bukan kehadiran baris kasus. Baris
   Excel/upload dengan line di luar master tidak otomatis membuat line baru.
-- Sesi absensi dashboard unik untuk plant + line + tanggal + shift. Filter umum “semua shift”
-  pada halaman absensi dipetakan eksplisit ke Shift 1.
+- Sesi absensi dashboard unik untuk plant + line + tanggal + shift. API tanpa parameter `shift`
+  memakai Shift 1; halaman Absensi tanpa parameter shift memilih shift berjalan
+  (06.00–14.00 Shift 1, 14.00–22.00 Shift 2, 22.00–06.00 Shift 3) lalu menuliskannya ke URL.
 - `GET /api/dashboard/ringkasan` dan `/lini` bersifat baca: tidak membuat sesi dan tidak mengisi
   hadir otomatis. Respons absensi memuat `master_total` untuk membedakan “sesi belum dibuka”
   dari “master pegawai kosong”. `GET /api/dashboard/absensi` untuk satu line memang menyiapkan

@@ -35,14 +35,12 @@ export default function Cases() {
   const [aksiError, setAksiError] = useState('')
   const [sukses, setSukses] = useState('')
 
-  // Tautan pilar dari Ringkasan/KPI harus tetap bekerja saat halaman kasus
-  // sudah terbuka, bukan hanya saat komponen pertama kali dimuat.
+  // Tautan pilar harus tetap bekerja saat halaman kasus sudah terbuka.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setDivisi(divisiUrl) }, [divisiUrl])
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setQ(qUrl) }, [qUrl])
 
-  // Reset halaman saat filter berubah.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setPage(1) }, [plant, line, tanggal, shift, divisi, status, q])
 

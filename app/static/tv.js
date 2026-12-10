@@ -1,11 +1,14 @@
-/* TV DMS — satu divisi per layar (R-80), absensi di awal (R-81), QR satu pintu (R-82).
-   Panggung tetap 1600x900 lalu diskalakan agar tidak ada tumpang tindih di layar apa pun. */
-const PAGES = ['absensi', 'she', 'quality', 'produksi', 'delivery', 'teknik', 'ringkasan'];
+/* Panggung tetap 1600x900, diskalakan mengikuti layar TV. */
+const PAGES = ['absensi', 'papan', 'she', 'quality', 'produksi', 'delivery', 'teknik'];
 const TAB_LABEL = {
-  absensi: 'Absensi', she: 'SHE', quality: 'Quality', produksi: 'Produksi',
-  delivery: 'Delivery', teknik: 'Teknik', ringkasan: 'Ringkasan',
+  absensi: 'Absensi', papan: 'Papan', she: 'SHE', quality: 'Quality',
+  produksi: 'Produksi', delivery: 'Delivery', teknik: 'Teknik',
 };
 const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const BOARD_LABEL = {
+  she: 'SAFETY', quality: 'QUALITY', produksi: 'PRODUCTIVITY',
+  delivery: 'DELIVERY', teknik: 'TECHNIC PERFORMANCE',
+};
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 let S = null, idx = 0, paused = false, timer = null, offline = false;
 let rowPages = {}, konfirmasiBusy = false, syncBusy = false, toastTimer = null;
@@ -15,6 +18,8 @@ const TV_TOKEN = window.DMS_TV_TOKEN || '';
 const tvHeaders = (json = false) => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), 'X-TV-Token': TV_TOKEN });
 
 function el(t, c, txt) { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; }
+// Sel kosong tidak boleh tampil sebagai kotak kosong: pakai tanda hubung.
+function isi(v) { return v == null || String(v).trim() === '' ? '—' : String(v); }
 function tglID(iso) { const d = new Date(iso + 'T00:00:00'); return `${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`; }
 function gridCols(w) { return w.map(x => x + 'fr').join(' '); }
 function labelSumber(s) {
@@ -25,7 +30,7 @@ function labelSumber(s) {
 }
 
 function fit() {
-  const s = Math.min(innerWidth / 1600, (innerHeight - 26) / 900);
+  const s = Math.min(innerWidth / 1600, (innerHeight - 40) / 900);
   document.getElementById('stage').style.transform = `scale(${s})`;
 }
 addEventListener('resize', fit); fit();
@@ -56,8 +61,7 @@ async function load(keepPage, paksa = false) {
       return;
     }
     const baru = await r.json();
-    // Revisi data berubah saat sync/override/absensi. Hanya render ulang bila
-    // memang ada perubahan supaya TV tidak berkedip pada polling rutin.
+    // Render ulang hanya saat revisi berubah agar TV tidak berkedip.
     const berubah = paksa || !S || baru.revisi !== S.revisi;
     S = baru;
     offline = false;
@@ -68,8 +72,7 @@ async function load(keepPage, paksa = false) {
       if (tadiOffline) toast('Koneksi pulih · data terbaru dimuat');
     }
   } catch {
-    // Pertahankan data terakhir, tetapi jangan menyamarkannya sebagai data
-    // terbaru. Polling berikutnya tetap berjalan.
+    // Pertahankan data terakhir, tetapi tandai koneksi sedang terputus.
     offline = true;
     if (S) { if (!tadiOffline) render(); }
     else gagal('Koneksi ke server terputus. TV akan mencoba menghubungkan ulang otomatis.');
@@ -79,11 +82,10 @@ async function load(keepPage, paksa = false) {
 function schedule() {
   clearTimeout(timer);
   if (paused || !S) return;
-  // Absensi adalah gerbang rotasi otomatis. Halaman lain tetap bisa
-  // diperiksa manual dengan tombol panah sebelum konfirmasi.
+  // Rotasi otomatis menunggu konfirmasi absensi.
   if (!S.absensi.dikonfirmasi) return;
   const key = PAGES[idx];
-  const dur = (key === 'absensi' ? 5 : (S.durasi[key] || 25)) * 1000;
+  const dur = (key === 'absensi' ? 5 : key === 'papan' ? 45 : (S.durasi[key] || 25)) * 1000;
   timer = setTimeout(() => {
     const key = PAGES[idx];
     const h = S?.halaman.find(x => x.key === key);
@@ -134,9 +136,9 @@ function head() {
   const badge = document.getElementById('h-badge');
   const sub = document.getElementById('h-sub');
   if (key === 'absensi') { badge.textContent = 'LANGKAH 1 · ABSENSI'; badge.style.background = '#2E868C'; sub.textContent = 'DIKERJAKAN SEBELUM DMS'; }
-  else if (key === 'ringkasan') { badge.textContent = 'RINGKASAN LIMA DIVISI'; badge.style.background = '#1B2C57'; sub.textContent = 'AKHIR PUTARAN'; }
-  else { badge.textContent = h.nama; badge.style.background = h.warna; badge.style.color = key === 'quality' ? '#2B2B28' : '#fff'; sub.textContent = 'SATU DIVISI PER LAYAR'; }
-  if (key !== 'quality') badge.style.color = '#fff';
+  else if (key === 'papan') { badge.textContent = 'PAPAN HARIAN'; badge.style.background = '#1B2C57'; sub.textContent = 'LIMA PILAR · SATU PANDANGAN'; }
+  else { badge.textContent = h.nama; badge.style.background = '#1B2C57'; sub.textContent = 'RINCIAN DIVISI'; }
+  badge.style.color = '#fff';
   document.getElementById('h-date').textContent = tglID(S.tanggal);
   document.getElementById('h-shift').textContent = S.sesi
     ? `Shift ${S.sesi.shift} · ${S.jam} · sesi ${S.sesi.status}`
@@ -178,20 +180,17 @@ function kpiBlock(h) {
   const wrap = el('div', 'kpi');
   const periods = ['Target', 'S1', 'S2', 'S3', 'Harian', 'Minggu', 'Bulan'];
   const cols = '1fr ' + periods.map(() => '96px').join(' ');
-  const hd = el('div', 'kpi-head'); hd.style.gridTemplateColumns = cols; hd.style.background = h.warna;
-  hd.appendChild(el('div', null, S.demo
-    ? 'KPI · dihitung dari log kasus dummy'
-    : 'KPI · dihitung dari log kasus Excel'));
+  const hd = el('div', 'kpi-head'); hd.style.gridTemplateColumns = cols; hd.style.background = 'var(--wb-head)';
+  hd.appendChild(el('div', null, 'INDIKATOR'));
   periods.forEach(p => hd.appendChild(el('div', null, p)));
-  if (h.key === 'quality') hd.style.color = '#2B2B28';
   wrap.appendChild(hd);
   h.kpi.forEach(k => {
     const row = el('div', 'kpi-row'); row.style.gridTemplateColumns = cols;
-    row.appendChild(el('div', 'item', k.item));
-    row.appendChild(el('div', 'tgt', k.target));
+    row.appendChild(el('div', 'item', isi(k.item)));
+    row.appendChild(el('div', 'tgt', isi(k.target)));
     k.vals.forEach((v, i) => {
       const c = el('div', 'val s' + v.st + (i === 3 ? ' now' : ''));
-      c.appendChild(el('span', null, v.v)); row.appendChild(c);
+      c.appendChild(el('span', null, isi(v.v))); row.appendChild(c);
     });
     wrap.appendChild(row);
   });
@@ -228,14 +227,27 @@ function tableBlock(h) {
       if (c.nama === 'Status') cls = 'st-' + r.status;
       else if (['Tgl', 'Tanggal', 'Date', 'Shift', 'LBN', 'PIC', 'Due', 'PO', 'Mesin'].includes(c.nama)) cls = 'blue';
       else if (['Prioritas', 'Umur', 'DT (min)', 'O / R'].includes(c.nama) && !['—', '0', 'Rendah'].includes(r.sel[i])) cls = 'red';
-      const cell = el('div', cls, r.sel[i]);
+      const cell = el('div', cls, isi(r.sel[i]));
       const web = r.overridden ? ` · dikoreksi web${r.override_oleh ? ' oleh ' + r.override_oleh : ''}` : '';
-      cell.title = `${r.sel[i]} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${web}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
+      cell.title = `${isi(r.sel[i])} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${web}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
       if (r.flag && c.nama === 'PIC') cell.className += ' flagged';
       row.appendChild(cell);
     });
     body.appendChild(row);
   });
+  // Slot kosong tetap digambar sebagai baris tabel berisi '—' agar bentuk
+  // tabel tidak berubah dan tidak ada area kosong yang membingungkan.
+  for (let i = rows.length; i < 6; i += 1) {
+    const row = el('div', 'tbl-row kosong');
+    row.style.gridTemplateColumns = cols;
+    h.kolom.forEach(() => row.appendChild(el('div', null, '—')));
+    body.appendChild(row);
+  }
+  if (!h.baris.length) {
+    const catatan = el('div', 'tbl-kosong-note');
+    catatan.textContent = 'Belum ada kasus pada filter ini — menunggu isian berkas divisi.';
+    t.appendChild(catatan);
+  }
   t.appendChild(body);
   return { node: t, rows };
 }
@@ -290,10 +302,45 @@ function emptyBlock(h) {
 function pageDivisi(h) {
   const f = document.createDocumentFragment();
   if (h.status !== 'tersinkron') { f.appendChild(emptyBlock(h)); return f; }
+
+  // Samakan bahasa visual dengan Papan Harian: strip total, kartu KPI, kartu kasus.
+  const wrap = el('div', 'divisi');
+  const strip = el('div', 'papan-strip');
+  const judul = el('div', 'papan-strip-title');
+  const nama = el('b', null, h.nama.toUpperCase());
+  nama.style.borderLeft = '3px solid ' + h.warna;
+  nama.style.paddingLeft = '9px';
+  judul.appendChild(nama);
+  const terbuka = h.baris.filter(r => r.status === 'OPEN').length;
+  judul.appendChild(el('span', null, `${h.jumlah} kasus · ${terbuka} open · ${h.kpi.length} indikator KPI`));
+  strip.appendChild(judul);
+  const totals = el('div', 'papan-totals');
+  const hitung = { OPEN: 0, PROGRESS: 0, CLOSE: 0 };
+  h.baris.forEach(r => { if (hitung[r.status] != null) hitung[r.status] += 1; });
+  const nilaiKpi = namaKpi => {
+    const k = h.kpi.find(x => x.item.toLowerCase().startsWith(namaKpi.toLowerCase()));
+    return k ? k.vals[3].v : '—';
+  };
+  [
+    ['OPEN', hitung.OPEN, 'red'],
+    ['PROGRESS', hitung.PROGRESS, ''],
+    ['CLOSE', hitung.CLOSE, ''],
+    ['LEWAT TENGGAT', nilaiKpi('Lewat tenggat'), 'red'],
+    ['PICA', nilaiKpi('PICA completion'), ''],
+  ].forEach(([label, value, tone]) => {
+    const item = el('div', 'papan-total ' + tone);
+    item.appendChild(el('b', null, String(value)));
+    item.appendChild(el('span', null, label));
+    totals.appendChild(item);
+  });
+  strip.appendChild(totals);
+  wrap.appendChild(strip);
+
   const proses = kpiProses(h);
-  if (proses) f.appendChild(proses);
-  f.appendChild(kpiBlock(h));
-  f.appendChild(tableBlock(h).node);
+  if (proses) wrap.appendChild(proses);
+  wrap.appendChild(kpiBlock(h));
+  wrap.appendChild(tableBlock(h).node);
+  f.appendChild(wrap);
   return f;
 }
 
@@ -334,14 +381,27 @@ function pageAbsensi() {
   sum.appendChild(bar);
   left.appendChild(sum);
 
-  // Layar TV adalah perangkat bersama. Jangan pernah merender nama pegawai di
-  // sini: daftar nama hanya dibuka pada dashboard Admin/PDCA dan TL. TV tetap
-  // menampilkan QR sesi + angka agregat agar leader bisa mengawasi kehadiran
-  // tanpa membocorkan identitas ke semua orang yang lewat.
+  // TV adalah layar bersama: jangan pernah merender nama pegawai di sini.
   const privasi = el('div', 'abs-private');
-  privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA DILINDUNGI'));
+  const ikonPrivasi = el('div', 'lock-ico');
+  ikonPrivasi.setAttribute('aria-hidden', 'true');
+  ikonPrivasi.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1"/></svg>';
+  privasi.appendChild(ikonPrivasi);
+  privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA TIDAK DITAMPILKAN'));
   privasi.appendChild(el('p', null, 'Layar TV hanya menampilkan QR dan ringkasan angka. Daftar nama hari ini dapat dibuka oleh Admin/PDCA dan TL melalui dashboard pada menu Absensi & Sesi.'));
   privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${S.label_line || S.line}`));
+  const fakta = el('div', 'abs-facts');
+  [
+    ['QR sesi', 'Satu QR untuk absen dan masuk DMS'],
+    ['Angka agregat', 'Hadir, sakit, izin, alpa per shift'],
+    ['Tanpa nama', 'Identitas hanya di dashboard berizin'],
+  ].forEach(([judul, isi]) => {
+    const item = el('div', 'abs-fact');
+    item.appendChild(el('b', null, judul));
+    item.appendChild(el('span', null, isi));
+    fakta.appendChild(item);
+  });
+  privasi.appendChild(fakta);
   if (!a.total) {
     privasi.appendChild(el('div', 'warn', `Master pegawai untuk ${S.plant} · ${S.label_line || S.line} belum diisi. Lengkapi master pegawai agar QR absensi dapat digunakan.`));
   }
@@ -354,7 +414,6 @@ function pageAbsensi() {
   right.appendChild(el('div', 'hd', qrBuka ? 'SATU PINTU · QR SESI' : 'QR DITUTUP'));
   const inside = el('div', 'in');
   if (!qrBuka) {
-    // QR sengaja tidak dirender setelah jadwal DMS atau untuk sesi historis.
     const batas = S.sesi.qr_expires_at ? S.sesi.qr_expires_at.slice(11, 16) : 'jadwal shift';
     inside.appendChild(el('div', 'u', sesiHariIni ? `QR absensi ditutup pukul ${batas}` : 'QR hanya berlaku pada tanggal sesi'));
     inside.appendChild(el('div', 'v', sesiHariIni
@@ -408,22 +467,253 @@ function pageAbsensi() {
   return w;
 }
 
+
+function waktuPendek(iso) {
+  return iso ? String(iso).slice(11, 16).replace(':', '.') : '—';
+}
+
+function persenPapan(nilai) {
+  if (nilai == null || nilai === '' || nilai === '—') return '—';
+  const n = Number(String(nilai).replace(',', '.'));
+  if (!Number.isFinite(n)) return '—';
+  return Math.round((Math.abs(n) <= 1.5 ? n * 100 : n)) + '%';
+}
+
+function pagePapan() {
+  const board = el('div', 'papan');
+  const ringByKey = Object.fromEntries((S.ringkasan || []).map(r => [r.key, r]));
+
+  // Strip atas: identitas papan + kehadiran. Angka agregat saja, tanpa nama.
+  const strip = el('div', 'papan-strip');
+  const totalKasus = (S.ringkasan || []).reduce((a, r) => a + (Number(r.jumlah) || 0), 0);
+  const totalOpen = (S.ringkasan || []).reduce((a, r) => a + (Number(String(r.open).replace(',', '.')) || 0), 0);
+  const totalLewat = (S.ringkasan || []).reduce((a, r) => a + (Number(String(r.lewat).replace(',', '.')) || 0), 0);
+  const totals = el('div', 'papan-totals');
+  [['KASUS HARI INI', totalKasus, ''], ['OPEN', totalOpen, 'red'], ['LEWAT TENGGAT', totalLewat, 'red']].forEach(([label, value, tone]) => {
+    const item = el('div', 'papan-total ' + tone);
+    item.appendChild(el('b', null, String(value)));
+    item.appendChild(el('span', null, label));
+    totals.appendChild(item);
+  });
+  strip.appendChild(totals);
+
+  const abs = S.absensi || { hitung: {}, total: 0 };
+  const hit = abs.hitung || {};
+  const absen = el('div', 'papan-attendance');
+  if (S.sesi) {
+    [['HADIR', `${hit.hadir || 0}/${abs.total}`, 'ok'],
+     ['SAKIT', hit.sakit || 0, 'warn'],
+     ['IZIN', hit.izin || 0, 'warn'],
+     ['ALPA', hit.alpa || 0, 'bad'],
+     ['TERLAMBAT', hit.terlambat || 0, 'late'],
+     ['BELUM PASTI', hit['belum pasti'] || 0, 'muted']].forEach(([label, value, tone]) => {
+      const item = el('div', 'papan-att-item ' + tone);
+      item.appendChild(el('small', null, label));
+      item.appendChild(el('b', null, String(value)));
+      absen.appendChild(item);
+    });
+    const status = el('div', 'papan-att-state' + (abs.dikonfirmasi ? ' ok' : ''));
+    status.textContent = abs.dikonfirmasi ? 'ABSENSI TERKONFIRMASI' : 'ABSENSI BELUM KONFIRMASI';
+    absen.appendChild(status);
+  } else {
+    absen.appendChild(el('div', 'papan-att-empty', 'Pilih satu line untuk membuka absensi'));
+  }
+  strip.appendChild(absen);
+  board.appendChild(strip);
+
+  const cols = el('div', 'papan-cols');
+  (S.halaman || []).forEach(h => {
+    const r = ringByKey[h.key] || {};
+    const col = el('section', 'papan-col');
+    col.style.setProperty('--pillar', h.warna || '#1B2C57');
+    col.classList.add('papan-status-' + h.status, 'papan-' + h.key);
+
+    const head = el('div', 'papan-col-head');
+    head.appendChild(el('b', null, BOARD_LABEL[h.key] || String(h.nama || h.key).split(' / ')[0]));
+    head.appendChild(el('span', 'papan-col-status', h.status === 'tersinkron'
+      ? 'TERSINKRON'
+      : (h.status || 'belum_diisi').replace(/_/g, ' ').toUpperCase()));
+    col.appendChild(head);
+
+    const body = el('div', 'papan-col-body');
+    const barisKasus = h.baris || [];
+    const jumlahKasus = Number(r.jumlah ?? h.jumlah ?? barisKasus.length) || 0;
+    const hitungStatus = (status) => barisKasus.filter(x => x.status === status).length;
+    const metrics = el('div', 'papan-metrics');
+    [['OPEN', hitungStatus('OPEN'), 'open'],
+     ['PROGRESS', hitungStatus('PROGRESS'), 'progress'],
+     ['CLOSE', hitungStatus('CLOSE'), 'close'],
+     ['LEWAT', Number(String(r.lewat ?? 0).replace(',', '.')) || 0, 'late'],
+     ['PICA', jumlahKasus ? persenPapan(r.completion) : '—', 'pica']].forEach(([label, value, tone]) => {
+      const item = el('div', 'papan-metric ' + tone);
+      item.appendChild(el('b', null, String(value)));
+      item.appendChild(el('small', null, label));
+      metrics.appendChild(item);
+    });
+    body.appendChild(metrics);
+
+    if (h.status !== 'tersinkron') {
+      const kosong = el('div', 'papan-col-empty');
+      kosong.appendChild(el('b', null, h.status === 'menunggu_berkas' ? 'MENUNGGU BERKAS' : 'BELUM ADA ISIAN'));
+      kosong.appendChild(el('span', null, h.pesan || 'Halaman ini tetap tampil sampai berkas masuk.'));
+      body.appendChild(kosong);
+    } else {
+      // Divisi dengan blok KPI proses (mis. Produksi) memakai angka proses
+      // workbook; divisi lain memakai tabel shift S1/S2/S3/Hari.
+      if ((h.proses || []).length) {
+        const proses = el('div', 'papan-proses');
+        const pHead = el('div', 'papan-proses-head');
+        pHead.appendChild(el('span', null, 'KPI PROSES'));
+        pHead.appendChild(el('small', null, 'AKTUAL / TARGET'));
+        proses.appendChild(pHead);
+        const pGrid = el('div', 'papan-proses-grid');
+        h.proses.slice(0, 4).forEach(item => {
+          const card = el('div', 'papan-proses-item');
+          card.appendChild(el('span', 'pl', item.label));
+          card.appendChild(el('b', 'pv', angkaProses(item.real != null ? item.real : item.target, item.satuan)));
+          card.appendChild(el('small', 'pt', item.target != null ? `target ${angkaProses(item.target, item.satuan)}` : 'target belum diisi'));
+          pGrid.appendChild(card);
+        });
+        proses.appendChild(pGrid);
+        body.appendChild(proses);
+      } else {
+        const kpi = el('div', 'papan-kpi');
+        const kpiHead = el('div', 'papan-kpi-head');
+        kpiHead.appendChild(el('span', null, 'INDIKATOR'));
+        ['S1', 'S2', 'S3', 'HARI'].forEach(label => kpiHead.appendChild(el('span', null, label)));
+        kpi.appendChild(kpiHead);
+        (h.kpi || []).slice(0, 5).forEach(k => {
+          const row = el('div', 'papan-kpi-row');
+          const name = el('div', 'papan-kpi-name');
+          name.appendChild(el('span', null, isi(k.item)));
+          name.appendChild(el('small', null, `TGT ${isi(k.target)}`));
+          row.appendChild(name);
+          [0, 1, 2, 3].forEach((i) => {
+            const val = Array.isArray(k.vals) && k.vals[i] ? k.vals[i] : { v: '—', st: 3 };
+            const cell = el('b', 'papan-kpi-value s' + (val.st ?? 3) + (i === 3 ? ' now' : ''), isi(val.v));
+            row.appendChild(cell);
+          });
+          kpi.appendChild(row);
+        });
+        if (!(h.kpi || []).length) {
+          kpi.appendChild(el('div', 'papan-kpi-empty', 'Belum ada indikator pada workbook ini.'));
+        }
+        body.appendChild(kpi);
+      }
+
+      const terbuka = barisKasus.filter(x => x.status !== 'CLOSE');
+      const pica = el('div', 'papan-pica');
+      const picaHead = el('div', 'papan-pica-head');
+      picaHead.appendChild(el('span', null, `PICA · ${jumlahKasus} KASUS`));
+      picaHead.appendChild(el('b', null, `${terbuka.length} terbuka`));
+      pica.appendChild(picaHead);
+      const iProblem = (h.kolom || []).findIndex(c => /problem|masalah|temuan|issue/i.test(c.nama));
+      const iPic = (h.kolom || []).findIndex(c => /^pic$/i.test(c.nama));
+      const iDue = (h.kolom || []).findIndex(c => /due|tenggat|target selesai/i.test(c.nama));
+      const infoPola = {
+        she: /area|kat\. safety/i,
+        quality: /category|prioritas/i,
+        produksi: /dt \(min\)|downtime/i,
+        delivery: /plan vs real|plan\/real/i,
+        teknik: /mesin|work order/i,
+      }[h.key];
+      const iInfo = infoPola ? (h.kolom || []).findIndex(c => infoPola.test(c.nama)) : -1;
+      terbuka.slice(0, 3).forEach(row => {
+        const item = el('div', 'papan-pica-row');
+        const top = el('div', 'papan-pica-top');
+        const problem = iProblem >= 0 ? isi(row.sel[iProblem]) : isi(row.sel.find((v, i) => i > 0));
+        top.appendChild(el('b', null, problem));
+        top.appendChild(el('i', 'papan-pill st-' + row.status, row.status));
+        item.appendChild(top);
+        const pic = iPic >= 0 ? row.sel[iPic] : '';
+        const due = iDue >= 0 ? row.sel[iDue] : '';
+        const info = iInfo >= 0 ? row.sel[iInfo] : '';
+        const meta = [];
+        if (info && info !== '—') meta.push(h.key === 'produksi' ? `DT ${info} mnt` : info);
+        if (pic && pic !== '—') meta.push(`PIC ${pic}`);
+        if (due && due !== '—') meta.push(`due ${due}`);
+        item.appendChild(el('small', null, meta.length ? meta.join(' · ') : 'PIC dan tenggat belum diisi'));
+        pica.appendChild(item);
+      });
+      if (!terbuka.length) {
+        pica.appendChild(el('div', 'papan-pica-empty', 'Tidak ada PICA terbuka.'));
+      } else if (terbuka.length < 3) {
+        pica.appendChild(el('div', 'papan-pica-rest', 'Tidak ada PICA terbuka lain pada filter ini.'));
+      }
+      const completion = Math.max(0, Math.min(100, Math.round((Number(String(r.completion ?? 0).replace(',', '.')) || 0) * (Number(String(r.completion ?? 0).replace(',', '.')) <= 1.5 ? 100 : 1))));
+      const progress = el('div', 'papan-progress');
+      const label = el('div', 'papan-progress-label');
+      label.appendChild(el('span', null, 'PICA COMPLETION'));
+      label.appendChild(el('b', null, jumlahKasus ? completion + '%' : '—'));
+      progress.appendChild(label);
+      const track = el('div', 'papan-progress-track');
+      const fill = el('i');
+      fill.style.width = (jumlahKasus ? completion : 0) + '%';
+      track.appendChild(fill);
+      track.appendChild(el('em'));
+      progress.appendChild(track);
+      pica.appendChild(progress);
+      body.appendChild(pica);
+    }
+
+    const foot = el('div', 'papan-col-foot');
+    foot.appendChild(el('span', null, h.status === 'tersinkron' ? 'SUMBER EXCEL' : 'SUMBER BELUM SIAP'));
+    foot.appendChild(el('span', null, `SYNC ${waktuPendek(h.sinkron_terakhir)}`));
+    body.appendChild(foot);
+    col.appendChild(body);
+    cols.appendChild(col);
+  });
+  board.appendChild(cols);
+  return board;
+}
+
 function pageRingkasan() {
   const f = document.createDocumentFragment();
   const g = el('div', 'ring');
-  S.ringkasan.forEach(r => {
+  const angka = (v) => Number(String(v ?? 0).replace(',', '.')) || 0;
+  const semuaSinkron = S.ringkasan.every(r => r.status === 'tersinkron');
+  const totalJumlah = S.ringkasan.reduce((a, r) => a + angka(r.jumlah), 0);
+  const totalOpen = S.ringkasan.reduce((a, r) => a + angka(r.open), 0);
+  const totalLewat = S.ringkasan.reduce((a, r) => a + angka(r.lewat), 0);
+  const bobot = S.ringkasan.reduce((a, r) => a + angka(r.completion) * angka(r.jumlah), 0);
+  const totalPersen = totalJumlah ? Math.round(bobot / totalJumlah * 100) : 0;
+  const total = {
+    key: 'total', nama: S.line && S.line !== '*' ? 'TOTAL LINE' : 'TOTAL PLANT', warna: '#1B2C57',
+    status: semuaSinkron ? 'tersinkron' : 'belum_tersinkron',
+    jumlah: totalJumlah, open: totalOpen, lewat: totalLewat,
+    completion: (totalPersen / 100).toFixed(2).replace('.', ','),
+    keterangan: semuaSinkron ? 'gabungan lima divisi' : 'sebagian belum tersinkron',
+  };
+
+  [...S.ringkasan, total].forEach(r => {
     const c = el('div', 'rcard');
     const h = el('div', 'rh', r.nama.split(' / ')[0]); h.style.background = r.warna;
     if (r.key === 'quality') h.style.color = '#2B2B28';
     c.appendChild(h);
     const b = el('div', 'rb');
-    b.appendChild(el('div', 'num', r.status === 'tersinkron' ? String(r.jumlah) : '—'));
-    b.appendChild(el('div', 'cap', 'kasus tanggal ini'));
-    [['Open', r.open], ['Completion', r.completion], ['Lewat tenggat', r.lewat]].forEach(([k, v]) => {
+    const sinkron = r.status === 'tersinkron';
+    const rasio = angka(r.completion);
+    const persen = Math.round(rasio * 100);
+    b.appendChild(el('div', 'num', sinkron ? String(r.jumlah) : '—'));
+    b.appendChild(el('div', 'cap', r.key === 'total' ? 'kasus lima divisi' : 'kasus tanggal ini'));
+    const comp = el('div', 'comp');
+    const cl = el('div', 'cl');
+    cl.appendChild(el('span', null, 'PICA completion'));
+    cl.appendChild(el('b', null, sinkron ? `${persen}%` : '—'));
+    comp.appendChild(cl);
+    const track = el('div', 'track');
+    const fill = el('i');
+    fill.style.width = sinkron ? `${Math.min(100, persen)}%` : '0%';
+    fill.style.background = persen >= 80 ? 'var(--ok)' : 'var(--gold-d)';
+    track.appendChild(fill);
+    const target = el('em'); target.title = 'Target 80%'; track.appendChild(target);
+    comp.appendChild(track);
+    b.appendChild(comp);
+    [['Open', r.open], ['Lewat tenggat', r.lewat]].forEach(([k, v]) => {
       const kv = el('div', 'kv'); kv.appendChild(el('span', null, k)); kv.appendChild(el('b', null, v)); b.appendChild(kv);
     });
     c.appendChild(b);
-    const st = el('div', 'stt', r.status.replace(/_/g, ' '));
+    const st = el('div', 'stt', r.keterangan || r.status.replace(/_/g, ' '));
     st.style.color = r.status === 'tersinkron' ? '#1E6B3A' : (r.status === 'belum_tersinkron' ? '#B02F2F' : '#8A6C10');
     c.appendChild(st);
     g.appendChild(c);
@@ -445,8 +735,9 @@ function render() {
   const body = document.getElementById('body');
   body.innerHTML = '';
   const key = PAGES[idx];
+  document.body.dataset.page = key;
   if (key === 'absensi') body.appendChild(pageAbsensi());
-  else if (key === 'ringkasan') body.appendChild(pageRingkasan());
+  else if (key === 'papan') body.appendChild(pagePapan());
   else body.appendChild(pageDivisi(S.halaman.find(x => x.key === key)));
   foot();
   if (fokusTab) {

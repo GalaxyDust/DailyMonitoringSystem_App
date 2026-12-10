@@ -1,11 +1,4 @@
-/**
- * Konstanta bersama — FRONTEND_STRUCTURE.md §4.2.
- *
- * Semua warna diambil dari token brief §9.1. Tidak boleh di-hardcode
- * di komponen lain (§9.3 butir 10).
- */
-
-/** Palet brief §9.1 — dipakai halaman yang butuh nilai warna langsung. */
+// Palet bersama: jangan menulis kode warna langsung di komponen.
 export const WARNA = {
   navy: '#1B2C57',
   navy2: '#16224A',
@@ -24,10 +17,7 @@ export const WARNA = {
   green: '#1E6B3A',
 }
 
-/**
- * Lima pilar, urut seperti backend (SHE → Teknik).
- * Warna WAJIB sama dengan `dms_core.DIVISI`.
- */
+// Urutan dan warna pilar harus sama dengan `dms_core.DIVISI`.
 export const PILARS = [
   { key: 'she', nama: 'SHE / SAFETY', short: 'SHE', nomor: '01', warna: '#B02F2F', teksGelap: false },
   { key: 'quality', nama: 'QUALITY', short: 'QUALITY', nomor: '02', warna: '#D7B32A', teksGelap: true },
@@ -38,11 +28,7 @@ export const PILARS = [
 
 export const PILAR_KEYS = PILARS.map((p) => p.key)
 
-/**
- * Empat plant — §4.2.
- * Dairy ikut didaftarkan tapi belum punya berkas (rollout ke-4),
- * jadi halamannya tampil "menunggu berkas" — bukan nol karangan.
- */
+// Dairy terdaftar tanpa berkas, jadi tampil "menunggu berkas".
 export const PLANTS = [
   { kode: 'Snack', label: 'SNACK', panjang: 'Snack Plant' },
   { kode: 'EP', label: 'EP', panjang: 'EP Plant' },
@@ -50,10 +36,7 @@ export const PLANTS = [
   { kode: 'Dairy', label: 'DAIRY', panjang: 'Dairy Plant' },
 ]
 
-/**
- * Empat status halaman divisi.
- * "belum diisi" ≠ "belum tersinkron" (Status Berkas Jujur).
- */
+// "belum diisi" berbeda dari "belum tersinkron".
 export const STATUS_HALAMAN = {
   tersinkron: { label: 'tersinkron', kelas: 'ok' },
   belum_diisi: { label: 'belum diisi', kelas: 'warn' },
@@ -61,21 +44,30 @@ export const STATUS_HALAMAN = {
   menunggu_berkas: { label: 'menunggu berkas', kelas: 'warn' },
 }
 
-/** Status kasus di tabel divisi. */
 export const STATUS_KASUS = {
   OPEN: { label: 'OPEN', kelas: 'open' },
   PROGRESS: { label: 'PROGRESS', kelas: 'progress' },
   CLOSE: { label: 'CLOSE', kelas: 'close' },
 }
 
-/** Role interim v1 (A-02). */
 export const ROLES = { TV: 'tv', ADMIN: 'admin', PDCA: 'pdca', TL: 'tl' }
 
-/** Hanya dua role ini yang boleh melihat /dashboard (A-02). */
+// Hanya PDCA dan TL yang boleh melihat /dashboard.
 export const ROLE_DASHBOARD = [ROLES.PDCA, ROLES.TL]
 
-/** Admin adalah PDCA. Akun admin lama tetap kompatibel, tetapi PDCA memegang
- * seluruh kemampuan administrasi plant. */
+// Admin lama tetap kompatibel; PDCA memegang administrasi plant.
 export const ROLE_ADMIN = [ROLES.ADMIN, ROLES.PDCA]
 
 export const ROLE_LABEL = { tv: 'TV Device', admin: 'Admin lama', pdca: 'PDCA (Admin)', tl: 'TL' }
+
+export function tanggalLokal(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+// Shift awal halaman absensi; batas QR tetap ditentukan server.
+export function shiftBerjalan(date = new Date()) {
+  const jam = date.getHours() + date.getMinutes() / 60
+  if (jam >= 6 && jam < 14) return '1'
+  if (jam >= 14 && jam < 22) return '2'
+  return '3'
+}

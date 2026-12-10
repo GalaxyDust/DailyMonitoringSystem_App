@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList,
-  Clock3, Database, Gauge, LockKeyhole, RefreshCw, Timer, Users,
+  AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardList,
+  Clock3, Database, LockKeyhole, Timer, Users,
 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
@@ -12,7 +12,7 @@ import FilterBar from '../../components/dashboard/FilterBar'
 import { CompletionChart, DowntimeChart, StatusPilarChart, TrendChart } from '../../components/dashboard/Charts'
 import {
   Card, DemoBanner, EmptyState, ErrorState, formatDate, formatDateTime,
-  KpiCard, Loading, pct, SourceBadge, StatusBadge,
+  KpiCard, Loading, PageHeader, pct, SourceBadge, StatusBadge,
 } from '../../components/dashboard/ui'
 
 export default function Overview() {
@@ -37,23 +37,17 @@ export default function Overview() {
 
   return (
     <>
-      <section className="ds-overview-hero">
-        <div className="ds-overview-hero-copy">
-          <span className="ds-page-eyebrow">RINGKASAN OPERASIONAL · {plant.toUpperCase()}</span>
-          <h1>Ringkasan plant {plant}</h1>
-          <p>Status kasus, tindak lanjut PICA, dan kehadiran untuk tanggal dan shift yang sedang dipilih.</p>
-          <div className="ds-overview-meta">
-            <span><CalendarDays size={14} /> {formatDate(tanggal)}</span>
-            <span><Clock3 size={14} /> Shift {shift}</span>
-            <span><Database size={14} /> {data.sinkron.jumlah_sumber} sumber terdaftar</span>
-            <span><RefreshCw size={14} /> Sinkron {formatDateTime(data.sinkron.terakhir)}</span>
-          </div>
-        </div>
-        <div className="ds-overview-actions">
-          <Link className="ds-btn ds-btn-primary" to="/dashboard/absensi"><ClipboardCheck size={15} /> Absensi &amp; QR</Link>
-          <Link className="ds-btn ds-btn-secondary" to="/dashboard/kpi"><Gauge size={15} /> KPI harian <ArrowRight size={15} /></Link>
-        </div>
-      </section>
+      <PageHeader
+        eyebrow={`RINGKASAN OPERASIONAL · ${plant.toUpperCase()}`}
+        title={`Ringkasan plant ${plant}`}
+        description="Status kasus, tindak lanjut PICA, dan kehadiran pada filter yang sedang dipilih."
+        meta={<>
+          <span><CalendarDays size={14} /> {formatDate(tanggal)}</span>
+          <span><Clock3 size={14} /> Shift {shift === '*' ? 'semua' : shift}</span>
+          <span><Database size={14} /> {data.sinkron.jumlah_sumber} sumber terdaftar</span>
+          <span>Sinkron {formatDateTime(data.sinkron.terakhir)}</span>
+        </>}
+      />
 
       <FilterBar onRefresh={reload} loading={loading} />
       {data.demo && <DemoBanner />}
@@ -101,8 +95,8 @@ export default function Overview() {
         />
       </div>
 
-      <div className="ds-chart-grid">
-        <Card className="ds-chart-card ds-span-2">
+      <div className="ds-chart-grid ds-chart-grid-even">
+        <Card className="ds-chart-card">
           <div className="ds-card-head">
             <div><h2>Tren kasus & penyelesaian</h2><p>Tujuh hari sampai tanggal terpilih</p></div>
             <span className="ds-chart-chip">7 hari</span>

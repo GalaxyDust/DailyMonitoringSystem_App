@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarDays, ChevronDown, ListFilter, LockKeyhole, RefreshCw } from 'lucide-react'
-import { PLANTS } from '../../constants'
+import { PLANTS, shiftBerjalan, tanggalLokal } from '../../constants'
 import { useDashboard } from '../../context/DashboardContext'
 import { api } from '../../api/client'
 import { CopyButton } from './ui'
@@ -15,11 +15,14 @@ export default function FilterBar({
   onRefresh, loading, showLine = true, showDate = true, showShift = true,
   sessionShift = false,
 }) {
-  const { plant, line, setLine, tanggal, setTanggal, kembaliHariIni, shift, setShift, plants, demo } = useDashboard()
+  const { plant, line, setLine, tanggal, setTanggal, kembaliHariIni, shift, setShift, plants } = useDashboard()
   const [lineOptions, setLineOptions] = useState([])
   const [lineLoading, setLineLoading] = useState(true)
   const [tanggalData, setTanggalData] = useState([])
-  const plantLabel = PLANTS.find((item) => item.kode === plant)?.panjang || plant
+  const sekarang = new Date()
+  const shiftTampil = sessionShift && shift === '*'
+    ? (tanggal === tanggalLokal(sekarang) ? shiftBerjalan(sekarang) : '1')
+    : shift
 
   useEffect(() => {
     if (!showLine) return undefined
@@ -45,8 +48,7 @@ export default function FilterBar({
   }, [plant, line, showDate])
 
   useEffect(() => {
-    // Tautan lama/salah line jangan menyisakan seluruh halaman dalam status
-    // galat. Setelah master selesai dimuat, kembali ke "Semua line".
+    // Line yang tidak ada di master dikembalikan ke "Semua line".
     if (!lineLoading && line !== '*' && lineOptions.length && !lineOptions.includes(line)) {
       setLine('*')
     }
@@ -54,7 +56,7 @@ export default function FilterBar({
 
   return (
     <div className="ds-filters" aria-label="Filter data dashboard">
-      <div className="ds-filter-title"><ListFilter size={16} /><span>Filter tampilan</span></div>
+      <div className="ds-filter-title"><ListFilter size={16} /><span>Filter</span></div>
       <label className="ds-filter-plant">
         <span>Ruang plant</span>
         <div className="ds-select-wrap ds-plant-locked">
@@ -84,8 +86,6 @@ export default function FilterBar({
             type="date"
             value={tanggal}
             onChange={(e) => {
-              // Input tanggal yang dikosongkan jangan membuat filter tampil
-              // kosong sementara API diam-diam memakai hari ini.
               if (e.target.value) { setTanggal(e.target.value); return }
               const d = new Date()
               setTanggal(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
@@ -97,7 +97,7 @@ export default function FilterBar({
       {showShift && <label>
         <span>{sessionShift ? 'Shift sesi' : 'Shift'}</span>
         <div className="ds-select-wrap">
-          <select value={sessionShift && shift === '*' ? '1' : shift} onChange={(e) => setShift(e.target.value)}>
+          <select value={shiftTampil} onChange={(e) => setShift(e.target.value)}>
             {!sessionShift && <option value="*">Semua shift</option>}
             <option value="1">Shift 1</option>
             <option value="2">Shift 2</option>
@@ -106,29 +106,29 @@ export default function FilterBar({
           <ChevronDown size={15} />
         </div>
       </label>}
-      {showDate && (
-        <button className="ds-refresh" onClick={kembaliHariIni} title="Kembali ke tanggal hari ini">
-          <CalendarDays size={15} /><span>Hari ini</span>
-        </button>
-      )}
-      {showDate && tanggalData[0] && tanggalData[0] !== tanggal && (
-        <button
-          className="ds-refresh ds-date-available"
-          onClick={() => setTanggal(tanggalData[0])}
-          title={`Buka tanggal terbaru yang memiliki data: ${formatTanggal(tanggalData[0])}`}
-        >
-          <CalendarDays size={15} /><span>Data terakhir</span>
-        </button>
-      )}
-      {onRefresh && (
-        <button className="ds-refresh" onClick={onRefresh} disabled={loading} title="Muat ulang data">
-          <RefreshCw size={15} className={loading ? 'spin' : ''} />
-          <span>{loading ? 'Memuat…' : 'Refresh'}</span>
-        </button>
-      )}
-      <CopyButton value={window.location.href} label="Bagikan tampilan" />
-      {demo && <span className="ds-filter-demo">MODE DUMMY</span>}
-      <span className="ds-filter-scope" title="Plant mengikuti sesi login">{plantLabel} · akses terkunci</span>
+      <div className="ds-filter-actions">
+        {showDate && (
+          <button className="ds-refresh" onClick={kembaliHariIni} title="Kembali ke tanggal hari ini">
+            <CalendarDays size={15} /><span>Hari ini</span>
+          </button>
+        )}
+        {showDate && tanggalData[0] && tanggalData[0] !== tanggal && (
+          <button
+            className="ds-refresh ds-date-available"
+            onClick={() => setTanggal(tanggalData[0])}
+            title={`Buka tanggal terbaru yang memiliki data: ${formatTanggal(tanggalData[0])}`}
+          >
+            <CalendarDays size={15} /><span>Data terakhir</span>
+          </button>
+        )}
+        {onRefresh && (
+          <button className="ds-refresh" onClick={onRefresh} disabled={loading} title="Muat ulang data">
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            <span>{loading ? 'Memuat…' : 'Refresh'}</span>
+          </button>
+        )}
+        <CopyButton value={window.location.href} label="Bagikan tampilan" />
+      </div>
     </div>
   )
 }

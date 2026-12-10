@@ -233,10 +233,14 @@ select:focus-visible, textarea:focus-visible {
 .ds-content { max-width: 1580px; padding: 30px 32px 56px; }
 
 /* ── Tipografi halaman dan tombol ──────────────────────────────────────── */
-.ds-page-head { align-items: flex-start; margin-bottom: 23px; }
+.ds-page-head { align-items: flex-start; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #e3e9f0; }
+.ds-page-heading { min-width: 0; }
 .ds-page-head h1 { margin-bottom: 7px; color: #152647; font-size: 28px; font-weight: 800; letter-spacing: -.035em; }
 .ds-page-head p { max-width: 740px; font-size: 12.5px; line-height: 1.65; }
 .ds-page-actions { flex-wrap: wrap; padding-top: 4px; }
+.ds-page-meta { display: flex; flex-wrap: wrap; gap: 7px 16px; margin-top: 13px; }
+.ds-page-meta span { display: inline-flex; align-items: center; gap: 6px; color: #657687; font-size: 9.5px; }
+.ds-page-meta svg { color: var(--ui-teal-dark); }
 
 .ds-btn {
   min-height: 38px;
@@ -268,7 +272,7 @@ select:focus-visible, textarea:focus-visible {
 /* ── Filter ────────────────────────────────────────────────────────────── */
 .ds-filters {
   align-items: flex-end;
-  gap: 12px;
+  gap: 10px;
   padding: 14px 16px;
   margin-bottom: 18px;
   background: #fff;
@@ -292,7 +296,7 @@ select:focus-visible, textarea:focus-visible {
 .ds-select-wrap select:hover, .ds-date-wrap:hover { background: #fff; border-color: #b8c7d7; }
 .ds-select-wrap select:focus, .ds-date-wrap:focus-within { border-color: var(--ui-teal); box-shadow: 0 0 0 3px rgba(43, 127, 131, .1); }
 .ds-date-wrap input { font-size: 11.5px; }
-.ds-refresh { min-height: 37px; padding: 9px 13px; background: #eaf3f3; border: 1px solid #d5e7e7; border-radius: 8px; }
+.ds-refresh { min-height: 37px; padding: 9px 13px; background: #eaf3f3; border: 1px solid #d5e7e7; border-radius: 8px; white-space: nowrap; }
 .ds-refresh:hover { background: #deeded; border-color: #bcd7d7; }
 .ds-plant-locked select { color: #183b5b; background: #f2f7f8; }
 .ds-scope-banner { padding: 12px 14px; background: linear-gradient(90deg, #edf5f6, #f3f7fa); border-color: #d7e6e8; border-radius: 10px; }
@@ -325,7 +329,8 @@ select:focus-visible, textarea:focus-visible {
 .ds-kpi-purple::before { background: #8056a6; }
 
 /* ── Grafik dan pilar ──────────────────────────────────────────────────── */
-.ds-chart-grid { gap: 17px; }
+.ds-chart-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ds-chart-grid { gap: 17px; margin-bottom: 19px; }
 .ds-chart-card { padding: 20px; }
 .ds-chart-card .recharts-wrapper { margin-left: -5px; }
 .ds-pillar-grid { gap: 13px; }
@@ -408,8 +413,24 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 .ds-gate-steps > div { min-height: 31px; }
 .ds-info-list > div { padding: 10px 0; }
 .ds-log-list > div { padding: 2px 0; }
-.ds-access-grid { gap: 15px; }
-.ds-access-grid article { padding: 19px; border-color: var(--ui-line); border-radius: 12px; box-shadow: var(--ui-shadow-sm); }
+.ds-access-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.ds-access-grid article {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-areas: "icon name badge" "icon login login" "button button button";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
+  padding: 19px;
+  border-color: var(--ui-line);
+  border-radius: 12px;
+  box-shadow: var(--ui-shadow-sm);
+}
+.ds-access-grid article .ds-access-icon { grid-area: icon; align-self: start; }
+.ds-access-grid article > div { grid-area: name; }
+.ds-access-grid article > .ds-badge { grid-area: badge; justify-self: end; }
+.ds-access-grid article > small { grid-area: login; margin: 0; }
+.ds-access-grid article > .ds-btn { grid-area: button; justify-self: start; margin-top: 6px; }
 .ds-access-icon { color: #285a81; background: #eaf1f7; }
 .ds-tv-credentials article { background: #fbfcfd; }
 .ds-dropzone { background: #fbfcfd; border-color: #b9c9d8; border-radius: 12px; transition: background .15s ease, border-color .15s ease; }
@@ -600,7 +621,7 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   to { opacity: 1; transform: translateY(0); }
 }
 
-.ds-content > * { animation: ui-enter .28s ease both; }
+.ds-content > * { animation: ui-enter .28s ease backwards; }
 .ds-content > *:nth-child(2) { animation-delay: .025s; }
 .ds-content > *:nth-child(3) { animation-delay: .05s; }
 
@@ -706,42 +727,12 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   letter-spacing: .16em;
 }
 
-.ds-overview-hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 28px;
-  padding: 25px 27px;
-  margin-bottom: 18px;
-  color: var(--ui-ink);
-  background: #fff;
-  border: 1px solid #dde6ee;
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(18, 38, 70, .045);
-}
-
-.ds-overview-hero-copy { position: relative; z-index: 1; }
-.ds-overview-hero .ds-page-eyebrow { color: var(--ui-teal-dark); }
-.ds-overview-hero h1 { margin: 0 0 7px; font-family: 'Manrope Variable', sans-serif; font-size: 26px; letter-spacing: -.035em; color: var(--ui-navy); }
-.ds-overview-hero p { max-width: 660px; margin: 0; color: #607182; font-size: 12px; line-height: 1.65; }
-.ds-overview-meta { display: flex; flex-wrap: wrap; gap: 9px 18px; margin-top: 17px; }
-.ds-overview-meta span { display: inline-flex; align-items: center; gap: 6px; color: #657687; font-size: 9.5px; }
-.ds-overview-meta svg { color: var(--ui-teal-dark); }
-.ds-overview-actions { position: relative; z-index: 1; display: flex; flex: 0 0 auto; flex-direction: column; gap: 9px; min-width: 165px; }
-.ds-overview-actions .ds-btn { min-height: 40px; }
-.ds-overview-actions .ds-btn-primary { color: #fff; background: var(--ui-navy); box-shadow: none; }
-.ds-overview-actions .ds-btn-primary:hover { background: #243f6b; }
-.ds-overview-actions .ds-btn-secondary { color: #334b63; background: #fff; border-color: #d6e1e9; }
-.ds-overview-actions .ds-btn-secondary:hover { background: #f3f7fa; border-color: #bdcdd9; }
-
 .ds-scope-banner small { margin-left: auto; color: #52736f; font-size: 9px; font-weight: 700; white-space: nowrap; }
 .ds-chart-chip { display: inline-flex; padding: 5px 8px; color: #527386; background: #f0f5f8; border: 1px solid #e1e9ef; border-radius: 6px; font-size: 8.5px; font-weight: 700; }
 .ds-link { display: inline-flex; align-items: center; gap: 5px; }
 
 .ds-filter-title { display: flex; align-items: center; align-self: stretch; gap: 7px; padding: 0 7px 0 0; margin-right: 2px; color: #425a70; border-right: 1px solid #e6ecf1; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .ds-filter-title svg { color: var(--ui-teal); }
-.ds-filter-scope { align-self: center; margin-left: auto; color: #5b6b7a; font-size: 9px; white-space: nowrap; }
 
 .ds-loading-card {
   display: flex;
@@ -772,24 +763,19 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 
 @media (max-width: 1100px) {
   .ds-filter-title { display: none; }
-  .ds-filter-scope { display: none; }
-}
-
-@media (max-width: 900px) {
-  .ds-overview-hero { align-items: flex-start; padding: 24px; }
-  .ds-overview-actions { min-width: 145px; }
 }
 
 @media (max-width: 760px) {
-  .ds-overview-hero { flex-direction: column; gap: 20px; padding: 22px 19px; border-radius: 13px; }
-  .ds-overview-hero h1 { font-size: 23px; }
-  .ds-overview-hero p { font-size: 11px; }
-  .ds-overview-meta { flex-direction: column; gap: 8px; margin-top: 15px; }
-  .ds-overview-actions { width: 100%; flex-direction: row; min-width: 0; }
-  .ds-overview-actions .ds-btn { flex: 1; padding-right: 10px; padding-left: 10px; }
+  .ds-chart-grid-even { grid-template-columns: 1fr; }
+  .ds-access-grid { grid-template-columns: 1fr; }
+  .ds-page-head { flex-direction: column; gap: 14px; }
+  .ds-page-heading { width: 100%; }
+  .ds-page-meta { gap: 8px; }
+  .ds-page-actions { width: 100%; flex-wrap: wrap; }
+  .ds-page-actions .ds-btn { flex: 1; padding-right: 10px; padding-left: 10px; }
   .ds-scope-banner { align-items: flex-start; flex-wrap: wrap; }
   .ds-scope-banner small { width: 100%; margin-left: 25px; }
-  .ds-filter-title, .ds-filter-scope { display: none; }
+  .ds-filter-title { display: none; }
   .ds-filters { padding-bottom: 13px; }
   .ds-refresh { flex: 1; justify-content: center; }
   .ds-loading-card { min-height: 220px; padding: 25px 18px; }
@@ -804,8 +790,6 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 .ds-table-wrap::-webkit-scrollbar-thumb { background: #bdc9d6; border-radius: 10px; }
 .ds-table-wrap::-webkit-scrollbar-track { background: transparent; }
 
-.ds-kpi-note { padding: 15px 17px; background: #f5f9fb; border-color: #dfe9ee; }
-.ds-kpi-note p { color: #5c7080; font-size: 11.5px; }
 .ds-kpi-pilar-head { padding: 0 2px; margin-bottom: 11px; }
 .ds-kpi-pilar-head h2 { color: #1a2d4c; font-family: 'Manrope Variable', sans-serif; font-size: 15px; }
 .ds-kpi-pilar .kpi-wrap { border-color: #dfe6ed; border-radius: 12px; box-shadow: var(--ui-shadow-sm); }
@@ -817,7 +801,9 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 .ds-kpi-pilar .kpi-table .kpi-item { color: #2a3d52; font-size: 11px; }
 .ds-kpi-pilar .kpi-table td.target { background: #fafcfd; }
 .ds-kpi-pilar .kpi-table td.cell { font-size: 11px; }
-.ds-kpi-legend { padding: 0 2px; color: #5b6b7a; font-size: 9.5px; }
+.ds-kpi-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 0 2px; color: #5b6b7a; font-size: 9.5px; list-style: none; }
+.ds-kpi-legend li i { display: inline-block; flex: 0 0 auto; width: 9px; height: 9px; border-radius: 3px; }
+.ds-kpi-legend-top { margin: -4px 0 16px; padding: 9px 12px; background: #fff; border: 1px solid var(--ui-line); border-radius: 9px; }
 
 .ds-inline-message { display: flex; align-items: center; gap: 8px; border-radius: 10px; line-height: 1.55; }
 .ds-chart-empty { margin: 0; }
@@ -1060,8 +1046,9 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   .ds-table-toolbar > select { width: 100%; }
   .ds-page-actions { flex-wrap: wrap; }
   .ds-page-actions .ds-btn { min-width: calc(50% - 5px); }
-  .ds-access-grid article { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .ds-access-grid article { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .ds-access-grid article > div { min-width: 0; }
+  .ds-access-grid article > .ds-btn { margin-top: 0; }
 }
 
 /* Layar PC lebar: tabel dan tombol aksi lebih mudah diklik, tanpa mengubah
@@ -1106,3 +1093,151 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
   letter-spacing: .04em;
 }
 .ds-qr-closed { border-color: #ead8a5; background: #fffdf6; }
+
+/* Tombol sekunder filter tidak boleh menggantung sendirian di baris kedua
+   pada layar ponsel; beri lebar penuh agar jelas sebagai aksi tambahan. */
+@media (max-width: 700px) {
+  .ds-filters > .ds-btn-secondary { flex: 1 0 100%; justify-content: center; }
+}
+
+/* ── Absensi: editor status gaya papan TV ─────────────────────────────── */
+.ds-attendance-card { padding: 20px 20px 16px; }
+.ds-count-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 27px; padding: 4px 10px; border-radius: 999px;
+  background: #eef2f6; color: #41536b; font-size: 10px; font-weight: 800;
+  letter-spacing: .03em; white-space: nowrap;
+}
+.ds-attendance-tools { display: flex; flex-direction: column; gap: 11px; margin-bottom: 15px; }
+.ds-attendance-search { max-width: 380px; background: #f8fafc; }
+.ds-search.ds-attendance-search input { padding: 10px 0; }
+.ds-status-filter {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  padding-bottom: 2px;
+}
+.ds-status-filter button {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid #dfe6ee; background: #fff; color: #53657b;
+  border-radius: 999px; padding: 6px 10px; font-size: 10px; font-weight: 700;
+}
+.ds-status-filter button b {
+  display: inline-grid; place-items: center; min-width: 17px; height: 17px;
+  padding: 0 4px; border-radius: 999px; background: #eef2f6; color: #3f526a; font-size: 9px;
+}
+.ds-status-filter button:hover { border-color: #9bbbc5; color: #1b2c57; }
+.ds-status-filter button.on { background: #1b2c57; border-color: #1b2c57; color: #fff; }
+.ds-status-filter button.on b { background: rgba(255,255,255,.16); color: #fff; }
+
+.ds-person { cursor: default; }
+.ds-person-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+.ds-person-edit {
+  border: 1px solid #d5e0e8; background: #f8fbfc; color: #22666c;
+  border-radius: 6px; padding: 3px 7px; font-size: 9px; font-weight: 800; letter-spacing: .02em;
+  line-height: 1.15; white-space: nowrap;
+}
+.ds-person-edit:hover:not(:disabled) { background: #e8f3f2; border-color: #9bbbc5; }
+.ds-person-edit:disabled { opacity: .45; cursor: not-allowed; }
+.ds-person:has(.ds-person-edit:hover) { border-color: #9bbbc5; }
+
+.ds-status-editor { display: flex; flex-direction: column; gap: 17px; }
+.ds-status-editor-person {
+  display: flex; align-items: center; gap: 13px;
+  padding: 15px 16px; border-radius: 12px; background: #14234a; color: #fff;
+}
+.ds-status-editor-person .ds-person-avatar {
+  width: 46px; height: 46px; background: #2e868c; color: #fff; font-size: 13px;
+}
+.ds-status-editor-person > div { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.ds-status-editor-person strong { font-family: 'Manrope Variable'; font-size: 18px; letter-spacing: -.02em; }
+.ds-status-editor-person span { font-size: 10px; font-weight: 800; color: #9fd2d5; letter-spacing: .06em; }
+.ds-status-editor-person small { font-size: 10px; color: #b4c0d9; }
+.ds-status-compare {
+  display: grid; grid-template-columns: 1fr 26px 1fr; align-items: center; gap: 9px;
+  padding: 12px 14px; border: 1px solid #e2e7ef; border-radius: 10px; background: #f8fafc;
+}
+.ds-status-compare > div { display: flex; flex-direction: column; gap: 3px; }
+.ds-status-compare small { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: #697386; }
+.ds-status-compare b { font-size: 14px; color: #34445a; }
+.ds-status-compare .berubah b { color: #1e6b3a; }
+.ds-status-compare > svg { color: #8b93a1; justify-self: center; }
+.ds-status-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ds-status-option {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  border: 1px solid #dfe6ee; background: #fff; border-radius: 10px; padding: 11px 12px;
+  min-height: 54px; transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+}
+.ds-status-option > .ds-dot { width: 9px; height: 9px; flex: 0 0 auto; }
+.ds-status-option > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ds-status-option b { font-size: 12px; color: #1b2c57; }
+.ds-status-option small { font-size: 9px; color: #697386; line-height: 1.35; }
+.ds-status-option svg { color: #2e868c; flex: 0 0 auto; }
+.ds-status-option:hover { border-color: #9bbbc5; background: #fbfdfd; }
+.ds-status-option.selected { border: 2px solid #2e868c; background: #f0f8f7; box-shadow: 0 0 0 3px rgba(46,134,140,.08); padding: 10px 11px; }
+.ds-status-option-sakit > .ds-dot, .ds-status-option-izin > .ds-dot, .ds-status-option-dinas-luar > .ds-dot { background: #d99b22; }
+.ds-status-option-alpa > .ds-dot { background: #c22a26; }
+.ds-status-option-terlambat > .ds-dot { background: #9a5ab0; }
+.ds-status-option-belum-pasti > .ds-dot { background: #a9a9a2; }
+.ds-status-hint {
+  margin: 0; padding: 10px 12px; border-radius: 8px; background: #fff8e7;
+  color: #7a5a12; font-size: 11px; line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .ds-attendance-card { padding: 15px 13px 13px; }
+  .ds-count-pill { display: none; }
+  .ds-attendance-search { max-width: none; }
+  .ds-status-filter { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; -webkit-overflow-scrolling: touch; }
+  .ds-status-filter button { flex: 0 0 auto; }
+  .ds-person-side { flex-direction: row; align-items: center; gap: 6px; }
+  .ds-status-editor-person { padding: 13px; }
+  .ds-status-options { grid-template-columns: 1fr; }
+  .ds-status-compare { grid-template-columns: 1fr 24px 1fr; padding: 11px; }
+  .ds-modal .ds-modal-footer { flex-wrap: wrap; }
+}
+
+/* ── Landing: satu aksi utama, tautan sekunder ─────────────────────────── */
+.hero-actions { align-items: center; flex-wrap: wrap; }
+.hero-inline-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: none; color: #22666c; padding: 8px 4px;
+  font-size: 12px; font-weight: 700;
+}
+.hero-inline-link:hover { color: #1b2c57; text-decoration: underline; text-underline-offset: 3px; }
+.landing footer { gap: 14px; }
+.landing-foot-note { color: #8a97a8; font-size: 11px; }
+@media (max-width: 760px) {
+  .hero-actions { align-items: stretch; }
+  .hero-inline-link { justify-content: center; padding: 2px 4px; }
+  .landing-foot-note { display: block; flex-basis: 100%; text-align: center; }
+}
+
+/* Cegah kartu absensi melebar oleh baris saringan status yang bisa digulir. */
+.ds-attendance-layout,
+.ds-attendance-layout > *,
+.ds-attendance-card,
+.ds-attendance-tools,
+.ds-attendance-grid { min-width: 0; }
+.ds-attendance-tools { max-width: 100%; }
+.ds-status-filter { width: 100%; max-width: 100%; min-width: 0; }
+
+/* Filter di ponsel: dua kolom agar daftar nama tidak terdorong jauh ke bawah. */
+@media (max-width: 480px) {
+  .ds-filters label { min-width: calc(50% - 5px); }
+  .ds-filters .ds-filter-plant { min-width: 100%; }
+  .ds-filters .ds-date-wrap,
+  .ds-filters .ds-select-wrap { width: 100%; }
+  .ds-filters .ds-date-wrap input { width: 100%; min-width: 0; }
+  .ds-filters > .ds-refresh { flex: 1 1 calc(50% - 5px); justify-content: center; }
+  .ds-filters > .ds-btn-secondary { flex: 1 1 100%; justify-content: center; }
+}
+
+/* Kelompok tombol filter dipisah agar tidak bercampur dengan baris isian. */
+.ds-filter-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+@media (max-width: 900px) {
+  .ds-filter-actions { width: 100%; margin-left: 0; }
+}
+@media (max-width: 480px) {
+  .ds-filter-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-filter-actions > * { width: 100%; justify-content: center; }
+  .ds-filter-actions > .ds-btn-secondary { grid-column: 1 / -1; }
+}
