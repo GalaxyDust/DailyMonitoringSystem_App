@@ -1099,3 +1099,145 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 @media (max-width: 700px) {
   .ds-filters > .ds-btn-secondary { flex: 1 0 100%; justify-content: center; }
 }
+
+/* ── Absensi: editor status gaya papan TV ─────────────────────────────── */
+.ds-attendance-card { padding: 20px 20px 16px; }
+.ds-count-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 27px; padding: 4px 10px; border-radius: 999px;
+  background: #eef2f6; color: #41536b; font-size: 10px; font-weight: 800;
+  letter-spacing: .03em; white-space: nowrap;
+}
+.ds-attendance-tools { display: flex; flex-direction: column; gap: 11px; margin-bottom: 15px; }
+.ds-attendance-search { max-width: 380px; background: #f8fafc; }
+.ds-search.ds-attendance-search input { padding: 10px 0; }
+.ds-status-filter {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  padding-bottom: 2px;
+}
+.ds-status-filter button {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid #dfe6ee; background: #fff; color: #53657b;
+  border-radius: 999px; padding: 6px 10px; font-size: 10px; font-weight: 700;
+}
+.ds-status-filter button b {
+  display: inline-grid; place-items: center; min-width: 17px; height: 17px;
+  padding: 0 4px; border-radius: 999px; background: #eef2f6; color: #3f526a; font-size: 9px;
+}
+.ds-status-filter button:hover { border-color: #9bbbc5; color: #1b2c57; }
+.ds-status-filter button.on { background: #1b2c57; border-color: #1b2c57; color: #fff; }
+.ds-status-filter button.on b { background: rgba(255,255,255,.16); color: #fff; }
+
+.ds-person { cursor: default; }
+.ds-person-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; flex: 0 0 auto; }
+.ds-person-edit {
+  border: 1px solid #d5e0e8; background: #f8fbfc; color: #22666c;
+  border-radius: 6px; padding: 3px 7px; font-size: 9px; font-weight: 800; letter-spacing: .02em;
+  line-height: 1.15; white-space: nowrap;
+}
+.ds-person-edit:hover:not(:disabled) { background: #e8f3f2; border-color: #9bbbc5; }
+.ds-person-edit:disabled { opacity: .45; cursor: not-allowed; }
+.ds-person:has(.ds-person-edit:hover) { border-color: #9bbbc5; }
+
+.ds-status-editor { display: flex; flex-direction: column; gap: 17px; }
+.ds-status-editor-person {
+  display: flex; align-items: center; gap: 13px;
+  padding: 15px 16px; border-radius: 12px; background: #14234a; color: #fff;
+}
+.ds-status-editor-person .ds-person-avatar {
+  width: 46px; height: 46px; background: #2e868c; color: #fff; font-size: 13px;
+}
+.ds-status-editor-person > div { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.ds-status-editor-person strong { font-family: 'Manrope Variable'; font-size: 18px; letter-spacing: -.02em; }
+.ds-status-editor-person span { font-size: 10px; font-weight: 800; color: #9fd2d5; letter-spacing: .06em; }
+.ds-status-editor-person small { font-size: 10px; color: #b4c0d9; }
+.ds-status-compare {
+  display: grid; grid-template-columns: 1fr 26px 1fr; align-items: center; gap: 9px;
+  padding: 12px 14px; border: 1px solid #e2e7ef; border-radius: 10px; background: #f8fafc;
+}
+.ds-status-compare > div { display: flex; flex-direction: column; gap: 3px; }
+.ds-status-compare small { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .07em; color: #697386; }
+.ds-status-compare b { font-size: 14px; color: #34445a; }
+.ds-status-compare .berubah b { color: #1e6b3a; }
+.ds-status-compare > svg { color: #8b93a1; justify-self: center; }
+.ds-status-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ds-status-option {
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  border: 1px solid #dfe6ee; background: #fff; border-radius: 10px; padding: 11px 12px;
+  min-height: 54px; transition: border-color .14s ease, background .14s ease, box-shadow .14s ease;
+}
+.ds-status-option > .ds-dot { width: 9px; height: 9px; flex: 0 0 auto; }
+.ds-status-option > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ds-status-option b { font-size: 12px; color: #1b2c57; }
+.ds-status-option small { font-size: 9px; color: #697386; line-height: 1.35; }
+.ds-status-option svg { color: #2e868c; flex: 0 0 auto; }
+.ds-status-option:hover { border-color: #9bbbc5; background: #fbfdfd; }
+.ds-status-option.selected { border: 2px solid #2e868c; background: #f0f8f7; box-shadow: 0 0 0 3px rgba(46,134,140,.08); padding: 10px 11px; }
+.ds-status-option-sakit > .ds-dot, .ds-status-option-izin > .ds-dot, .ds-status-option-dinas-luar > .ds-dot { background: #d99b22; }
+.ds-status-option-alpa > .ds-dot { background: #c22a26; }
+.ds-status-option-terlambat > .ds-dot { background: #9a5ab0; }
+.ds-status-option-belum-pasti > .ds-dot { background: #a9a9a2; }
+.ds-status-hint {
+  margin: 0; padding: 10px 12px; border-radius: 8px; background: #fff8e7;
+  color: #7a5a12; font-size: 11px; line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .ds-attendance-card { padding: 15px 13px 13px; }
+  .ds-count-pill { display: none; }
+  .ds-attendance-search { max-width: none; }
+  .ds-status-filter { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; -webkit-overflow-scrolling: touch; }
+  .ds-status-filter button { flex: 0 0 auto; }
+  .ds-person-side { flex-direction: row; align-items: center; gap: 6px; }
+  .ds-status-editor-person { padding: 13px; }
+  .ds-status-options { grid-template-columns: 1fr; }
+  .ds-status-compare { grid-template-columns: 1fr 24px 1fr; padding: 11px; }
+  .ds-modal .ds-modal-footer { flex-wrap: wrap; }
+}
+
+/* ── Landing: satu aksi utama, tautan sekunder ─────────────────────────── */
+.hero-actions { align-items: center; flex-wrap: wrap; }
+.hero-inline-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 0; background: none; color: #22666c; padding: 8px 4px;
+  font-size: 12px; font-weight: 700;
+}
+.hero-inline-link:hover { color: #1b2c57; text-decoration: underline; text-underline-offset: 3px; }
+.landing footer { gap: 14px; }
+.landing-foot-note { color: #8a97a8; font-size: 11px; }
+@media (max-width: 760px) {
+  .hero-actions { align-items: stretch; }
+  .hero-inline-link { justify-content: center; padding: 2px 4px; }
+  .landing-foot-note { display: block; flex-basis: 100%; text-align: center; }
+}
+
+/* Cegah kartu absensi melebar oleh baris saringan status yang bisa digulir. */
+.ds-attendance-layout,
+.ds-attendance-layout > *,
+.ds-attendance-card,
+.ds-attendance-tools,
+.ds-attendance-grid { min-width: 0; }
+.ds-attendance-tools { max-width: 100%; }
+.ds-status-filter { width: 100%; max-width: 100%; min-width: 0; }
+
+/* Filter di ponsel: dua kolom agar daftar nama tidak terdorong jauh ke bawah. */
+@media (max-width: 480px) {
+  .ds-filters label { min-width: calc(50% - 5px); }
+  .ds-filters .ds-filter-plant { min-width: 100%; }
+  .ds-filters .ds-date-wrap,
+  .ds-filters .ds-select-wrap { width: 100%; }
+  .ds-filters .ds-date-wrap input { width: 100%; min-width: 0; }
+  .ds-filters > .ds-refresh { flex: 1 1 calc(50% - 5px); justify-content: center; }
+  .ds-filters > .ds-btn-secondary { flex: 1 1 100%; justify-content: center; }
+}
+
+/* Kelompok tombol filter dipisah agar tidak bercampur dengan baris isian. */
+.ds-filter-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+@media (max-width: 900px) {
+  .ds-filter-actions { width: 100%; margin-left: 0; }
+}
+@media (max-width: 480px) {
+  .ds-filter-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-filter-actions > * { width: 100%; justify-content: center; }
+  .ds-filter-actions > .ds-btn-secondary { grid-column: 1 / -1; }
+}

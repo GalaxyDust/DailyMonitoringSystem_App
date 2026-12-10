@@ -106,27 +106,29 @@ export default function FilterBar({
           <ChevronDown size={15} />
         </div>
       </label>}
-      {showDate && (
-        <button className="ds-refresh" onClick={kembaliHariIni} title="Kembali ke tanggal hari ini">
-          <CalendarDays size={15} /><span>Hari ini</span>
-        </button>
-      )}
-      {showDate && tanggalData[0] && tanggalData[0] !== tanggal && (
-        <button
-          className="ds-refresh ds-date-available"
-          onClick={() => setTanggal(tanggalData[0])}
-          title={`Buka tanggal terbaru yang memiliki data: ${formatTanggal(tanggalData[0])}`}
-        >
-          <CalendarDays size={15} /><span>Data terakhir</span>
-        </button>
-      )}
-      {onRefresh && (
-        <button className="ds-refresh" onClick={onRefresh} disabled={loading} title="Muat ulang data">
-          <RefreshCw size={15} className={loading ? 'spin' : ''} />
-          <span>{loading ? 'Memuat…' : 'Refresh'}</span>
-        </button>
-      )}
-      <CopyButton value={window.location.href} label="Bagikan tampilan" />
+      <div className="ds-filter-actions">
+        {showDate && (
+          <button className="ds-refresh" onClick={kembaliHariIni} title="Kembali ke tanggal hari ini">
+            <CalendarDays size={15} /><span>Hari ini</span>
+          </button>
+        )}
+        {showDate && tanggalData[0] && tanggalData[0] !== tanggal && (
+          <button
+            className="ds-refresh ds-date-available"
+            onClick={() => setTanggal(tanggalData[0])}
+            title={`Buka tanggal terbaru yang memiliki data: ${formatTanggal(tanggalData[0])}`}
+          >
+            <CalendarDays size={15} /><span>Data terakhir</span>
+          </button>
+        )}
+        {onRefresh && (
+          <button className="ds-refresh" onClick={onRefresh} disabled={loading} title="Muat ulang data">
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            <span>{loading ? 'Memuat…' : 'Refresh'}</span>
+          </button>
+        )}
+        <CopyButton value={window.location.href} label="Bagikan tampilan" />
+      </div>
     </div>
   )
 }

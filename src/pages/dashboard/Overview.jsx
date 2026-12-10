@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList,
-  Clock3, Database, Gauge, LockKeyhole, Timer, Users,
+  AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardList,
+  Clock3, Database, LockKeyhole, Timer, Users,
 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
@@ -46,10 +46,6 @@ export default function Overview() {
           <span><Clock3 size={14} /> Shift {shift === '*' ? 'semua' : shift}</span>
           <span><Database size={14} /> {data.sinkron.jumlah_sumber} sumber terdaftar</span>
           <span>Sinkron {formatDateTime(data.sinkron.terakhir)}</span>
-        </>}
-        actions={<>
-          <Link className="ds-btn ds-btn-primary" to="/dashboard/absensi"><ClipboardCheck size={15} /> Absensi &amp; QR</Link>
-          <Link className="ds-btn ds-btn-secondary" to="/dashboard/kpi"><Gauge size={15} /> KPI harian <ArrowRight size={15} /></Link>
         </>}
       />
 

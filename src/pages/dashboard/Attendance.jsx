@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Users } from 'lucide-react'
+import { ArrowRight, Check, CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Search, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
 import { ROLE_ADMIN, shiftBerjalan, tanggalLokal } from '../../constants'
@@ -12,6 +12,15 @@ const SIKLUS = ['hadir', 'sakit', 'izin', 'dinas luar', 'alpa', 'terlambat', 'be
 const LABEL = {
   hadir: 'Hadir', sakit: 'Sakit', izin: 'Izin', alpa: 'Alpa',
   terlambat: 'Terlambat', 'dinas luar': 'Dinas luar', 'belum pasti': 'Belum pasti',
+}
+const STATUS_INFO = {
+  hadir: 'Masuk dan bekerja seperti jadwal',
+  sakit: 'Tidak masuk karena sakit',
+  izin: 'Tidak masuk dengan izin',
+  'dinas luar': 'Bekerja di luar area produksi',
+  alpa: 'Tidak hadir tanpa keterangan',
+  terlambat: 'Masuk melewati jadwal shift',
+  'belum pasti': 'Belum ada keterangan',
 }
 
 export default function Attendance() {
@@ -34,17 +43,30 @@ export default function Attendance() {
   const [aksiError, setAksiError] = useState('')
   const [modalError, setModalError] = useState('')
   const [sukses, setSukses] = useState('')
+  const [editNama, setEditNama] = useState(null)
+  const [statusBaru, setStatusBaru] = useState('hadir')
+  const [cari, setCari] = useState('')
+  const [filterStatus, setFilterStatus] = useState('semua')
 
   useEffect(() => {
     if (qrHariIni && shift === '*') setShift(shiftAwal)
   }, [qrHariIni, shift, shiftAwal, setShift])
 
-  async function putar(nama, status) {
+  function bukaEditor(orang) {
     if (data.dikonfirmasi || busy) return
-    const berikut = SIKLUS[(SIKLUS.indexOf(status) + 1) % SIKLUS.length]
+    setAksiError('')
+    setEditNama(orang)
+    setStatusBaru(orang.status)
+  }
+
+  async function simpanStatus() {
+    if (!editNama || busy || statusBaru === editNama.status) return
+    const nama = editNama.nama
     setBusy(nama); setAksiError(''); setSukses('')
     try {
-      await api.statusAbsensi({ plant, line, tanggal, shift: shiftSesi, nama, status: berikut })
+      await api.statusAbsensi({ plant, line, tanggal, shift: shiftSesi, nama, status: statusBaru })
+      setEditNama(null)
+      setSukses(`${nama} diubah menjadi ${LABEL[statusBaru] || statusBaru}.`)
       reload()
     } catch (e) { setAksiError(e.message) } finally { setBusy('') }
   }
@@ -103,6 +125,15 @@ export default function Attendance() {
   const bolehBuka = ROLE_ADMIN.includes(user.role)
   const qrBuka = Boolean(data.sesi?.token && qrHariIni && data.qr_aktif !== false)
   const batasQr = data.sesi?.qr_expires_at ? data.sesi.qr_expires_at.slice(11, 16) : '—'
+  const kunciKata = cari.trim().toLowerCase()
+  const namaTampil = data.nama.filter((n) => {
+    const cocokCari = !kunciKata || `${n.nama} ${n.bagian || ''}`.toLowerCase().includes(kunciKata)
+    const cocokStatus = filterStatus === 'semua' || n.status === filterStatus
+    return cocokCari && cocokStatus
+  })
+  const jumlahStatus = (status) => status === 'semua'
+    ? data.nama.length
+    : data.nama.filter((n) => n.status === status).length
 
   return (
     <>
@@ -131,26 +162,52 @@ export default function Attendance() {
       </div>
 
       <div className="ds-attendance-layout">
-        <Card className="ds-section">
-          <div className="ds-card-head"><div><h2>Daftar nama &amp; bagian</h2><p>{data.dikonfirmasi ? 'Terkunci — buka ulang untuk mengoreksi' : 'Klik nama untuk mengganti status'}</p></div></div>
+        <Card className="ds-section ds-attendance-card">
+          <div className="ds-card-head">
+            <div>
+              <h2>Daftar nama &amp; bagian</h2>
+              <p>{data.dikonfirmasi ? 'Terkunci — buka ulang sesi untuk mengoreksi' : 'Pilih satu nama, lalu tentukan statusnya. Tidak ada perubahan sebelum tombol simpan ditekan.'}</p>
+            </div>
+            <span className="ds-count-pill">{data.nama.length} orang</span>
+          </div>
           {!data.nama.length && (
             <EmptyState title="Belum ada pegawai pada sesi ini" message="Isi master pegawai untuk plant/line ini. Tidak ada nama dummy yang dibuat pada mode production." />
           )}
+          <div className="ds-attendance-tools">
+            <label className="ds-search ds-attendance-search">
+              <Search size={15} aria-hidden="true" />
+              <input value={cari} onChange={(e) => setCari(e.target.value)} placeholder="Cari nama atau bagian…" aria-label="Cari nama atau bagian" />
+            </label>
+            <div className="ds-status-filter" role="group" aria-label="Saring status kehadiran">
+              <button type="button" className={filterStatus === 'semua' ? 'on' : ''} onClick={() => setFilterStatus('semua')}>Semua <b>{jumlahStatus('semua')}</b></button>
+              {SIKLUS.map((s) => (
+                <button type="button" key={s} className={filterStatus === s ? 'on' : ''} onClick={() => setFilterStatus(s)}>
+                  {LABEL[s]} <b>{jumlahStatus(s)}</b>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="ds-attendance-grid">
-            {data.nama.map((n) => (
-              <button key={n.nama} disabled={data.dikonfirmasi || Boolean(busy)}
-                className={`ds-person ds-person-${n.status.replaceAll(' ', '-')}`}
-                aria-label={`${n.nama}: ${LABEL[n.status] || n.status}. Aktifkan untuk mengganti status.`}
-                onClick={() => putar(n.nama, n.status)}>
-                <span className="ds-person-avatar">{n.nama.slice(0, 2).toUpperCase()}</span>
+            {namaTampil.map((n) => (
+              <div key={n.nama} className={`ds-person ds-person-${n.status.replaceAll(' ', '-')}`}>
+                <span className="ds-person-avatar" aria-hidden="true">{n.nama.slice(0, 2).toUpperCase()}</span>
                 <span className="ds-person-main">
                   <span className="ds-person-name">{n.nama}</span>
                   <span className="ds-person-bagian">{n.bagian || 'BAGIAN BELUM DIISI'}</span>
                 </span>
-                <span className="ds-person-status">{LABEL[n.status] || n.status}</span>
-              </button>
+                <span className="ds-person-side">
+                  <span className="ds-person-status">{LABEL[n.status] || n.status}</span>
+                  <button type="button" className="ds-person-edit" disabled={data.dikonfirmasi || Boolean(busy)}
+                    onClick={() => bukaEditor(n)} aria-label={`Ubah status ${n.nama}`}>
+                    {data.dikonfirmasi ? 'Terkunci' : busy === n.nama ? 'Menyimpan…' : 'Ubah'}
+                  </button>
+                </span>
+              </div>
             ))}
           </div>
+          {data.nama.length > 0 && !namaTampil.length && (
+            <EmptyState title="Nama tidak ditemukan" message="Coba kata kunci lain atau kembalikan saringan ke Semua." />
+          )}
           <div className="ds-attendance-legend">
             {SIKLUS.map((s) => <span key={s}><i className={`ds-dot ds-dot-${s.replaceAll(' ', '-')}`} />{LABEL[s]}</span>)}
           </div>
@@ -213,6 +270,60 @@ export default function Attendance() {
           )}
         </div>
       </div>
+
+      {editNama && (
+        <Modal
+          title="Ubah status kehadiran"
+          onClose={() => { if (busy !== editNama.nama) setEditNama(null) }}
+          footer={<>
+            <Button variant="secondary" onClick={() => setEditNama(null)} disabled={busy === editNama.nama}>Batal</Button>
+            <Button onClick={simpanStatus} disabled={statusBaru === editNama.status || Boolean(busy)}>
+              {busy === editNama.nama ? 'Menyimpan…' : 'Simpan perubahan'}
+            </Button>
+          </>}
+        >
+          <div className="ds-status-editor">
+            <div className="ds-status-editor-person">
+              <span className="ds-person-avatar" aria-hidden="true">{editNama.nama.slice(0, 2).toUpperCase()}</span>
+              <div>
+                <strong>{editNama.nama}</strong>
+                <span>{editNama.bagian || 'BAGIAN BELUM DIISI'}</span>
+                <small>{line} · Shift {data.shift} · {tanggal}</small>
+              </div>
+            </div>
+
+            <div className="ds-status-compare" aria-live="polite">
+              <div>
+                <small>Status saat ini</small>
+                <b>{LABEL[editNama.status] || editNama.status}</b>
+              </div>
+              <ArrowRight size={20} aria-hidden="true" />
+              <div className={statusBaru !== editNama.status ? 'berubah' : ''}>
+                <small>Setelah disimpan</small>
+                <b>{LABEL[statusBaru]}</b>
+              </div>
+            </div>
+
+            <div className="ds-status-options" role="group" aria-label="Pilih status baru">
+              {SIKLUS.map((s) => (
+                <button type="button" key={s} aria-pressed={statusBaru === s}
+                  className={`ds-status-option ds-status-option-${s.replaceAll(' ', '-')}${statusBaru === s ? ' selected' : ''}`}
+                  onClick={() => setStatusBaru(s)}>
+                  <i className="ds-dot" aria-hidden="true" />
+                  <span><b>{LABEL[s]}</b><small>{STATUS_INFO[s]}</small></span>
+                  {statusBaru === s && <Check size={18} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+
+            <p className="ds-status-hint">
+              {statusBaru === editNama.status
+                ? 'Pilih status lain untuk mengaktifkan tombol simpan.'
+                : `Perubahan hanya untuk ${editNama.nama} pada sesi ${line} shift ${data.shift}. Setelah disimpan, status dapat diubah lagi selama sesi belum dikonfirmasi.`}
+            </p>
+          </div>
+        </Modal>
+      )}
 
       {konfirmasiBuka && (
         <ConfirmModal

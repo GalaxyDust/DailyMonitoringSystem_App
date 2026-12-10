@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowUpRight, ChevronRight, ClipboardCheck, Factory, FileClock,
-  FileUp, Gauge, LayoutDashboard, LockKeyhole, LogOut, Menu, Monitor,
+  Gauge, LayoutDashboard, LockKeyhole, LogOut, Menu, Monitor,
   RefreshCw, ShieldCheck, Users, WifiOff, X,
 } from 'lucide-react'
 import { ROLE_ADMIN } from '../../constants'
@@ -13,32 +13,27 @@ import useOnline from '../../hooks/useOnline'
 
 const MENU = [
   {
-    label: 'Monitoring',
+    label: 'Kegiatan harian',
     items: [
       { to: '/dashboard', label: 'Ringkasan', icon: LayoutDashboard, end: true },
+      { to: '/dashboard/absensi', label: 'Absensi & Sesi', icon: Users },
+      { to: '/dashboard/kasus', label: 'Data Kasus', icon: ClipboardCheck },
+    ],
+  },
+  {
+    label: 'Analisis',
+    items: [
       { to: '/dashboard/kpi', label: 'KPI Harian', icon: Gauge },
       { to: '/dashboard/lini', label: 'Lini Produksi', icon: Factory },
     ],
   },
   {
-    label: 'Operasional',
-    items: [
-      { to: '/dashboard/kasus', label: 'Data Kasus', icon: ClipboardCheck },
-      { to: '/dashboard/absensi', label: 'Absensi & Sesi', icon: ClipboardCheck },
-    ],
-  },
-  {
-    label: 'Integrasi data',
+    label: 'Admin plant',
+    admin: true,
     items: [
       { to: '/dashboard/sinkronisasi', label: 'Sinkronisasi Excel', icon: RefreshCw },
-      { to: '/dashboard/upload', label: 'Upload Cadangan', icon: FileUp },
-    ],
-  },
-  {
-    label: 'Tata kelola',
-    items: [
       { to: '/dashboard/audit', label: 'Audit Trail', icon: FileClock },
-      { to: '/dashboard/akses', label: 'Akses & Password', icon: ShieldCheck, admin: true },
+      { to: '/dashboard/akses', label: 'Akses & Password', icon: ShieldCheck },
     ],
   },
 ]
@@ -122,8 +117,8 @@ function Shell() {
 
         <div className="ds-nav-scroll">
           {MENU.map((group) => {
-            const items = group.items.filter((item) => !item.admin || ROLE_ADMIN.includes(user.role))
-            if (!items.length) return null
+            if (group.admin && !ROLE_ADMIN.includes(user.role)) return null
+            const items = group.items
             return (
               <div className="ds-nav-group" key={group.label}>
                 <div className="ds-side-label">{group.label}</div>

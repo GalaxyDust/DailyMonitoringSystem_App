@@ -69,9 +69,7 @@ export default function Landing() {
         </button>
         <div className={`landing-menu ${menuOpen ? 'open' : ''}`}>
           {MENU.map((item) => <button key={item.id} className={active === item.id ? 'active' : ''} onClick={() => pindah(item.id)}>{item.label}</button>)}
-          <button className="landing-tv-link" onClick={() => pindah('tv')}>TV lantai <ArrowRight size={14} /></button>
         </div>
-        <Link className="btn btn-primary landing-login" to="/login">Masuk dashboard</Link>
       </nav>
     </header>
 
@@ -80,7 +78,10 @@ export default function Landing() {
         <div><span className="eyebrow">DAILY MONITORING SYSTEM</span>
           <h1>Pantau kasus produksi.<br /><em>Tindak lanjuti lebih cepat.</em></h1>
           <p>Satu dashboard untuk PDCA (Admin) dan Team Leader — dari laporan pilar hingga absensi harian, dengan ruang data yang terpisah untuk setiap plant.</p>
-          <div className="hero-actions"><Link className="btn btn-primary btn-lg" to="/login">Masuk dengan password <ArrowRight size={17} /></Link><button className="btn btn-ghost btn-lg" onClick={() => pindah('tv')}><Monitor size={17} /> Tampilkan TV</button></div>
+          <div className="hero-actions">
+            <Link className="btn btn-primary btn-lg" to="/login">Masuk ke dashboard <ArrowRight size={17} /></Link>
+            <button className="hero-inline-link" onClick={() => pindah('tv')}>atau buka TV lantai <ArrowRight size={14} /></button>
+          </div>
           <div className="hero-proof"><span><LockKeyhole size={15} /> Satu sesi = satu plant</span><span><ShieldCheck size={15} /> Akses terproteksi</span></div>
         </div>
         <div className="hero-flow" aria-label="Alur data DMS">
@@ -147,7 +148,7 @@ export default function Landing() {
       </section>
 
       <section className="landing-section security-section" id="keamanan">
-        <div className="security-copy"><span className="eyebrow">RUANG PLANT TERPISAH</span><h2>Satu sesi, satu plant.</h2><p>PDCA (Admin) dan TL hanya membuka data plant yang dipilih saat login. Tidak ada perbandingan atau rekap lintas plant di dashboard.</p><button className="btn btn-primary" onClick={() => pindah('beranda')}>Kembali ke atas <ArrowRight size={16} /></button></div>
+        <div className="security-copy"><span className="eyebrow">RUANG PLANT TERPISAH</span><h2>Satu sesi, satu plant.</h2><p>PDCA (Admin) dan TL hanya membuka data plant yang dipilih saat login. Tidak ada perbandingan atau rekap lintas plant di dashboard.</p></div>
         <div className="security-list">
           <div><LockKeyhole size={19} /><span><b>Akses dikunci di server</b><small>Permintaan ke plant lain ditolak dengan 403, bukan hanya disembunyikan.</small></span></div>
           <div><ShieldCheck size={19} /><span><b>Password dan sesi terlindungi</b><small>Password di-hash, sesi HttpOnly, mutasi memakai token CSRF.</small></span></div>
@@ -155,9 +156,8 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-cta"><div><span className="eyebrow">SIAP MEMANTAU?</span><h2>Masuk ke ruang plant Anda.</h2><p>Gunakan role, plant, dan password bersama yang dibagikan koordinator.</p></div><Link className="btn btn-primary btn-lg" to="/login">Masuk dashboard <ArrowRight size={17} /></Link></section>
     </main>
 
-    <footer>DMS · Daily Monitoring System · Garudafood <button onClick={() => pindah('tv')}>Buka TV lantai</button><button onClick={() => pindah('beranda')}>Kembali ke atas</button></footer>
+    <footer><span>DMS · Daily Monitoring System · Garudafood</span><span className="landing-foot-note">Satu data untuk dashboard dan TV lantai.</span></footer>
   </div>
 }

@@ -83,11 +83,13 @@ class TvQrSecurityTest(unittest.TestCase):
         self.client.get("/tv?token=tv-ep-123&line=Line%209")
         html = self.client.get("/tv?line=Line%209").get_data(as_text=True)
         self.assertIn('id="tv-tabs"', html)
-        self.assertIn("tv.css?v=8", html)
+        self.assertIn("tv.css?v=13", html)
         resp_js = self.client.get("/static/tv.js")
         js = resp_js.get_data(as_text=True)
         resp_js.close()
         self.assertIn("const TAB_LABEL", js)
+        self.assertIn("function pagePapan", js)
+        self.assertIn("BOARD_LABEL", js)
         self.assertIn("baru.revisi !== S.revisi", js)
         self.assertIn("setInterval(() => load(true), 10000)", js)
         resp_css = self.client.get("/static/tv.css")
@@ -95,6 +97,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp_css.close()
         self.assertNotIn("Kalam", css)
         self.assertNotIn("cursive", css)
+        self.assertIn(".papan-cols", css)
 
     def test_03d_pemilih_tv_hanya_memuat_plant_dan_line(self):
         resp = self.client.get("/api/tv/targets")
@@ -1008,7 +1011,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=11", html)
+        self.assertIn("tv.js?v=18", html)
         self.assertIn("f-sync-btn", html)
         self.assertIn("SINKRON", html)
 
