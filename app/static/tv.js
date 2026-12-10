@@ -18,6 +18,8 @@ const TV_TOKEN = window.DMS_TV_TOKEN || '';
 const tvHeaders = (json = false) => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), 'X-TV-Token': TV_TOKEN });
 
 function el(t, c, txt) { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; }
+// Sel kosong tidak boleh tampil sebagai kotak kosong: pakai tanda hubung.
+function isi(v) { return v == null || String(v).trim() === '' ? '—' : String(v); }
 function tglID(iso) { const d = new Date(iso + 'T00:00:00'); return `${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`; }
 function gridCols(w) { return w.map(x => x + 'fr').join(' '); }
 function labelSumber(s) {
@@ -178,20 +180,17 @@ function kpiBlock(h) {
   const wrap = el('div', 'kpi');
   const periods = ['Target', 'S1', 'S2', 'S3', 'Harian', 'Minggu', 'Bulan'];
   const cols = '1fr ' + periods.map(() => '96px').join(' ');
-  const hd = el('div', 'kpi-head'); hd.style.gridTemplateColumns = cols; hd.style.background = h.warna;
-  hd.appendChild(el('div', null, S.demo
-    ? 'KPI · dihitung dari log kasus dummy'
-    : 'KPI · dihitung dari log kasus Excel'));
+  const hd = el('div', 'kpi-head'); hd.style.gridTemplateColumns = cols; hd.style.background = 'var(--wb-head)';
+  hd.appendChild(el('div', null, 'INDIKATOR'));
   periods.forEach(p => hd.appendChild(el('div', null, p)));
-  if (h.key === 'quality') hd.style.color = '#2B2B28';
   wrap.appendChild(hd);
   h.kpi.forEach(k => {
     const row = el('div', 'kpi-row'); row.style.gridTemplateColumns = cols;
-    row.appendChild(el('div', 'item', k.item));
-    row.appendChild(el('div', 'tgt', k.target));
+    row.appendChild(el('div', 'item', isi(k.item)));
+    row.appendChild(el('div', 'tgt', isi(k.target)));
     k.vals.forEach((v, i) => {
       const c = el('div', 'val s' + v.st + (i === 3 ? ' now' : ''));
-      c.appendChild(el('span', null, v.v)); row.appendChild(c);
+      c.appendChild(el('span', null, isi(v.v))); row.appendChild(c);
     });
     wrap.appendChild(row);
   });
@@ -228,21 +227,26 @@ function tableBlock(h) {
       if (c.nama === 'Status') cls = 'st-' + r.status;
       else if (['Tgl', 'Tanggal', 'Date', 'Shift', 'LBN', 'PIC', 'Due', 'PO', 'Mesin'].includes(c.nama)) cls = 'blue';
       else if (['Prioritas', 'Umur', 'DT (min)', 'O / R'].includes(c.nama) && !['—', '0', 'Rendah'].includes(r.sel[i])) cls = 'red';
-      const cell = el('div', cls, r.sel[i]);
+      const cell = el('div', cls, isi(r.sel[i]));
       const web = r.overridden ? ` · dikoreksi web${r.override_oleh ? ' oleh ' + r.override_oleh : ''}` : '';
-      cell.title = `${r.sel[i]} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${web}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
+      cell.title = `${isi(r.sel[i])} · ${labelSumber(r.sumber)}${r.baris_excel ? ' baris ' + r.baris_excel : ''}${web}${r.flag ? ' · ⚠ ' + r.flag : ''}`;
       if (r.flag && c.nama === 'PIC') cell.className += ' flagged';
       row.appendChild(cell);
     });
     body.appendChild(row);
   });
-  if (rows.length < 6) {
-    const rest = el('div', 'tbl-rest');
-    rest.appendChild(el('b', null, h.baris.length ? 'Tidak ada kasus lain' : 'Belum ada kasus'));
-    rest.appendChild(el('span', null, h.baris.length
-      ? 'Semua kasus pada filter ini sudah ditampilkan.'
-      : 'Menunggu isian berkas divisi pada filter ini.'));
-    body.appendChild(rest);
+  // Slot kosong tetap digambar sebagai baris tabel berisi '—' agar bentuk
+  // tabel tidak berubah dan tidak ada area kosong yang membingungkan.
+  for (let i = rows.length; i < 6; i += 1) {
+    const row = el('div', 'tbl-row kosong');
+    row.style.gridTemplateColumns = cols;
+    h.kolom.forEach(() => row.appendChild(el('div', null, '—')));
+    body.appendChild(row);
+  }
+  if (!h.baris.length) {
+    const catatan = el('div', 'tbl-kosong-note');
+    catatan.textContent = 'Belum ada kasus pada filter ini — menunggu isian berkas divisi.';
+    t.appendChild(catatan);
   }
   t.appendChild(body);
   return { node: t, rows };
@@ -581,12 +585,12 @@ function pagePapan() {
         (h.kpi || []).slice(0, 5).forEach(k => {
           const row = el('div', 'papan-kpi-row');
           const name = el('div', 'papan-kpi-name');
-          name.appendChild(el('span', null, k.item));
-          name.appendChild(el('small', null, `TGT ${k.target ?? '—'}`));
+          name.appendChild(el('span', null, isi(k.item)));
+          name.appendChild(el('small', null, `TGT ${isi(k.target)}`));
           row.appendChild(name);
           [0, 1, 2, 3].forEach((i) => {
             const val = Array.isArray(k.vals) && k.vals[i] ? k.vals[i] : { v: '—', st: 3 };
-            const cell = el('b', 'papan-kpi-value s' + (val.st ?? 3) + (i === 3 ? ' now' : ''), String(val.v ?? '—'));
+            const cell = el('b', 'papan-kpi-value s' + (val.st ?? 3) + (i === 3 ? ' now' : ''), isi(val.v));
             row.appendChild(cell);
           });
           kpi.appendChild(row);
@@ -617,7 +621,7 @@ function pagePapan() {
       terbuka.slice(0, 3).forEach(row => {
         const item = el('div', 'papan-pica-row');
         const top = el('div', 'papan-pica-top');
-        const problem = iProblem >= 0 ? row.sel[iProblem] : (row.sel.find((v, i) => i > 0) || '—');
+        const problem = iProblem >= 0 ? isi(row.sel[iProblem]) : isi(row.sel.find((v, i) => i > 0));
         top.appendChild(el('b', null, problem));
         top.appendChild(el('i', 'papan-pill st-' + row.status, row.status));
         item.appendChild(top);

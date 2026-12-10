@@ -373,22 +373,30 @@ body[data-page] .tv-tabs{flex-basis:42px;height:42px}
 /* ---------- rincian divisi: kartu yang sama dengan Papan ---------- */
 .divisi{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px}
 .divisi .papan-strip{flex:0 0 46px}
-.divisi .kpi{flex:0 0 auto;border-color:#D8D3C6;border-radius:5px}
-.divisi .kpi-head{height:30px;font-size:12.5px}
-.divisi .kpi-head div:first-child{padding-left:12px}
-.divisi .kpi-row{height:36px}
-.divisi .kpi-row .item{font-size:17px;padding-left:12px}
-.divisi .kpi-row .tgt{font-size:15px}
-.divisi .kpi-row .val{font-size:22px}
-.divisi .tbl{border-color:#D8D3C6;border-radius:5px}
-.divisi .tbl-title{height:34px;flex-basis:34px;font-size:13px;letter-spacing:.02em}
-.divisi .tbl-head{height:30px;flex-basis:30px}
-.divisi .tbl-head div{font-size:12px}
+.divisi .kpi{flex:0 0 auto;border-color:#D8D3C6;border-radius:4px}
+.divisi .kpi-head{height:26px;color:var(--grey);font-size:8.5px;letter-spacing:.06em;font-weight:800;
+  border-bottom:1px solid #D8D3C6}
+.divisi .kpi-head div:first-child{padding-left:9px}
+.divisi .kpi-head div:not(:first-child){text-align:right;padding-right:10px}
+.divisi .kpi-row{height:36px;border-top:1px solid #ECE8DD}
+.divisi .kpi-row .item{font-size:15px;padding-left:9px;color:var(--dark)}
+.divisi .kpi-row .tgt{font-size:13px;text-align:right;padding-right:10px}
+.divisi .kpi-row .val{font-size:18px;text-align:right;padding-right:10px}
+.divisi .kpi-row .val.now{background:#F7F5EC}
+/* Papan tidak memakai lingkaran; samakan supaya bentuk tabelnya tidak beda. */
+.divisi .kpi-row .val.s2 span{border:0;padding:0}
+.divisi .tbl{border-color:#D8D3C6;border-radius:4px}
+.divisi .tbl-title{height:30px;flex-basis:30px;background:var(--wb-head);color:var(--navy);
+  font-size:11px;font-weight:800;letter-spacing:.04em;border-bottom:1px solid #D8D3C6}
+.divisi .tbl-title small{color:var(--grey);font-size:9px}
+.divisi .tbl-head{height:26px;flex-basis:26px;background:#FCFBF6;border-bottom:1px solid #D8D3C6}
+.divisi .tbl-head div{font-size:10px;letter-spacing:.04em;text-transform:uppercase}
 .divisi .tbl-row{flex:1 1 0;min-height:0;max-height:52px}
 .divisi .tbl-body{justify-content:flex-start}
 .divisi .tbl-row div{font-size:16px}
-.divisi .tbl-rest b{font-size:16px}
-.divisi .tbl-rest span{font-size:13.5px}
+.tbl-row.kosong div{color:#C3C7CE}
+.tbl-kosong-note{flex:0 0 24px;display:flex;align-items:center;justify-content:center;font-size:10px;
+  color:var(--lgrey);background:#FCFBF6;border-top:1px solid #E4DFD2}
 .divisi .papan-proses{flex:0 0 auto}
 .divisi .proses{padding:7px 10px}
 .divisi .proses-grid{margin-top:5px;gap:7px}
