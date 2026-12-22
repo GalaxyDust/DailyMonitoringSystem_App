@@ -232,7 +232,15 @@ def token_dari_header() -> str:
 
 
 def konteks_baca() -> dict | None:
-    """Konteks untuk GET: token TV atau sesi dashboard (plant tetap dari server)."""
+    """Konteks baca display (GET): token TV > sesi dashboard > URL terbuka.
+
+    Tampilan TV adalah papan baca di lantai produksi: tanpa kredensial apa
+    pun ia tetap boleh tampil bila plant disebut lewat ?plant= yang sah.
+    Kredensial yang sah selalu menang (plant dikunci token/sesi), sehingga
+    token lama yang masih hidup tetap berfungsi persis seperti sebelumnya;
+    token habis cukup diabaikan. Jalur mutasi TIDAK memakai fungsi ini —
+    lihat konteks_mutasi_tv() yang tetap wajib token/sesi login.
+    """
     token = token_dari_header() or request.cookies.get(TV_COOKIE, "")
     kredensial = validasi_token(token)
     if kredensial:
@@ -241,6 +249,9 @@ def konteks_baca() -> dict | None:
     user = auth.current_user()
     if user:
         return {"plant": user["plant"], "via": "dashboard", "token": None, "user": user}
+    plant = (request.args.get("plant") or "").strip()
+    if plant in auth.PLANTS:
+        return {"plant": plant, "via": "terbuka", "token": None}
     return None
 
 

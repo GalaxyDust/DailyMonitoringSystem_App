@@ -17,7 +17,7 @@ Respons sehat: `{"ok": true, "pengawas": true, "db": true}`.
 ## TV mati / tidak terisi
 
 1. Buka `/healthz` — pastikan `ok` dan `db` true.
-2. Di dashboard (PDCA), buka **Akses & Password → Kredensial TV plant**: pastikan ada kredensial aktif untuk plant TV tersebut. Bila tidak ada atau dicabut, lakukan **Rotasi token TV** dan pasang ulang URL barunya di TV.
+2. Periksa alamat URL TV: harus berbentuk `/tv?plant=<Plant>&line=<Line>` (tanpa parameter plant, TV memakai plant pertama). Tampilan TV terbuka tanpa token — token habis/dicabut tidak lagi mengunci layar.
 3. Muat ulang halaman TV; bila masih kosong, periksa halaman Sinkronisasi: sumber plant itu harus berstatus tersinkron dan tanggalnya hari ini.
 
 ## Excel corrupt / baris masuk karantina
@@ -36,7 +36,7 @@ Backup terjadwal: jalankan `scripts/backup.py` via Task Scheduler (Windows) atau
 
 ## Token bocor / dicuri
 
-1. **Akses & Password → Rotasi token TV**: token TV lama langsung dicabut; pasang token baru di perangkat TV.
+1. **Akses & Password → Rotasi token TV**: token TV lama langsung dicabut untuk aksi mutasi TV (konfirmasi/sinkron manual); pasang token baru bila perangkat TV membutuhkannya. Tampilan TV sendiri terbuka tanpa token.
 2. Bila yang bocor adalah password akun: PDCA mengganti password akun terkait di halaman yang sama (akun dapat dinonaktifkan sementara).
 3. Periksa **Audit Trail**: entri `login_gagal` kini mencatat alamat IP sumber.
 

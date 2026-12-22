@@ -56,8 +56,34 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
         return resp.get_json()["csrf"]
 
-    def test_01_state_tanpa_kredensial_ditolak(self):
-        resp = self.client.get("/api/state?plant=EP")
+    def test_01_state_tanpa_token_dengan_plant_dibuka(self):
+        # Display TV terbuka: tanpa token, ?plant= yang sah langsung dilayani.
+        resp = self.client.get("/api/state?plant=EP&line=Line%209")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+        # Tanpa plant dan tanpa kredensial tetap ditolak (tidak menebak plant).
+        self.assertEqual(self.client.get("/api/state").status_code, 401)
+
+    def test_47_tv_tanpa_token_langsung_tampil(self):
+        # Tampilan TV tidak lagi dikunci token: tampil berdasar plant/line URL.
+        resp = self.client.get("/tv?plant=EP&line=Line%209")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_data(as_text=True)
+        self.assertIn('window.DMS_TV_PLANT = "EP"', body)
+        self.assertIn('window.DMS_TV_TOKEN = ""', body)
+        self.assertNotIn("Akses TV DMS", body)
+        # URL TV lama bertoken habis/salah tidak ikut terkunci.
+        resp = self.client.get("/tv?token=salah&plant=EP&line=Line%209")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('window.DMS_TV_PLANT = "EP"', resp.get_data(as_text=True))
+        # Tanpa parameter apa pun tetap tampil (plant default pertama).
+        self.assertEqual(self.client.get("/tv").status_code, 200)
+        # Mutasi tetap terproteksi walau tampilan terbuka.
+        state = self._state("tv-ep-123").get_json()
+        self.assertEqual(self.client.post("/api/sync", json={}).status_code, 401)
+        resp = self.client.post("/api/konfirmasi", json={
+            "line": "Line 9", "sesi_id": state["sesi"]["sesi_id"],
+        })
         self.assertEqual(resp.status_code, 401)
 
     def test_01b_me_demo_memberi_hint_akun_bawaan(self):
@@ -1322,7 +1348,7 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/tv?line=Line%209")
         html = resp.get_data(as_text=True)
         self.assertNotIn('href="/admin"', html)
-        self.assertIn("tv.js?v=25", html)
+        self.assertIn("tv.js?v=26", html)
         self.assertIn("f-sync-btn", html)
         self.assertIn("SINKRON", html)
 

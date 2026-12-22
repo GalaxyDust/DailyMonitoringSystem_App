@@ -15,6 +15,7 @@ let rowPages = {}, konfirmasiBusy = false, syncBusy = false, toastTimer = null;
 const qs = new URLSearchParams(location.search);
 const LINE = qs.get('line') || window.DMS_TV_LINE || '*';
 const TV_TOKEN = window.DMS_TV_TOKEN || '';
+const TV_PLANT = window.DMS_TV_PLANT || qs.get('plant') || '';
 const tvHeaders = (json = false) => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), 'X-TV-Token': TV_TOKEN });
 
 function el(t, c, txt) { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; }
@@ -53,11 +54,11 @@ function toast(pesan, galat = false) {
 async function load(keepPage, paksa = false) {
   const tadiOffline = offline;
   try {
-    const r = await fetch(`/api/state?line=${encodeURIComponent(LINE)}&demo=${qs.get('demo') ?? '1'}${qs.get('tanggal') ? '&tanggal=' + encodeURIComponent(qs.get('tanggal')) : ''}&shift=${encodeURIComponent(qs.get('shift') || '1')}`, { headers: tvHeaders() });
+    const r = await fetch(`/api/state?plant=${encodeURIComponent(TV_PLANT)}&line=${encodeURIComponent(LINE)}&demo=${qs.get('demo') ?? '1'}${qs.get('tanggal') ? '&tanggal=' + encodeURIComponent(qs.get('tanggal')) : ''}&shift=${encodeURIComponent(qs.get('shift') || '1')}`, { headers: tvHeaders() });
     if (!r.ok) {
       const d = await r.json().catch(() => ({}));
       offline = false;
-      gagal(d.pesan || 'Gagal memuat data TV. Periksa token TV plant.');
+      gagal(d.pesan || 'Gagal memuat data TV. Periksa alamat TV (plant/line).');
       return;
     }
     const baru = await r.json();
@@ -422,7 +423,7 @@ function pageAbsensi() {
     w.appendChild(right);
     return w;
   }
-  const img = el('img'); img.src = `/qr/${S.sesi.token}.png`; img.alt = 'QR sesi DMS';
+  const img = el('img'); img.src = `/qr/${S.sesi.token}.png?plant=${encodeURIComponent(TV_PLANT || S.plant || '')}`; img.alt = 'QR sesi DMS';
   inside.appendChild(img);
   inside.appendChild(el('div', 'u', 'Pindai untuk absen & masuk DMS'));
   inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${S.label_line || S.line} · ganti tiap hari`));
@@ -456,7 +457,11 @@ function pageAbsensi() {
       if (S) render();
     }
   };
-  inside.appendChild(btn);
+  if (TV_TOKEN) {
+    inside.appendChild(btn);
+  } else if (!S.absensi.dikonfirmasi) {
+    inside.appendChild(el('div', 'note', 'Konfirmasi kehadiran dilakukan lewat dashboard menu Absensi & Sesi.'));
+  }
   inside.appendChild(el('div', 'note', S.demo
     ? 'Data divisi contoh memakai sumber dummy yang sama dengan dashboard. Isian terbuka setelah kehadiran dikonfirmasi (R-81). Admin/PDCA dapat membuka ulang sesi melalui dashboard dengan alasan tercatat.'
     : 'Data divisi sudah masuk dari Excel masing-masing — tidak perlu isi ulang (R-88). Isian divisi terbuka setelah kehadiran dikonfirmasi (R-81). Admin/PDCA dapat membuka ulang sesi melalui dashboard dengan alasan tercatat.'));
@@ -684,6 +689,10 @@ function render() {
 }
 
 async function sinkronTv() {
+  if (!TV_TOKEN) {
+    toast('Sinkron manual lewat dashboard — TV menyinkron otomatis');
+    return;
+  }
   if (syncBusy) return;
   syncBusy = true;
   const tombol = document.getElementById('f-sync-btn');

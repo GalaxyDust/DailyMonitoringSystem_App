@@ -295,7 +295,7 @@ export default function Attendance() {
                 <CopyButton value={`${window.location.origin}/s/${data.sesi.token}`} label="Salin tautan QR" />
                 <a className="ds-btn ds-btn-secondary" href={`/s/${data.sesi.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Buka QR</a>
               </div>
-              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Tampilkan di TV</a>
+              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?plant=${encodeURIComponent(plant)}&line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Tampilkan di TV</a>
             </Card>
           )}
           {data.sesi?.token && qrHariIni && !qrBuka && (
@@ -310,7 +310,7 @@ export default function Attendance() {
             <Card className="ds-qr-card">
               <h3>QR historis tidak aktif</h3>
               <p>QR hanya dibuat dan berlaku untuk tanggal sesi hari ini. Tanggal <b>{tanggal}</b> tidak dapat memakai QR lama; pilih tanggal hari ini untuk membuka sesi baru.</p>
-              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggalHariIni)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Buka TV hari ini</a>
+              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?plant=${encodeURIComponent(plant)}&line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggalHariIni)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Buka TV hari ini</a>
             </Card>
           )}
         </div>

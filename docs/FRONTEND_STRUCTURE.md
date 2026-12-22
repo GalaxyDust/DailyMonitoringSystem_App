@@ -538,9 +538,10 @@ dev mengandalkan proxy Vite. Bila perlu beda host, tambah `VITE_API_BASE` di `.e
 
 - Route `/` menampilkan **Landing DMS** (React), bukan lagi TV legacy. TV tetap di `/tv`.
 - Landing memuat bagian **TV lantai** yang hanya berisi penjelasan dan formulir:
-  pilih `plant`, pilih `line` (termasuk *Semua line*), lalu masukkan token TV.
-- Form dikirim native ke `POST /tv/auth`; server mencocokkan plant token dengan plant pilihan
-  (`403` bila beda), memvalidasi line (`400`), lalu memasang cookie HttpOnly dan mengarahkan ke `/tv`.
+  pilih `plant` dan `line` (termasuk *Semua line*), lalu langsung membuka
+  `/tv?plant=…&line=…` — tampilan TV terbuka tanpa token dan tidak pernah kedaluwarsa.
+- Endpoint lama `POST /tv/auth` (token → cookie HttpOnly → `/tv`) tetap dipertahankan
+  untuk kompatibilitas; token yang sah tetap mengunci plant perangkatnya.
 - `GET /api/tv/targets` hanya mengembalikan `{plant, lines[]}`; tidak memuat token, kasus, atau isi papan.
 - TV: tab **Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan**, polling 10 dtk
   berbasis `revisi`, dan font sans-serif sistem. Tab baru boleh memakai kelas `.tv-tab` di `app/static/tv.css`.

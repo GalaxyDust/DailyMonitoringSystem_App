@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useAsync } from '../hooks/useAsync'
 import { api } from '../api/client'
 import {
-  ArrowRight, BarChart3, ClipboardCheck, Eye, EyeOff, FileSpreadsheet,
+  ArrowRight, BarChart3, ClipboardCheck, FileSpreadsheet,
   LockKeyhole, LogOut, Menu, Monitor, QrCode, RefreshCw, ShieldCheck, X,
 } from 'lucide-react'
 import { PLANTS } from '../constants'
@@ -74,12 +74,6 @@ export default function Landing() {
 
   const [tvPlant, setTvPlant] = useState('Snack')
   const [tvLine, setTvLine] = useState('*')
-  const [token, setToken] = useState('')
-  const [lihatToken, setLihatToken] = useState(false)
-  const [tvBusy, setTvBusy] = useState(false)
-  const [tvError, setTvError] = useState('')
-  const [capsLock, setCapsLock] = useState(false)
-
   // Plant efektif diturunkan dari daftar server (bukan state effect):
   // pilihan tersimpan yang tidak ada di daftar server tidak pernah
   // terkirim — yang dipakai plant pertama yang valid.
@@ -203,27 +197,12 @@ export default function Landing() {
     }
   }, [menuOpen])
 
-  const cekCapsLock = (e) => {
-    if (typeof e.getModifierState === 'function') setCapsLock(e.getModifierState('CapsLock'))
-  }
-
-  async function bukaTv(event) {
+  // Tampilan TV terbuka tanpa token: langsung ke /tv dengan plant/line
+  // pilihan. Aksi mutasi dari TV tetap memakai token/sesi bila tersedia.
+  function bukaTv(event) {
     event.preventDefault()
-    if (tvBusy || !targetsReady) return
-    setTvBusy(true)
-    setTvError('')
-    const form = new FormData()
-    form.append('plant', plantDipilih)
-    form.append('line', lineDipilih)
-    form.append('token', token)
-    try {
-      const data = await api.tvAuth(form)
-      window.location.href = data.redirect || '/tv'
-    } catch (err) {
-      setTvError(err.message || 'Token TV tidak valid. Periksa kembali lalu coba lagi.')
-    } finally {
-      setTvBusy(false)
-    }
+    if (!targetsReady) return
+    window.location.href = `/tv?plant=${encodeURIComponent(plantDipilih)}&line=${encodeURIComponent(lineDipilih)}`
   }
 
   const ctaUtama = sesiLoading ? (
@@ -377,15 +356,15 @@ export default function Landing() {
           <div className="tv-access-copy">
             <span className="eyebrow">TAMPILAN TV LANTAI</span>
             <h2>Satu papan untuk area kerja.</h2>
-            <p>Pilih plant dan line, lalu masukkan token dari PDCA/Admin plant. Token yang menentukan plant yang boleh dibuka.</p>
+            <p>Pilih plant dan line, lalu buka papan TV lantai — langsung tampil, tidak perlu token.</p>
             <div className="tv-access-points">
               <div><Monitor size={18} /><span><b>Pilih sesuai area</b><small>Plant &amp; line menentukan papan yang dibuka.</small></span></div>
-              <div><LockKeyhole size={18} /><span><b>Terverifikasi server</b><small>Tidak ada data tampil sebelum token diperiksa.</small></span></div>
+              <div><LockKeyhole size={18} /><span><b>Mutasi tetap terlindungi</b><small>Konfirmasi &amp; sinkron manual lewat dashboard.</small></span></div>
               <div><QrCode size={18} /><span><b>Absensi dari QR</b><small>Status papan mengikuti Excel &amp; koreksi web.</small></span></div>
             </div>
           </div>
 
-          <form className="tv-access-card" onSubmit={bukaTv} aria-busy={targetsLoading || tvBusy}>
+          <form className="tv-access-card" onSubmit={bukaTv} aria-busy={targetsLoading}>
             <div className="tv-access-title">
               <span><Monitor size={18} /></span>
               <div><b>Tampilkan TV</b><small>Pilih tujuan lalu buka papan.</small></div>
@@ -399,7 +378,7 @@ export default function Landing() {
                 value={targetsReady ? plantDipilih : ''}
                 disabled={!targetsReady}
                 required
-                onChange={(e) => { setTvPlant(e.target.value); setTvLine('*'); setTvError('') }}
+                onChange={(e) => { setTvPlant(e.target.value); setTvLine('*') }}
               >
                 {targetsLoading && <option value="">Memuat plant…</option>}
                 {targetsFailed && <option value="">Plant tidak tersedia</option>}
@@ -416,7 +395,7 @@ export default function Landing() {
                 name="line"
                 value={lineDipilih}
                 disabled={!targetsReady}
-                onChange={(e) => { setTvLine(e.target.value); setTvError('') }}
+                onChange={(e) => { setTvLine(e.target.value) }}
               >
                 <option value="*">Semua line</option>
                 {lines.map((line) => <option key={line} value={line}>{line}</option>)}
@@ -426,38 +405,6 @@ export default function Landing() {
               <p className="tv-access-note tv-line-note">Line khusus belum terdaftar untuk plant ini.</p>
             )}
 
-            <label htmlFor="tv-token">Token / password TV</label>
-            <div className="login-password tv-password-wrap">
-              <input
-                id="tv-token"
-                name="token"
-                type={lihatToken ? 'text' : 'password'}
-                value={token}
-                disabled={tvBusy}
-                required
-                autoComplete="off"
-                placeholder="Token dari PDCA/Admin plant"
-                aria-describedby={[
-                  tvError ? 'tv-auth-error' : null,
-                  capsLock ? 'tv-capslock-note' : null,
-                ].filter(Boolean).join(' ') || undefined}
-                onKeyDown={cekCapsLock}
-                onKeyUp={cekCapsLock}
-                onChange={(e) => { setToken(e.target.value); if (tvError) setTvError('') }}
-              />
-              <button
-                type="button"
-                onClick={() => setLihatToken((v) => !v)}
-                aria-label={lihatToken ? 'Sembunyikan token' : 'Tampilkan token'}
-                title={lihatToken ? 'Sembunyikan token' : 'Tampilkan token'}
-              >
-                {lihatToken ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-
-            {capsLock && (
-              <p className="landing-capslock" id="tv-capslock-note">Caps Lock aktif. Periksa kembali token Anda.</p>
-            )}
             {targetsFailed && (
               <div className="tv-targets-error" role="alert">
                 <span>{targetsError || 'Daftar plant/line kosong.'}</span>
@@ -466,14 +413,10 @@ export default function Landing() {
                 </button>
               </div>
             )}
-            {tvError && (
-              <div className="alert error landing-tv-error" id="tv-auth-error" role="alert">{tvError}</div>
-            )}
-
-            <button className="btn btn-primary" type="submit" disabled={tvBusy || !targetsReady}>
-              {tvBusy ? 'Memverifikasi…' : <>Buka tampilan TV <ArrowRight size={16} /></>}
+            <button className="btn btn-primary" type="submit" disabled={!targetsReady}>
+              Buka tampilan TV <ArrowRight size={16} />
             </button>
-            <p className="tv-access-note">Token TV berbeda dari password dashboard.</p>
+            <p className="tv-access-note">Layar TV untuk tampilan saja; konfirmasi &amp; sinkron manual tetap lewat dashboard.</p>
           </form>
         </section>
 

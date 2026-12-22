@@ -65,7 +65,7 @@ export default function LineDetail() {
   }))
   const prioritasRows = (kasus.data?.rows || []).filter((r) => r.status !== 'CLOSE').slice(0, 8)
   const shiftTv = shift === '*' ? (tanggal === tanggalLokal() ? shiftBerjalan() : '1') : shift
-  const tvHref = `/tv?line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftTv)}`
+  const tvHref = `/tv?plant=${encodeURIComponent(plant)}&line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftTv)}`
   const hrefKonteks = (base) => `${base}?line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}${shift !== '*' ? `&shift=${encodeURIComponent(shift)}` : ''}`
 
   return <>

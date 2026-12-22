@@ -44,13 +44,6 @@ export const api = {
   accountStatus: (id, aktif) => request(`/api/auth/accounts/${id}/status`, { method: 'POST', body: { aktif } }),
   createAccount: (data) => request('/api/auth/accounts', { method: 'POST', body: data }),
   tvTargets: () => request('/api/tv/targets'),
-  // Form TV dari landing: POST sama seperti form native, tetapi jawaban
-  // JSON agar error tampil inline tanpa reload. Cookie TV tetap dipasang
-  // server pada respons sukses; frontend cukup mengikuti `redirect`.
-  tvAuth: (form) => request('/tv/auth', {
-    method: 'POST', body: form, abaikan401: true,
-    headers: { Accept: 'application/json' },
-  }),
   tvTokens: () => request('/api/dashboard/tv-tokens'),
   rotateTvToken: () => request('/api/dashboard/tv-tokens/rotasi', { method: 'POST', body: {} }),
 

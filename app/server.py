@@ -284,8 +284,12 @@ def bangun_halaman(con, plant, line, tanggal, today):
 def api_state():
     konteks = tv_auth.konteks_baca()
     if not konteks:
-        return jsonify({"ok": False, "pesan": "Kredensial TV diperlukan"}), 401
-    # Plant SELALU berasal dari token/sesi login, bukan query string.
+        return jsonify({
+            "ok": False,
+            "pesan": "Plant tidak ditentukan — isi parameter plant atau token TV",
+        }), 401
+    # Plant berasal dari token/sesi bila ada; tanpa kredensial, display TV
+    # terbuka membaca plant dari parameter plant yang sah.
     plant = konteks["plant"]
     con = core.connect()
     line = request.args.get("line", "") or line_pertama(con, plant)
@@ -683,7 +687,10 @@ def api_admin():
 def qr(token):
     konteks = tv_auth.konteks_baca()
     if not konteks:
-        return jsonify({"ok": False, "pesan": "Kredensial TV diperlukan"}), 401
+        return jsonify({
+            "ok": False,
+            "pesan": "Plant tidak ditentukan — isi parameter plant atau token TV",
+        }), 401
     con = core.connect()
     sesi, status_qr = tv_auth.cari_qr(con, token)
     con.close()
@@ -757,7 +764,7 @@ def _param_tv():
     params = {}
     if request.values.get("line"):
         params["line"] = request.values["line"]
-    for key in ("demo", "tanggal", "shift"):
+    for key in ("plant", "demo", "tanggal", "shift"):
         if request.values.get(key):
             params[key] = request.values[key]
     from urllib.parse import urlencode
@@ -768,26 +775,24 @@ def _param_tv():
 def tv():
     line = request.args.get("line", "")
     token = request.args.get("token", "").strip()
-    if token:
-        if not tv_auth.validasi_token(token):
-            return _akses_tv(line=line, error="Token TV tidak valid atau sudah dicabut."), 401
+    if token and tv_auth.validasi_token(token):
         resp = redirect("/tv?" + _param_tv())
         return _set_tv_cookie(resp, token)
+    # Token yang sudah habis/dicabut tidak lagi mengunci tampilan: halaman
+    # TV adalah display baca dan terbuka tanpa token (plant dari ?plant=
+    # atau sesi dashboard). Token yang sah tetap mengunci plant-nya lewat
+    # cookie di atas; aksi mutasi TV tetap dilindungi konteks_mutasi_tv().
 
     # Sesi dashboard interaktif selalu menang atas cookie TV lama di browser
     # yang sama. Perangkat TV khusus tidak punya sesi dashboard dan memakai
-    # kredensial TV-nya.
+    # kredensial TV-nya bila ada.
     user = current_user()
     if user:
         con = core.connect()
         line = line or line_pertama(con, user["plant"])
-        valid = tv_auth.line_valid(con, user["plant"], line)
+        if line != "*" and not tv_auth.line_valid(con, user["plant"], line):
+            line = line_pertama(con, user["plant"])
         con.close()
-        if not valid:
-            return _akses_tv(
-                line=line, plant=user["plant"],
-                error=f"Line {line} tidak terdaftar pada plant {user['plant']}.",
-            ), 400
         cookie_token = request.cookies.get(tv_auth.TV_COOKIE, "")
         cookie_cred = tv_auth.validasi_token(cookie_token, sentuh=False)
         if cookie_cred and cookie_cred["plant"] == user["plant"]:
@@ -801,26 +806,15 @@ def tv():
         return _set_tv_cookie(resp, token)
 
     konteks = tv_auth.konteks_baca()
-    if not konteks:
-        # Hanya mode demo: TV contoh langsung memakai kredensial demo Snack.
-        demo = tv_auth.token_demo("Snack")
-        if demo and tv_auth.validasi_token(demo, sentuh=False):
-            resp = redirect("/tv?" + _param_tv())
-            return _set_tv_cookie(resp, demo)
-        return _akses_tv(line=line, error=None), 401
-
+    plant = konteks["plant"] if konteks else PLANTS[0]
+    token_tv = (konteks or {}).get("token") or ""
     con = core.connect()
-    line = line or line_pertama(con, konteks["plant"])
-    valid = tv_auth.line_valid(con, konteks["plant"], line)
+    if line and line != "*" and not tv_auth.line_valid(con, plant, line):
+        line = line_pertama(con, plant)
+    line = line or line_pertama(con, plant)
     con.close()
-    if not valid:
-        return _akses_tv(
-            line=line, plant=konteks["plant"],
-            error=f"Line {line} tidak terdaftar pada plant {konteks['plant']}.",
-        ), 400
-
     return render_template(
-        "tv.html", tv_token=konteks["token"], tv_plant=konteks["plant"], tv_line=line
+        "tv.html", tv_token=token_tv, tv_plant=plant, tv_line=line
     )
 
 

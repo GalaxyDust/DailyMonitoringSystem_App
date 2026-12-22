@@ -36,7 +36,7 @@
         <span id="f-extra">—</span>
       </div>
       <div class="f-right">
-        <button id="f-sync-btn" class="f-sync-btn" type="button" title="Sinkron sekarang (S)">SINKRON</button>
+{% if tv_token %}<button id="f-sync-btn" class="f-sync-btn" type="button" title="Sinkron sekarang (S)">SINKRON</button>{% endif %}
         <span id="f-dots"></span>
         <b id="f-page">Halaman 1/7</b>
       </div>
@@ -49,8 +49,9 @@
 </div>
 <script>
 window.DMS_TV_TOKEN = {{ tv_token|tojson }};
+window.DMS_TV_PLANT = {{ tv_plant|tojson }};
 window.DMS_TV_LINE = {{ tv_line|tojson }};
 </script>
-<script src="/static/tv.js?v=25"></script>
+<script src="/static/tv.js?v=26"></script>
 </body>
 </html>

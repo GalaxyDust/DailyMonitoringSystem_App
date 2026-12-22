@@ -10,7 +10,7 @@ import { Card, DemoBanner, EmptyState, ErrorState, formatDateTime, Loading, Page
 export default function Lines() {
   const { plant, tanggal, shift, demo } = useDashboard()
   const shiftTv = shift === '*' ? (tanggal === tanggalLokal() ? shiftBerjalan() : '1') : shift
-  const tvHref = (nama) => `/tv?line=${encodeURIComponent(nama)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftTv)}`
+  const tvHref = (nama) => `/tv?plant=${encodeURIComponent(plant)}&line=${encodeURIComponent(nama)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftTv)}`
   const { data, loading, refreshing, error, reload } = useAsync(
     () => api.lini({ plant, tanggal, shift }), [plant, tanggal, shift],
   )
