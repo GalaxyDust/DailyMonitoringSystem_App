@@ -90,6 +90,17 @@ rem --- Buka browser setelah server sempat start ---
 start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:%PORT%/login"
 
 echo [2/2] Menjalankan server produksi (waitress, satu proses) ...
+rem Venv lama (dibuat sebelum waitress ada) dipasang otomatis di sini.
+"%PY%" -c "import waitress" 2>nul
+if errorlevel 1 (
+  echo [INFO] Waitress belum terpasang - memasang dependensi Python...
+  "%PY%" -m pip install -r "%~dp0app\requirements.txt"
+  if errorlevel 1 (
+    echo [ERROR] Gagal memasang dependensi. Periksa koneksi internet, lalu jalankan install.bat.
+    pause
+    exit /b 1
+  )
+)
 set "PYTHONPATH=%~dp0app"
 "%PY%" -m waitress --listen=0.0.0.0:%PORT% server:app
 if errorlevel 1 (
