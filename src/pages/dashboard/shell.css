@@ -1,0 +1,314 @@
+/* Shell dashboard — koreksi khusus layout yang dimuat bersama
+   DashboardLayout. Basis tetap di dashboard.css/ui-refresh.css. */
+
+/* Animasi masuk per halaman dimatikan: navigasi terasa instan. */
+.ds-shell .ds-content > * { animation: none; }
+
+.ds-shell #ds-content:focus { outline: none; }
+
+.ds-skip-link {
+  position: fixed;
+  left: 16px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #14264a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ds-skip-link:focus { top: 10px; }
+
+/* Sidebar drawer yang tertutup tidak boleh terjangkau keyboard. */
+@media (max-width: 900px) {
+  .ds-shell .ds-sidebar {
+    visibility: hidden;
+    transition: transform .25s ease, visibility 0s linear .25s;
+  }
+  .ds-shell .ds-sidebar.open {
+    visibility: visible;
+    transition: transform .25s ease;
+  }
+}
+
+/* Teks kecil shell & filter dinaikkan ke ukuran baca minimum. */
+.ds-shell .ds-role-chip,
+.ds-shell .ds-secure-chip { font-size: 12px; }
+.ds-shell .ds-breadcrumb,
+.ds-shell .ds-breadcrumb b { font-size: 12px; }
+.ds-shell .ds-user span { font-size: 12px; }
+.ds-shell .ds-logout { font-size: 12px; }
+.ds-shell .ds-filters label > span { font-size: 12px; }
+.ds-shell .ds-sync-pop-head small,
+.ds-shell .ds-sync-pop-grid small,
+.ds-shell .ds-sync-note,
+.ds-shell .ds-sync-pop-foot { font-size: 12px; }
+.ds-shell .ds-sync-message,
+.ds-shell .ds-sync-pop-actions button,
+.ds-shell .ds-sync-pop-actions a { font-size: 12px; }
+.ds-shell .ds-kpi-top > span:first-child { font-size: 12px; }
+
+.ds-filter-error,
+.ds-stale-note {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ds-filter-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #fff0f0;
+  border: 1px solid #f1cccc;
+  color: #a52727;
+}
+
+.ds-filter-error button,
+.ds-stale-note button {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ds-stale-note {
+  background: #fff7e3;
+  border: 1px solid #efdfb7;
+  color: #855b12;
+}
+
+.ds-filter-note {
+  flex-basis: 100%;
+  margin: 0;
+  color: #855b12;
+  font-size: 12.5px;
+}
+
+@media (max-width: 760px) {
+  /* Lima tujuan di bilah bawah: 4 halaman harian + pembuka menu. */
+  .ds-shell .ds-mobile-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ds-shell button.ds-mobile-nav-item {
+    border: 0;
+    padding: 0;
+    background: none;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  /* Font input <16px memicu zoom otomatis di iOS Safari saat fokus. */
+  .ds-shell .ds-select-wrap select,
+  .ds-shell .ds-date-wrap input,
+  .ds-shell .ds-search input,
+  .ds-shell .ds-table-toolbar select,
+  .ds-shell .ds-form-grid input,
+  .ds-shell .ds-form-grid select,
+  .ds-shell .ds-form-grid textarea,
+  .ds-shell .ds-status-select,
+  .ds-shell .ds-field select,
+  .ds-shell .ds-field input,
+  .ds-shell .ds-field textarea { font-size: 16px; }
+
+  /* Target sentuh layak sentuh di HP: tombol aksi baris & isian modal. */
+  .ds-shell .ds-row-actions button { width: 44px; height: 44px; }
+  .ds-shell .ds-table .ds-btn { min-height: 44px; }
+  .ds-shell .ds-status-select { min-height: 44px; }
+  .ds-shell .ds-form-grid input,
+  .ds-shell .ds-form-grid select,
+  .ds-shell .ds-form-grid textarea { min-height: 44px; }
+}
+
+/* Tahap 3 — Kasus & Absensi: keterbacaan, penanda basi, target sentuh. */
+.ds-stale-note {
+  margin: 0 0 17px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+
+.ds-stale-note button,
+.ds-action-error button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ds-refreshing-note {
+  align-self: center;
+  color: #5b6b7a;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ds-table-note {
+  margin: 0 0 12px;
+  color: #5b6b7a;
+  font-size: 12.5px;
+}
+
+.ds-overdue {
+  color: #b42323 !important;
+  font-weight: 700;
+}
+
+.ds-person { cursor: default; }
+.ds-table { font-size: 12px; }
+.ds-table th { font-size: 11px; }
+.ds-pagination { font-size: 12px; }
+.ds-person-status { font-size: 11px; }
+.ds-status-filter button { font-size: 12px; }
+
+/* Tahap 4 — Sinkron & Upload. */
+.ds-source-path { overflow-wrap: anywhere; }
+
+.ds-dropzone.drag-over {
+  border-color: #2e868c;
+  background: #eef7f6;
+  color: #1b2c57;
+}
+
+/* Tahap 5 — KPI & Lini. */
+.ds-kpi-pilar { scroll-margin-top: 92px; }
+
+.ds-kpi-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.ds-kpi-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 148px;
+  flex: 1 1 148px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e2e7ef;
+  border-left: 4px solid var(--chip-warna, #94a3b8);
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ds-kpi-chip:hover { border-color: #b9c9d9; }
+
+.ds-kpi-chip-nama {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  color: #52677b;
+}
+
+.ds-kpi-chip-nama i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: 0 0 auto;
+}
+
+.ds-kpi-chip b {
+  font-size: 22px;
+  color: #1b2c57;
+  line-height: 1.15;
+}
+
+.ds-kpi-chip small { font-size: 12px; color: #697386; }
+
+.ds-kpi-chip-st {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.ds-row-link { color: inherit; text-decoration: none; }
+.ds-row-link:hover { text-decoration: underline; }
+
+.ds-kpi-legend { font-size: 12px; }
+
+/* Tahap 6 — Audit & Akses. */
+.ds-audit-icon.kategori-login { background: #e0f2f1; color: #22666c; }
+.ds-audit-icon.kategori-kasus { background: #e7eefc; color: #24528d; }
+.ds-audit-icon.kategori-absensi { background: #fff3d9; color: #8b5b09; }
+.ds-audit-icon.kategori-upload { background: #f1ebff; color: #6842a0; }
+.ds-audit-icon.kategori-sistem { background: #eef1f5; color: #5d6b7a; }
+.ds-audit-icon.kategori-gagal { background: #ffeded; color: #b42323; }
+
+.ds-audit-tools {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.ds-audit-tools .ds-search { flex: 1 1 220px; }
+
+.ds-audit-tools select {
+  min-height: 44px;
+  border: 1px solid #d9e0e9;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 12px;
+  background: #fff;
+  color: #25344a;
+}
+
+.ds-secret-wrap {
+  position: relative;
+  display: block;
+}
+
+.ds-secret-wrap input { width: 100%; padding-right: 44px; }
+
+.ds-secret-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: #5b6b7a;
+  cursor: pointer;
+}
+
+.ds-access-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .ds-audit-tools select { font-size: 16px; }
+}
+

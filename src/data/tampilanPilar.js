@@ -17,8 +17,9 @@ export const INDEKS_HARIAN = 3 // 0-based di dalam vals (S1,S2,S3,Harian,Minggu,
 export const ST_WARNA = {
   0: '#1C3E8A', // sesuai target
   1: '#C22A26', // di bawah target
-  2: '#C22A26', // lewat batas
+  2: '#B45309', // lewat batas (dibedakan dari st1 agar legenda terbaca)
   3: '#A9A9A2', // belum diisi / tidak ada data
+  4: '#2E868C', // snapshot workbook (realisasi proses, kolom Harian)
 }
 
 export const ST_JUDUL = {
@@ -26,6 +27,7 @@ export const ST_JUDUL = {
   1: 'Di bawah target',
   2: 'Lewat batas',
   3: 'Belum diisi / tidak ada data',
+  4: 'Snapshot workbook',
 }
 
 const berkasSnack = (id, sheet, path) => ({
@@ -475,4 +477,5 @@ export const LEGENDA_KPI = [
   { st: 1, label: 'Di bawah target' },
   { st: 2, label: 'Lewat batas' },
   { st: 3, label: 'Belum diisi' },
+  { st: 4, label: 'Snapshot workbook' },
 ]

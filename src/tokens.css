@@ -1,0 +1,57 @@
+/* ==========================================================================
+   TOKENS — satu-satunya sumber variabel CSS global (Tahap 7: sinkronisasi).
+   Dulu definisi tersebar di :root index.css (tema gelap), dashboard.css
+   (menimpa terang), dan ui-refresh.css (--ui-*); nilai akhir bergantung
+   urutan muat. Kini SEMUA definisi :root global hidup di sini, dengan
+   nilai efektif yang SAMA PERSIS seperti hasil cascade sebelumnya —
+   tidak ada perubahan visual. Variabel scoped (.ds-shell, .db, dst)
+   tetap didefinisikan di dekat komponennya.
+
+   Skala breakpoint kanonis (dipakai semua file CSS):
+   480px (HP kecil) · 760px (HP/tablet potret) · 900px (tablet) ·
+   1100px (laptop kecil) · 1250px (desktop sempit). Di luar itu hanya
+   penyimpangan spesifik perangkat yang disengaja + prefers-reduced-motion.
+   ========================================================================== */
+
+:root {
+
+  /* Palet dasar (semantik bersama) */
+  --navy: #102a43;
+  --navy-2: #141f3f;
+  --ink: #172b3a;
+  --muted: #5b6b7a;
+  --teal: #2e868c;
+  --teal-2: #22666c;
+  --gold: #c8a52b;
+  --gold-2: #8a6c10;
+  --red: #d94b4b;
+  --blue: #225ea8;
+  --grey-3: #a9a9a2;
+  --card: rgba(255, 255, 255, 0.055);
+  --line: #dfe7ee;
+  --she: #b02f2f;
+  --quality: #d7b32a;
+  --quality-text: #2b2b28;
+  --produksi: #a62e2e;
+  --delivery: #2e7d46;
+  --teknik: #2a5ca0;
+  --warn-bg: rgba(224, 185, 62, 0.16);
+  --radius: 20px;
+  --shadow: 0 12px 34px rgba(16,42,67,.08);
+  --paper: #f4f7fa;
+  --amber: #c67b19;
+  --green: #26734d;
+
+  /* Token lapisan ui-refresh */
+  --ui-navy: #14264a;
+  --ui-teal: #2b7f83;
+  --ui-teal-dark: #206468;
+  --ui-ink: #1b293b;
+  --ui-muted: #5b6b7a;
+  --ui-line: #e2e8f0;
+  --ui-paper: #f3f6fa;
+  --ui-success: #21734a;
+  --ui-radius: 14px;
+  --ui-shadow-sm: 0 1px 2px rgba(16, 36, 64, .03), 0 5px 18px rgba(16, 36, 64, .035);
+  --ui-shadow-lg: 0 24px 60px rgba(13, 25, 51, .16);
+}

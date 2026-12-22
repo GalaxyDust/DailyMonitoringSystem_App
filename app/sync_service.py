@@ -14,13 +14,14 @@ fungsi di sini supaya:
 from __future__ import annotations
 
 import hashlib
-import os
 
 import dms_core as core
 
 
 def mode_demo() -> bool:
-    return os.environ.get("DMS_DEMO", "1") == "1"
+    # Satu-satunya definisi kanonis ada di dms_core.mode_demo; wrapper ini
+    # dipertahankan agar pemanggil lama (server.py) tidak berubah.
+    return core.mode_demo()
 
 
 def _filter_sumber(demo: bool | None = None) -> str:
@@ -156,6 +157,19 @@ def revisi_data(con, plant: str) -> str:
     ).fetchone()
     bahan = "|".join(str(v or "") for v in row)
     return hashlib.sha1(bahan.encode("utf-8")).hexdigest()[:12]
+
+
+STATUS_PENGAWAS = {"hidup": False, "putaran": 0, "terakhir": None, "perubahan": []}
+
+
+def status_pengawas() -> dict:
+    """Status pengawas folder untuk halaman Sinkronisasi dashboard."""
+    return {
+        "hidup": bool(STATUS_PENGAWAS.get("hidup")),
+        "putaran": STATUS_PENGAWAS.get("putaran", 0),
+        "terakhir": STATUS_PENGAWAS.get("terakhir"),
+        "perubahan": [dict(p) for p in STATUS_PENGAWAS.get("perubahan", [])[:5]],
+    }
 
 
 def status_plant(con, plant: str) -> dict:

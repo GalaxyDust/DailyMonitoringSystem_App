@@ -3,10 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
+import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { useDashboard } from '../../context/DashboardContext'
 import { PILARS } from '../../constants'
 import FilterBar from '../../components/dashboard/FilterBar'
-import { Badge, Button, Card, ConfirmModal, DemoBanner, EmptyState, ErrorState, Field, formatDate, Loading, Modal, PageHeader, SourceBadge } from '../../components/dashboard/ui'
+import { Badge, Button, Card, ConfirmModal, DemoBanner, EmptyState, ErrorState, Field, formatDate, Loading, Modal, PageHeader, SourceBadge, StaleNote } from '../../components/dashboard/ui'
 
 const KOSONG = {
   plant: 'Snack', line: 'Line 9', divisi: 'she', tanggal: '', shift: '1', lbn: '',
@@ -14,15 +15,24 @@ const KOSONG = {
   kategori: '', prioritas: '', dt_min: '',
 }
 
+const STATUS_VALID = ['OPEN', 'PROGRESS', 'CLOSE']
+
 export default function Cases() {
   const { plant, line, tanggal, shift, demo } = useDashboard()
-  const [params] = useSearchParams()
-  const divisiUrl = params.get('divisi') || ''
+  const [params, setParams] = useSearchParams()
+
+  // Filter lokal halaman kasus hidup di URL (satu sumber kebenaran, sama
+  // seperti filter global): pilar, status, kata kunci, dan halaman. Nilai
+  // dari URL divalidasi sebelum dipakai memanggil API.
+  const divisiMentah = params.get('divisi') || ''
+  const divisi = PILARS.some((p) => p.key === divisiMentah) ? divisiMentah : ''
+  const divisiTidakValid = divisiMentah !== '' && divisi === ''
+  const statusMentah = params.get('status') || ''
+  const status = STATUS_VALID.includes(statusMentah) ? statusMentah : ''
   const qUrl = params.get('q') || ''
-  const [divisi, setDivisi] = useState(divisiUrl)
-  const [status, setStatus] = useState('')
-  const [q, setQ] = useState(qUrl)
-  const [page, setPage] = useState(1)
+  const halaman = Math.max(1, Number.parseInt(params.get('halaman') || '1', 10) || 1)
+
+  const [qInput, setQInput] = useState(qUrl)
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState(KOSONG)
   const [saving, setSaving] = useState(false)
@@ -32,24 +42,62 @@ export default function Cases() {
   const [resetTarget, setResetTarget] = useState(null)
   const [mereset, setMereset] = useState(false)
   const [quickBusy, setQuickBusy] = useState('')
-  const [aksiError, setAksiError] = useState('')
-  const [sukses, setSukses] = useState('')
+  // Pesan aksi hanya tampil selama konteks filternya masih sama; setelah
+  // pengguna berpindah filter, pesan lama tidak lagi relevan.
+  const [pesan, setPesan] = useState(null)
 
-  // Tautan pilar harus tetap bekerja saat halaman kasus sudah terbuka.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setDivisi(divisiUrl) }, [divisiUrl])
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setQ(qUrl) }, [qUrl])
+  const konteksFilter = [plant, line, tanggal, shift, divisi, status, qUrl, halaman].join('|')
+  function tampilkanPesan(jenis, teks) {
+    setPesan({ jenis, teks, konteks: konteksFilter })
+  }
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setPage(1) }, [plant, line, tanggal, shift, divisi, status, q])
+  function perbaruiFilter(patch) {
+    setParams((prev) => {
+      const berikut = new URLSearchParams(prev)
+      for (const [kunci, nilai] of Object.entries(patch)) {
+        if (nilai === '' || nilai == null) berikut.delete(kunci)
+        else berikut.set(kunci, String(nilai))
+      }
+      if (!('halaman' in patch)) berikut.delete('halaman')
+      return berikut
+    }, { preventScroll: true })
+  }
 
-  const { data, loading, error, reload } = useAsync(
-    () => api.kasus({ plant, line, tanggal, shift, divisi, status, q, page, per_page: 20 }),
-    [plant, line, tanggal, shift, divisi, status, q, page],
+  // Tautan luar (mis. “Buka” dari Overview) mengubah ?q= — samakan kotak cari.
+  useEffect(() => {
+    let aktif = true
+    Promise.resolve().then(() => { if (aktif) setQInput(qUrl) })
+    return () => { aktif = false }
+  }, [qUrl])
+
+  // Ketikan pencarian ditulis ke URL setelah jeda singkat agar tidak ada
+  // satu request untuk setiap huruf.
+  const qTertunda = useDebouncedValue(qInput)
+  useEffect(() => {
+    if (qTertunda === qUrl) return
+    perbaruiFilter({ q: qTertunda })
+    // perbaruiFilter selalu membaca params terbaru lewat updater fungsional.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qTertunda, qUrl])
+
+  const { data, loading, refreshing, error, reload } = useAsync(
+    () => api.kasus({ plant, line, tanggal, shift, divisi, status, q: qUrl, page: halaman, per_page: 20 }),
+    [plant, line, tanggal, shift, divisi, status, qUrl, halaman],
   )
   const master = useAsync(() => api.masterLine({ plant }), [plant])
   const linePilihan = master.data?.lines || []
+  const rows = data?.rows || []
+  const total = data?.total ?? rows.length
+  const pages = data?.pages || 1
+
+  // Halaman di luar rentang (mis. item terakhir di halaman itu dihapus)
+  // dikembalikan ke halaman terakhir yang ada, bukan ditampilkan kosong.
+  useEffect(() => {
+    if (!data || halaman <= pages) return undefined
+    const tunda = setTimeout(() => perbaruiFilter({ halaman: String(pages) }), 0)
+    return () => clearTimeout(tunda)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, halaman, pages])
 
   function bukaTambah() {
     const lineAwal = line !== '*' ? line : (linePilihan[0] || '')
@@ -71,21 +119,21 @@ export default function Cases() {
 
   async function simpan(e) {
     e.preventDefault()
+    if (saving) return
     setSaving(true)
     setFormError('')
     try {
       if (modal.mode === 'override') {
         await api.ubahKasusExcel(form.kunci, form)
-        setSukses('Koreksi web tersimpan. Workbook Excel tidak diubah dan koreksi tetap bertahan saat sync berikutnya.')
+        tampilkanPesan('sukses', 'Koreksi web tersimpan. Workbook Excel tidak diubah dan koreksi tetap bertahan saat sync berikutnya.')
       } else if (modal.mode === 'edit') {
         await api.ubahKasus(String(form.id).split(':')[1], form)
-        setSukses('Perubahan kasus manual tersimpan.')
+        tampilkanPesan('sukses', 'Perubahan kasus manual tersimpan.')
       } else {
         await api.tambahKasus(form)
-        setSukses('Kasus manual berhasil ditambahkan.')
+        tampilkanPesan('sukses', 'Kasus manual berhasil ditambahkan.')
       }
       setModal(null)
-      setAksiError('')
       reload()
     } catch (err) {
       setFormError(err.message)
@@ -95,50 +143,47 @@ export default function Cases() {
   }
 
   async function hapus() {
-    if (!hapusTarget) return
+    if (!hapusTarget || menghapus) return
     setMenghapus(true)
-    setAksiError('')
     try {
       await api.hapusKasus(String(hapusTarget.id).split(':')[1])
-      setSukses('Kasus manual disembunyikan dari laporan.')
+      tampilkanPesan('sukses', 'Kasus manual disembunyikan dari laporan.')
       setHapusTarget(null)
       reload()
     } catch (err) {
-      setAksiError(err.message)
+      tampilkanPesan('error', err.message)
     } finally {
       setMenghapus(false)
     }
   }
 
   async function resetOverride() {
-    if (!resetTarget) return
+    if (!resetTarget || mereset) return
     setMereset(true)
-    setAksiError('')
     try {
       await api.resetKasusExcel(resetTarget.kunci)
       if (modal?.row?.kunci === resetTarget.kunci) setModal(null)
-      setSukses('Baris dikembalikan ke nilai Excel aslinya.')
+      tampilkanPesan('sukses', 'Baris dikembalikan ke nilai Excel aslinya.')
       setResetTarget(null)
       reload()
     } catch (err) {
-      setAksiError(err.message)
+      tampilkanPesan('error', err.message)
     } finally {
       setMereset(false)
     }
   }
 
   async function ubahStatus(row, nilai) {
-    if (!nilai || nilai === row.status) return
+    if (!nilai || nilai === row.status || quickBusy) return
     setQuickBusy(row.id)
-    setAksiError('')
     try {
       const hasil = await api.ubahStatusKasus(row.id, nilai)
-      setSukses(hasil.overridden
+      tampilkanPesan('sukses', hasil.overridden
         ? `Status ${nilai} tersimpan sebagai koreksi web untuk baris Excel ini.`
         : `Status ${nilai} diperbarui.`)
       reload()
     } catch (err) {
-      setAksiError(err.message)
+      tampilkanPesan('error', err.message)
       reload()
     } finally {
       setQuickBusy('')
@@ -149,6 +194,8 @@ export default function Cases() {
   const overrideMode = modal?.mode === 'override'
   const identityLocked = overrideMode
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
+  const lewatTenggat = (r) => Boolean(r.due && r.due < tanggal && r.status !== 'CLOSE')
+  const pesanTampil = pesan && pesan.konteks === konteksFilter ? pesan : null
 
   const judulModal = modal?.mode === 'tambah'
     ? 'Tambah Kasus Manual'
@@ -164,41 +211,73 @@ export default function Cases() {
         description="Excel tetap sumber utama. PDCA (Admin) dan TL dapat mengoreksi baris Excel langsung dari web; koreksi disimpan sebagai lapisan edit dan tidak menimpa workbook."
         actions={<Button onClick={bukaTambah} disabled={!linePilihan.length} title={linePilihan.length ? undefined : 'Master line belum tersedia'}><Plus size={17} /> Tambah kasus manual</Button>}
       />
-      <FilterBar onRefresh={reload} loading={loading} />
+      <FilterBar onRefresh={reload} loading={loading || refreshing} />
       {demo && <DemoBanner />}
-      {aksiError && <div className="ds-action-error" role="alert">{aksiError}</div>}
-      {sukses && <div className="ds-inline-message" role="status">{sukses}</div>}
+      {master.error && (
+        <div className="ds-action-error" role="alert">
+          Master line gagal dimuat: {master.error}{' '}
+          <button type="button" onClick={() => master.reload()}>Coba lagi</button>
+        </div>
+      )}
+      {!master.loading && !master.error && master.data && !linePilihan.length && (
+        <p className="ds-filter-note" role="status">
+          Master line plant ini masih kosong — kasus manual belum bisa ditambahkan.
+        </p>
+      )}
+      {divisiTidakValid && (
+        <p className="ds-filter-note" role="status">
+          Nilai pilar pada tautan tidak dikenal dan diabaikan.
+        </p>
+      )}
+      {pesanTampil?.jenis === 'error' && <div className="ds-action-error" role="alert">{pesanTampil.teks}</div>}
+      {pesanTampil?.jenis === 'sukses' && <div className="ds-inline-message" role="status">{pesanTampil.teks}</div>}
+      {error && data && (
+        <StaleNote label="Data" error={error} onRetry={reload} />
+      )}
 
-      <Card className="ds-section">
+      <Card className="ds-section" aria-busy={loading || refreshing || undefined}>
         <div className="ds-table-toolbar">
-          <label className="ds-search"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari problem, LBN, PIC…" aria-label="Cari kasus" /></label>
-          <select value={divisi} onChange={(e) => setDivisi(e.target.value)} aria-label="Filter pilar">
+          <label className="ds-search"><Search size={16} /><input value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Cari problem, LBN, PIC…" aria-label="Cari kasus" /></label>
+          <select value={divisi} onChange={(e) => perbaruiFilter({ divisi: e.target.value })} aria-label="Filter pilar">
             <option value="">Semua pilar</option>
             {PILARS.map((p) => <option key={p.key} value={p.key}>{p.nama}</option>)}
           </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status">
+          <select value={status} onChange={(e) => perbaruiFilter({ status: e.target.value })} aria-label="Filter status">
             <option value="">Semua status</option>
             <option value="OPEN">Open</option><option value="PROGRESS">Progress</option><option value="CLOSE">Close</option>
           </select>
+          {refreshing && <span className="ds-refreshing-note" role="status">Memuat ulang…</span>}
         </div>
+        {line !== '*' && (
+          <p className="ds-table-note">
+            Baris Excel untuk semua line (*) tidak ikut tampil pada filter satu line ini.
+          </p>
+        )}
         {loading && !data ? <Loading /> : error && !data ? <ErrorState message={error} onRetry={reload} /> : (
           <>
             <div className="ds-table-wrap">
               <table className="ds-table ds-table-kasus">
                 <thead><tr><th>Problem</th><th>Pilar</th><th>Line / Shift</th><th>PIC</th><th>Tenggat</th><th>Status</th><th>Sumber</th><th>Aksi</th></tr></thead>
                 <tbody>
-                  {data.rows.map((r) => (
+                  {rows.map((r) => (
                     <tr key={r.id}>
-                      <td className="ds-problem"><b>{r.masalah}</b><small>{r.lbn} · {formatDate(r.tanggal)}</small></td>
+                      <td className="ds-problem">
+                        <b>{r.masalah}</b><small>{r.lbn} · {formatDate(r.tanggal)}</small>
+                        {r.flag && <Badge tone="warning">Perlu cek</Badge>}
+                      </td>
                       <td>{PILARS.find((p) => p.key === r.divisi)?.short || r.divisi}</td>
                       <td>{r.line === '*' ? 'Semua line' : r.line}<small>{['*', 'All'].includes(r.shift) ? 'Semua shift' : `Shift ${r.shift}`}</small></td>
-                      <td>{r.pic}</td><td>{formatDate(r.due)}</td>
+                      <td>{r.pic}</td>
+                      <td>
+                        {formatDate(r.due)}
+                        {lewatTenggat(r) && <small className="ds-overdue">Lewat tenggat</small>}
+                      </td>
                       <td>
                         <select
                           className={`ds-status-select status-${String(r.status).toLowerCase()}`}
                           value={r.status}
                           onChange={(e) => ubahStatus(r, e.target.value)}
-                          disabled={quickBusy === r.id}
+                          disabled={Boolean(quickBusy)}
                           aria-label={`Ubah status kasus ${r.masalah}`}
                           title="Ubah status langsung dari tabel"
                         >
@@ -223,13 +302,16 @@ export default function Cases() {
                       </td>
                     </tr>
                   ))}
-                  {!data.rows.length && <tr><td colSpan="8"><EmptyState title="Tidak ada kasus" message="Ubah filter atau tambah kasus manual." /></td></tr>}
+                  {!rows.length && <tr><td colSpan="8"><EmptyState title="Tidak ada kasus" message="Ubah filter atau tambah kasus manual." /></td></tr>}
                 </tbody>
               </table>
             </div>
             <div className="ds-pagination">
-              <span>{data.total} kasus · halaman {data.page} dari {data.pages}</span>
-              <div><Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Sebelumnya</Button><Button variant="secondary" disabled={page >= data.pages} onClick={() => setPage((p) => p + 1)}>Berikutnya</Button></div>
+              <span>{total} kasus · halaman {halaman} dari {pages}</span>
+              <div>
+                <Button variant="secondary" disabled={halaman <= 1} onClick={() => perbaruiFilter({ halaman: String(halaman - 1) })}>Sebelumnya</Button>
+                <Button variant="secondary" disabled={halaman >= pages} onClick={() => perbaruiFilter({ halaman: String(halaman + 1) })}>Berikutnya</Button>
+              </div>
             </div>
           </>
         )}
@@ -261,7 +343,7 @@ export default function Cases() {
       {modal && (
         <Modal
           title={judulModal}
-          onClose={() => setModal(null)}
+          onClose={() => { if (!saving) setModal(null) }}
           footer={!readonly && (
             <>
               {overrideMode && modal.row?.overridden && (
@@ -273,7 +355,7 @@ export default function Cases() {
                   <RotateCcw size={15} /> Kembalikan ke Excel
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => setModal(null)}>Batal</Button>
+              <Button variant="secondary" disabled={saving} onClick={() => setModal(null)}>Batal</Button>
               <Button onClick={simpan} disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</Button>
             </>
           )}
@@ -308,6 +390,11 @@ export default function Cases() {
                 <option>1</option><option>2</option><option>3</option>
               </select></Field>
             </div>
+            {master.data && form.line && form.line !== '*' && !linePilihan.includes(form.line) && (
+              <p className="ds-form-note">
+                Line “{form.line}” tidak ada di master aktif, sehingga server akan menolak penyimpanan. Pilih line dari master.
+              </p>
+            )}
             <div className="ds-form-row">
               <Field label="LBN / Mesin"><input disabled={readonly} value={form.lbn} onChange={set('lbn')} /></Field>
               <Field label="PIC"><input disabled={readonly} value={form.pic} onChange={set('pic')} /></Field>
@@ -331,7 +418,12 @@ export default function Cases() {
             <div className={form.divisi === 'she' ? 'ds-form-row' : 'ds-form-row three'}>
               <Field label="Due date"><input type="date" disabled={readonly} value={form.due || ''} onChange={set('due')} /></Field>
               {form.divisi !== 'she' && <Field label="Kategori"><input disabled={readonly} value={form.kategori} onChange={set('kategori')} /></Field>}
-              <Field label="Prioritas"><input disabled={readonly} value={form.prioritas} onChange={set('prioritas')} /></Field>
+              <Field label="Prioritas">
+                <input disabled={readonly} value={form.prioritas} onChange={set('prioritas')} list="prioritas-saran" />
+                <datalist id="prioritas-saran">
+                  <option value="Tinggi" /><option value="Sedang" /><option value="Rendah" />
+                </datalist>
+              </Field>
             </div>
             {form.divisi === 'produksi' && <Field label="Downtime (menit)"><input type="number" min="0" disabled={readonly} value={form.dt_min} onChange={set('dt_min')} /></Field>}
             <Field label="Progress / catatan"><textarea disabled={readonly} value={form.progress} onChange={set('progress')} rows="2" /></Field>

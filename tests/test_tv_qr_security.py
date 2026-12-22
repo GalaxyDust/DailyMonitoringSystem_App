@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging.handlers
 import json
 import os
 import sys
@@ -21,6 +22,7 @@ import dms_core as core  # noqa: E402
 _tmp = tempfile.TemporaryDirectory(prefix="dms-tv-test-")
 core.DB_PATH = os.path.join(_tmp.name, "dms.sqlite3")
 
+import auth  # noqa: E402
 import server  # noqa: E402
 import tv_auth  # noqa: E402
 
@@ -50,7 +52,7 @@ class TvQrSecurityTest(unittest.TestCase):
     def _login(self, role="admin", plant="EP"):
         resp = self.client.post("/api/auth/login", json={
             "role": role, "plant": plant,
-            "password": f"{role}-{plant.lower()}-123",
+            "password": "admin123",
         })
         self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
         return resp.get_json()["csrf"]
@@ -58,6 +60,27 @@ class TvQrSecurityTest(unittest.TestCase):
     def test_01_state_tanpa_kredensial_ditolak(self):
         resp = self.client.get("/api/state?plant=EP")
         self.assertEqual(resp.status_code, 401)
+
+    def test_01b_me_demo_memberi_hint_akun_bawaan(self):
+        # Hint password demo berasal dari server (akun yang hash-nya terbukti
+        # cocok), bukan tebakan rumus di frontend.
+        data = self.client.get("/api/auth/me").get_json()
+        self.assertTrue(data["demo"])
+        hint = {(h["role"], h["plant"]): h["password"] for h in data["demo_akun"]}
+        self.assertEqual(hint[("pdca", "Snack")], "admin123")
+        self.assertEqual(hint[("tl", "EP")], "admin123")
+        self.assertEqual(hint[("pdca", "Dairy")], hint[("tl", "NP")])
+        # Di luar mode demo tidak ada hint yang dibocorkan.
+        lama = os.environ.get("DMS_DEMO")
+        os.environ["DMS_DEMO"] = "0"
+        try:
+            data = self.client.get("/api/auth/me").get_json()
+            self.assertEqual(data["demo_akun"], [])
+        finally:
+            if lama is None:
+                os.environ.pop("DMS_DEMO", None)
+            else:
+                os.environ["DMS_DEMO"] = lama
 
     def test_02_plant_diambil_dari_token_bukan_query(self):
         resp = self._state("tv-snack-123", "EP")
@@ -120,6 +143,33 @@ class TvQrSecurityTest(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 302)
 
+    def test_03e2_tv_auth_json_sukses_memasang_cookie_dan_redirect(self):
+        resp = self.client.post(
+            "/tv/auth", data={"token": "tv-ep-123", "plant": "EP", "line": "*"},
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["redirect"].startswith("/tv"))
+        self.assertIn("dms_tv=tv-ep-123", resp.headers.get("Set-Cookie", ""))
+
+    def test_03e3_tv_auth_json_error_inline_tanpa_halaman_baru(self):
+        resp = self.client.post(
+            "/tv/auth", data={"token": "tv-ep-123", "plant": "Snack", "line": "*"},
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(resp.status_code, 403)
+        data = resp.get_json()
+        self.assertFalse(data["ok"])
+        self.assertIn("bukan Snack", data["pesan"])
+        resp = self.client.post(
+            "/tv/auth", data={"token": "salah", "plant": "EP", "line": "*"},
+            headers={"Accept": "application/json"},
+        )
+        self.assertEqual(resp.status_code, 401)
+        self.assertFalse(resp.get_json()["ok"])
+
     def test_03f_kpi_proses_hanya_dari_sel_yang_ada(self):
         path = os.path.join(
             ROOT, "docs", "reference", "12. Konsep Penilaian DMS Snack Des 24.xlsx"
@@ -153,6 +203,39 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/api/state?plant=Snack&line=Line%209&demo=1")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["plant"], "EP")
+
+    def test_03h_kpi_proses_realisasi_tampil_di_harian(self):
+        # Realisasi proses dari workbook (snapshot kpi_proses.real) tampil di
+        # kolom Harian; statusnya dibandingkan ke target bila arahnya jelas.
+        self._login("admin", "EP")
+        con = core.connect()
+        con.execute("DELETE FROM kpi_proses WHERE plant='EP' AND divisi='produksi'")
+        con.execute(
+            "INSERT INTO kpi_proses(plant,divisi,label,target,real,satuan,urutan,sumber_id,diubah_pada) "
+            "VALUES('EP','produksi','Yield RM',0.9,0.85,'persen',0,'UJI','2026-01-01 00:00:00')"
+        )
+        con.execute(
+            "INSERT INTO kpi_proses(plant,divisi,label,target,real,satuan,urutan,sumber_id,diubah_pada) "
+            "VALUES('EP','produksi','Man Power',45,40,'orang',4,'UJI','2026-01-01 00:00:00')"
+        )
+        con.commit()
+        con.close()
+        resp = self.client.get("/api/dashboard/kpi?plant=EP&tanggal=2026-12-22&shift=*")
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        produksi = next(p for p in resp.get_json()["pilar"] if p["key"] == "produksi")
+        grid = {row["item"]: row for row in produksi["kpi"]}
+        # Di bawah target (arah naik): 85,0% merah; periode lain tetap "—".
+        self.assertEqual(grid["Yield RM E2E %"]["vals"][3], {"v": "85,0%", "st": 1})
+        self.assertEqual(grid["Yield RM E2E %"]["vals"][0], {"v": "—", "st": 3})
+        # Man Power tanpa arah target baku: snapshot netral st4.
+        self.assertEqual(grid["Man Power Standart"]["vals"][3], {"v": "40", "st": 4})
+        con = core.connect()
+        con.execute(
+            "DELETE FROM kpi_proses WHERE plant='EP' AND divisi='produksi' "
+            "AND label IN ('Yield RM','Man Power')"
+        )
+        con.commit()
+        con.close()
 
     def test_04_qr_hanya_mengubah_sesinya_sendiri(self):
         state = self._state("tv-ep-123", "Snack").get_json()
@@ -427,8 +510,61 @@ class TvQrSecurityTest(unittest.TestCase):
         ).fetchall()
         con.close()
         status = {r["shift"]: r["status"] for r in rows}
-        self.assertEqual(status.get("1"), "hadir")
+        self.assertEqual(status.get("1"), "belum pasti")
         self.assertEqual(status.get("2"), "sakit")
+
+    def test_16b_sesi_baru_belum_pasti_dan_qr_berbeda_per_hari(self):
+        # Roster sesi baru berstatus "belum pasti" sampai dikonfirmasi, dan
+        # QR terikat sesi (tanggal) sehingga hari berikutnya tokennya berbeda.
+        csrf = self._login("pdca", "EP")
+        hari1 = self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-03&shift=1"
+        ).get_json()
+        hari2 = self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-04&shift=1"
+        ).get_json()
+        self.assertNotEqual(hari1["sesi"]["token"], hari2["sesi"]["token"])
+        self.assertNotEqual(hari1["sesi"]["sesi_id"], hari2["sesi"]["sesi_id"])
+        self.assertTrue(hari1["nama"])
+        self.assertTrue(all(n["status"] == "belum pasti" for n in hari1["nama"]))
+        # Tandai satu pengecualian lalu konfirmasi: sisa "belum pasti" -> hadir.
+        resp = self.client.post(
+            "/api/dashboard/absensi/status",
+            json={"plant": "EP", "line": "Line 9", "tanggal": "2026-12-03",
+                  "shift": "1", "nama": "Dhani", "status": "sakit"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        resp = self.client.post(
+            "/api/dashboard/absensi/konfirmasi",
+            json={"plant": "EP", "line": "Line 9", "tanggal": "2026-12-03", "shift": "1"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        terkunci = self.client.get(
+            "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-03&shift=1"
+        ).get_json()
+        status = {n["nama"]: n["status"] for n in terkunci["nama"]}
+        self.assertEqual(status["DHANI"], "sakit")
+        self.assertTrue(terkunci["dikonfirmasi"])
+        self.assertEqual(terkunci["hitung"]["belum pasti"], 0)
+        # Buka ulang hanya admin: TL ditolak, PDCA diterima dengan alasan.
+        csrf_tl = self._login("tl", "EP")
+        resp = self.client.post(
+            "/api/dashboard/absensi/buka",
+            json={"plant": "EP", "line": "Line 9", "tanggal": "2026-12-03",
+                  "shift": "1", "alasan": "koreksi status"},
+            headers={"X-CSRF-Token": csrf_tl},
+        )
+        self.assertEqual(resp.status_code, 403)
+        csrf_pdca = self._login("pdca", "EP")
+        resp = self.client.post(
+            "/api/dashboard/absensi/buka",
+            json={"plant": "EP", "line": "Line 9", "tanggal": "2026-12-03",
+                  "shift": "1", "alasan": "koreksi status"},
+            headers={"X-CSRF-Token": csrf_pdca},
+        )
+        self.assertEqual(resp.status_code, 200)
 
     def test_17_line_tanpa_kasus_tetap_dari_master(self):
         self._login("admin", "EP")
@@ -440,6 +576,27 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertEqual({x["line"] for x in lines}, {"Line 9", "Line 10"})
         self.assertTrue(all(x["status"] == "belum_diisi" for x in lines))
         self.assertTrue(all(x["kpi"]["total"] == 0 for x in lines))
+
+    def test_17b_sinkron_terakhir_dihitung_per_line(self):
+        # sinkron_terakhir kartu lini berasal dari sumber line itu sendiri,
+        # bukan nilai maksimum seluruh plant untuk semua kartu.
+        self._login("admin", "EP")
+        con = core.connect()
+        con.execute(
+            "INSERT OR REPLACE INTO sumber(sumber_id,plant,line,divisi,path,sheet,status,sinkron_terakhir) "
+            "VALUES('DEMO-UJI9','EP','Line 9','she','uji.xlsx','Sheet1','aktif','2027-05-05 05:05:05')"
+        )
+        con.commit()
+        con.close()
+        resp = self.client.get("/api/dashboard/lini?plant=EP&tanggal=2000-01-01&shift=*")
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        per_line = {x["line"]: x["sinkron_terakhir"] for x in resp.get_json()["lines"]}
+        self.assertEqual(per_line["Line 9"], "2027-05-05 05:05:05")
+        self.assertNotEqual(per_line["Line 10"], "2027-05-05 05:05:05")
+        con = core.connect()
+        con.execute("DELETE FROM sumber WHERE sumber_id='DEMO-UJI9'")
+        con.commit()
+        con.close()
 
     def test_18_roster_production_tidak_memakai_nama_demo(self):
         from unittest.mock import patch
@@ -699,6 +856,78 @@ class TvQrSecurityTest(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 400)
 
+    def test_26b_upload_ulang_tidak_menggandakan_dan_batch_lama_dibersihkan(self):
+        import io
+        csrf = self._login("admin", "EP")
+        csv = (
+            "tanggal,shift,line,lbn,masalah,sebab,tindakan,pic,due,status\n"
+            "2026-12-26,1,Line 9,LBN-DUP,Problem duplikat uji,Akar,Tindakan,Budi,2026-12-27,OPEN\n"
+        ).encode()
+
+        def pratinjau():
+            return self.client.post(
+                "/api/dashboard/upload/preview",
+                data={"plant": "EP", "divisi": "she",
+                      "file": (io.BytesIO(csv), "dup.csv")},
+                content_type="multipart/form-data",
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()
+
+        data = pratinjau()
+        self.assertEqual(data["valid"], 1)
+        resp = self.client.post(
+            f"/api/dashboard/upload/{data['batch_id']}/commit",
+            json={}, headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        # File yang sama diunggah ulang: barisnya ditolak sebagai duplikat.
+        data2 = pratinjau()
+        self.assertEqual(data2["valid"], 0)
+        self.assertTrue(any("Duplikat" in e["alasan"] for e in data2["errors"]))
+        # Batch preview berumur >24 jam dibersihkan saat riwayat dimuat.
+        con = core.connect()
+        con.execute(
+            "INSERT INTO upload_batch(plant,divisi,nama_file,status,total,valid,invalid,"
+            "dibuat_oleh,dibuat_pada,rinci) VALUES('EP','she','lama.csv','preview',0,0,0,"
+            "'uji','2000-01-01 00:00:00','{}')"
+        )
+        con.commit()
+        con.close()
+        resp = self.client.get("/api/dashboard/upload?plant=EP")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("lama.csv", [r["nama_file"] for r in resp.get_json()["rows"]])
+
+    def test_26c_status_sumber_memuat_status_pengawas(self):
+        self._login("tl", "EP")
+        resp = self.client.get("/api/dashboard/sumber?plant=EP")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertIn("pengawas", data)
+        self.assertIn("hidup", data["pengawas"])
+        # Mode pengujian berjalan sebagai demo: pengawas folder nonaktif.
+        self.assertFalse(data["pengawas"]["hidup"])
+
+    def test_26d_upload_csv_titikkoma_dengan_baris_judul(self):
+        import io
+        csrf = self._login("admin", "EP")
+        csv = (
+            "Laporan harian cadangan\n"
+            "Diisi oleh petugas\n"
+            "tanggal;shift;line;lbn;masalah;status\n"
+            "2026-12-26;1;Line 9;LBN-TK;Problem titik koma;OPEN\n"
+        ).encode("cp1252")
+        resp = self.client.post(
+            "/api/dashboard/upload/preview",
+            data={"plant": "EP", "divisi": "she",
+                  "file": (io.BytesIO(csv), "titikoma.csv")},
+            content_type="multipart/form-data",
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        data = resp.get_json()
+        self.assertEqual(data["valid"], 1)
+        self.assertEqual(data["preview"][0]["masalah"], "Problem titik koma")
+
     def test_27_halaman_baca_tidak_membuat_sesi(self):
         self._login("tl", "Snack")
         con = core.connect()
@@ -777,10 +1006,75 @@ class TvQrSecurityTest(unittest.TestCase):
         resp = self.client.get("/api/dashboard/audit?plant=EP")
         self.assertEqual(resp.status_code, 200)
         rows = resp.get_json()["rows"]
-        gagal = [r for r in rows if r["aksi"] == "login_gagal"]
+        gagal = [r for r in rows if r["aksi"] == "login_gagal" and r["plant"] == "EP"]
         self.assertTrue(gagal)
         self.assertEqual(gagal[0]["plant"], "EP")
         self.assertNotIn("salah-sekali", gagal[0]["rinci"])
+
+    def test_30b_audit_admin_saja_filter_dan_pagination(self):
+        # TL tidak boleh membaca audit; audit adalah halaman tata kelola admin.
+        self._login("tl", "EP")
+        resp = self.client.get("/api/dashboard/audit?plant=EP")
+        self.assertEqual(resp.status_code, 403, resp.get_data(as_text=True))
+        # Login gagal berplant tak dikenal (plant NULL) tetap terlihat admin.
+        con = core.connect()
+        con.execute(
+            "INSERT INTO audit(waktu,pelaku,aksi,rinci,plant) "
+            "VALUES('2026-01-01 00:00:00','tl@Ngawur','login_gagal',?,NULL)",
+            (json.dumps({"role": "tl", "plant": "Ngawur",
+                         "alasan": "password_atau_akses", "ip": "127.0.0.1"}),),
+        )
+        con.commit()
+        con.close()
+        self._login("admin", "EP")
+        data = self.client.get("/api/dashboard/audit?plant=EP&q=Ngawur").get_json()
+        self.assertTrue(any(r["pelaku"] == "tl@Ngawur" for r in data["rows"]))
+        # Filter kategori + pagination bekerja.
+        data = self.client.get(
+            "/api/dashboard/audit?plant=EP&kategori=login&per_page=10&page=1"
+        ).get_json()
+        self.assertGreaterEqual(data["total"], 1)
+        self.assertTrue(all(
+            r["aksi"] in ("login", "login_gagal", "logout") for r in data["rows"]
+        ))
+        self.assertEqual(data["pages"], max(1, (data["total"] + 9) // 10))
+        # Lintas plant tetap ditolak walau sudah admin.
+        resp = self.client.get("/api/dashboard/audit?plant=Snack")
+        self.assertEqual(resp.status_code, 403)
+        con = core.connect()
+        con.execute("DELETE FROM audit WHERE pelaku='tl@Ngawur'")
+        con.commit()
+        con.close()
+
+    def test_30c_admin_dapat_menonaktifkan_akun(self):
+        csrf = self._login("pdca", "EP")
+        akun = self.client.get("/api/auth/accounts").get_json()["accounts"]
+        tl_ep = next(a for a in akun if a["role"] == "tl")
+        pdca_ep = next(a for a in akun if a["role"] == "pdca")
+        # Akun yang sedang dipakai tidak dapat dinonaktifkan diri sendiri.
+        resp = self.client.post(
+            f"/api/auth/accounts/{pdca_ep['id']}/status",
+            json={"aktif": False}, headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.post(
+            f"/api/auth/accounts/{tl_ep['id']}/status",
+            json={"aktif": False}, headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        resp = self.client.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "admin123",
+        })
+        self.assertEqual(resp.status_code, 401)
+        resp = self.client.post(
+            f"/api/auth/accounts/{tl_ep['id']}/status",
+            json={"aktif": True}, headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(resp.status_code, 200)
+        resp = self.client.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "admin123",
+        })
+        self.assertEqual(resp.status_code, 200)
 
     def test_31_password_awal_production_acak(self):
         from unittest.mock import patch
@@ -790,6 +1084,7 @@ class TvQrSecurityTest(unittest.TestCase):
             rows = auth._akun_awal()
         tl_ep = next(r for r in rows if r[0] == "tl" and r[1] == "EP")
         self.assertTrue(tl_ep[4])
+        self.assertNotEqual(tl_ep[3], "admin123")
         self.assertNotEqual(tl_ep[3], "tl-ep-123")
         self.assertGreaterEqual(len(tl_ep[3]), 12)
 
@@ -1375,6 +1670,184 @@ class TvQrSecurityTest(unittest.TestCase):
             con.execute("DELETE FROM kasus WHERE kunci_baris=?", (kunci,))
             con.commit()
             con.close()
+
+
+    def test_44_sesi_akun_nonaktif_langsung_gugur(self):
+        # Tahap 8: menonaktifkan akun harus langsung menggugurkan sesi yang
+        # sedang berjalan — bukan menunggu kedaluwarsa 12 jam.
+        csrf = self._login("pdca", "EP")
+        akun = self.client.get("/api/auth/accounts").get_json()["accounts"]
+        tl_ep = next(a for a in akun if a["role"] == "tl")
+        tl = server.app.test_client()
+        resp = tl.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "admin123"})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        self.assertTrue(tl.get("/api/auth/me").get_json()["authenticated"])
+        try:
+            resp = self.client.post(
+                f"/api/auth/accounts/{tl_ep['id']}/status",
+                json={"aktif": False}, headers={"X-CSRF-Token": csrf})
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            # Klien TL yang sama (cookie lama) kini ditolak di mana-mana.
+            self.assertFalse(tl.get("/api/auth/me").get_json()["authenticated"])
+            resp = tl.get("/api/dashboard/ringkasan?plant=EP")
+            self.assertEqual(resp.status_code, 401)
+        finally:
+            self.client.post(
+                f"/api/auth/accounts/{tl_ep['id']}/status",
+                json={"aktif": True}, headers={"X-CSRF-Token": csrf})
+
+    def test_44b_retensi_audit_membersihkan_yang_lama(self):
+        con = core.connect()
+        con.execute(
+            "INSERT INTO audit(waktu,pelaku,aksi,rinci,plant) VALUES(?,?,?,?,?)",
+            ("2020-01-01 00:00:00", "uji-lama", "login", "{}", "EP"))
+        con.execute(
+            "INSERT INTO audit(waktu,pelaku,aksi,rinci,plant) VALUES(?,?,?,?,?)",
+            (core.now(), "uji-baru", "login", "{}", "EP"))
+        con.commit()
+        try:
+            n = auth.bersihkan_audit_lama(con, 30)
+            con.commit()
+            self.assertGreaterEqual(n, 1)
+            sisa = [r["pelaku"] for r in con.execute(
+                "SELECT pelaku FROM audit WHERE pelaku LIKE 'uji-%'")]
+            self.assertEqual(sisa, ["uji-baru"])
+            # Retensi 0 = mati total.
+            self.assertEqual(auth.bersihkan_audit_lama(con, 0), 0)
+        finally:
+            con.execute("DELETE FROM audit WHERE pelaku LIKE 'uji-%'")
+            con.commit()
+            con.close()
+
+    def test_44c_export_audit_csv_khusus_admin(self):
+        self._login("pdca", "EP")
+        resp = self.client.get("/api/dashboard/audit/export?plant=EP")
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        self.assertIn("text/csv", resp.headers.get("Content-Type", ""))
+        self.assertIn("attachment", resp.headers.get("Content-Disposition", ""))
+        teks = resp.get_data(as_text=True)
+        self.assertTrue(teks.startswith("\ufeff"))
+        self.assertIn("id,waktu,pelaku,aksi,rinci,plant", teks)
+        # Lintas-plant tetap ditolak; TL tidak boleh mengekspor.
+        resp = self.client.get("/api/dashboard/audit/export?plant=Snack")
+        self.assertEqual(resp.status_code, 403)
+        tl = server.app.test_client()
+        tl.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "admin123"})
+        resp = tl.get("/api/dashboard/audit/export?plant=EP")
+        self.assertEqual(resp.status_code, 403)
+
+    def test_44d_header_keamanan_berlapis(self):
+        resp = self.client.get("/dashboard")
+        self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+        csp = resp.headers.get("Content-Security-Policy", "")
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertIn("default-src 'self'", csp)
+        # TV legacy: anti-frame tetap ada, CSP dikecualikan (script inline).
+        resp = self.client.get("/tv")
+        self.assertEqual(resp.headers.get("X-Frame-Options"), "DENY")
+        self.assertNotIn("Content-Security-Policy", resp.headers)
+        # HSTS hanya saat DMS_HTTPS=1.
+        os.environ["DMS_HTTPS"] = "1"
+        try:
+            resp = self.client.get("/dashboard")
+            self.assertIn("max-age=", resp.headers.get(
+                "Strict-Transport-Security", ""))
+        finally:
+            os.environ.pop("DMS_HTTPS", None)
+
+
+
+    def test_45_admin_dapat_membuat_akun_baru(self):
+        # Tahap 9: akun per role+plant yang hilang dapat dibuat dari API
+        # (UI Akses memakainya). Baris asli dipulihkan persis di finally.
+        con = core.connect()
+        asli = dict(con.execute(
+            "SELECT * FROM akun WHERE role='tl' AND plant='Dairy'").fetchone())
+        con.execute("DELETE FROM akun WHERE role='tl' AND plant='Dairy'")
+        con.commit(); con.close()
+        csrf = self._login("pdca", "Dairy")
+        try:
+            # Password kurang dari 10 karakter ditolak.
+            resp = self.client.post("/api/auth/accounts", json={
+                "role": "tl", "password": "pendek"}, headers={"X-CSRF-Token": csrf})
+            self.assertEqual(resp.status_code, 400)
+            # Role admin lama tidak dapat dibuat lewat jalur ini.
+            resp = self.client.post("/api/auth/accounts", json={
+                "role": "admin", "password": "sandibaru123"}, headers={"X-CSRF-Token": csrf})
+            self.assertEqual(resp.status_code, 400)
+            # Pembuatan yang sah: 200 + akun bisa langsung login.
+            resp = self.client.post("/api/auth/accounts", json={
+                "role": "tl", "password": "sandibaru123"}, headers={"X-CSRF-Token": csrf})
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            self.assertEqual(resp.get_json()["account"]["label"], "TL Dairy")
+            tl = server.app.test_client()
+            resp = tl.post("/api/auth/login", json={
+                "role": "tl", "plant": "Dairy", "password": "sandibaru123"})
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            # Duplikat (role, plant) ditolak.
+            resp = self.client.post("/api/auth/accounts", json={
+                "role": "tl", "password": "sandibaru123"}, headers={"X-CSRF-Token": csrf})
+            self.assertEqual(resp.status_code, 400)
+            # Aktor TL tidak boleh membuat akun (403 sebelum CSRF).
+            resp = tl.post("/api/auth/accounts", json={
+                "role": "pdca", "password": "sandibaru123"})
+            self.assertEqual(resp.status_code, 403)
+        finally:
+            con = core.connect()
+            con.execute("DELETE FROM akun WHERE role='tl' AND plant='Dairy'")
+            con.execute(
+                "INSERT INTO akun(id,role,plant,label,password_hash,aktif,"
+                "dibuat_pada,login_terakhir) VALUES(?,?,?,?,?,?,?,?)",
+                (asli["id"], asli["role"], asli["plant"], asli["label"],
+                 asli["password_hash"], asli["aktif"], asli["dibuat_pada"],
+                 asli["login_terakhir"]))
+            con.commit(); con.close()
+
+
+
+    def test_46_healthz_memeriksa_database(self):
+        resp = self.client.get("/healthz")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["db"])
+        # Database tidak bisa dibuka (path menunjuk folder) -> 503 jujur.
+        asli = core.DB_PATH
+        core.DB_PATH = _tmp.name
+        try:
+            resp = self.client.get("/healthz")
+            self.assertEqual(resp.status_code, 503)
+            data = resp.get_json()
+            self.assertFalse(data["ok"])
+            self.assertFalse(data["db"])
+        finally:
+            core.DB_PATH = asli
+
+    def test_46b_log_file_bila_env_diisi(self):
+        import logging as _logging
+        path = os.path.join(_tmp.name, "sub", "dms.log")
+        os.environ["DMS_LOG_FILE"] = path
+        try:
+            server._konfigurasi_log()
+            handlers = _logging.getLogger().handlers
+            berkas = [h for h in handlers
+                      if isinstance(h, _logging.handlers.RotatingFileHandler)]
+            self.assertEqual(len(berkas), 1)
+            self.assertEqual(berkas[0].baseFilename, os.path.abspath(path))
+            _logging.getLogger("uji-tahap11").warning("pesan-uji-log-file")
+            for h in berkas:
+                h.flush()
+            with open(path, encoding="utf-8") as f:
+                self.assertIn("pesan-uji-log-file", f.read())
+        finally:
+            os.environ.pop("DMS_LOG_FILE", None)
+            server._konfigurasi_log()
+        handlers = _logging.getLogger().handlers
+        self.assertFalse(any(
+            isinstance(h, _logging.handlers.RotatingFileHandler) for h in handlers))
+
 
 
 if __name__ == "__main__":

@@ -3,8 +3,11 @@ let csrf = null
 export function setCsrf(token) { csrf = token }
 
 async function request(path, options = {}) {
-  const headers = { ...(options.headers || {}) }
-  const init = { credentials: 'same-origin', ...options, headers }
+  // abaikan401: kegagalan kredensial non-sesi (mis. token TV di landing)
+  // tidak boleh membersihkan sesi dashboard yang sedang aktif.
+  const { abaikan401, ...rest } = options
+  const headers = { ...(rest.headers || {}) }
+  const init = { credentials: 'same-origin', ...rest, headers }
   if (options.body && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(options.body)
@@ -19,7 +22,7 @@ async function request(path, options = {}) {
     throw new Error('Koneksi ke server terputus. Periksa jaringan lalu coba lagi.')
   }
   const data = await response.json().catch(() => ({}))
-  if (response.status === 401) window.dispatchEvent(new Event('dms:unauthorized'))
+  if (response.status === 401 && !abaikan401) window.dispatchEvent(new Event('dms:unauthorized'))
   if (!response.ok || data.ok === false) {
     throw new Error(data.pesan || data.error || `Permintaan gagal (${response.status})`)
   }
@@ -38,6 +41,16 @@ export const api = {
   logout: () => request('/api/auth/logout', { method: 'POST', body: {} }),
   accounts: () => request('/api/auth/accounts'),
   resetPassword: (id, password) => request(`/api/auth/accounts/${id}/password`, { method: 'POST', body: { password } }),
+  accountStatus: (id, aktif) => request(`/api/auth/accounts/${id}/status`, { method: 'POST', body: { aktif } }),
+  createAccount: (data) => request('/api/auth/accounts', { method: 'POST', body: data }),
+  tvTargets: () => request('/api/tv/targets'),
+  // Form TV dari landing: POST sama seperti form native, tetapi jawaban
+  // JSON agar error tampil inline tanpa reload. Cookie TV tetap dipasang
+  // server pada respons sukses; frontend cukup mengikuti `redirect`.
+  tvAuth: (form) => request('/tv/auth', {
+    method: 'POST', body: form, abaikan401: true,
+    headers: { Accept: 'application/json' },
+  }),
   tvTokens: () => request('/api/dashboard/tv-tokens'),
   rotateTvToken: () => request('/api/dashboard/tv-tokens/rotasi', { method: 'POST', body: {} }),
 

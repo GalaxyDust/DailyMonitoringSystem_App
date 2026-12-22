@@ -1,0 +1,9 @@
+# Contoh reverse proxy HTTPS untuk DMS (Tahap 11) — salin & sesuaikan.
+# Jalankan DMS di belakang proxy ini dengan DMS_HTTPS=1 agar cookie Secure
+# + HSTS aktif. Caddy mengurus sertifikat Let's Encrypt otomatis.
+dms.contoh.local {
+	encode gzip
+	reverse_proxy 127.0.0.1:8000 {
+		header_up X-Real-IP {remote_host}
+	}
+}

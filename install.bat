@@ -106,8 +106,7 @@ echo   TV                : http://localhost:8000/tv
 echo.
 echo   Mode              : DMS_DEMO=1 / DATA DUMMY
 echo   Database lokal    : app\var\dms-lokal.sqlite3
-echo   Login demo        : ^<role^>-^<plant^>-123
-echo   Contoh            : admin-snack-123
+echo   Login demo        : password admin123 untuk semua role dan plant
 echo ============================================================
 echo.
 pause

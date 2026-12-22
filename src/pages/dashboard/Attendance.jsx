@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Search, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
@@ -6,7 +6,7 @@ import { ROLE_ADMIN, shiftBerjalan, tanggalLokal } from '../../constants'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../context/DashboardContext'
 import FilterBar from '../../components/dashboard/FilterBar'
-import { Badge, Button, Card, ConfirmModal, CopyButton, DemoBanner, EmptyState, ErrorState, Field, KpiCard, Loading, Modal, PageHeader } from '../../components/dashboard/ui'
+import { Badge, Button, Card, ConfirmModal, CopyButton, DemoBanner, EmptyState, ErrorState, Field, formatDate, KpiCard, Loading, Modal, PageHeader, StaleNote } from '../../components/dashboard/ui'
 
 const SIKLUS = ['hadir', 'sakit', 'izin', 'dinas luar', 'alpa', 'terlambat', 'belum pasti']
 const LABEL = {
@@ -23,6 +23,25 @@ const STATUS_INFO = {
   'belum pasti': 'Belum ada keterangan',
 }
 
+function formatTanggalWaktu(nilai) {
+  if (!nilai) return '—'
+  const [tgl, waktu] = String(nilai).split(/[ T]/)
+  const tglFmt = formatDate(tgl)
+  return waktu ? `${tglFmt} · ${waktu.slice(0, 5)} WIB` : tglFmt
+}
+
+function hitungSisa(batasTeks, sekarang) {
+  if (!batasTeks) return ''
+  const batas = new Date(String(batasTeks).replace(' ', 'T'))
+  if (Number.isNaN(batas.getTime())) return ''
+  const sisa = batas - sekarang
+  if (sisa <= 0) return 'kedaluwarsa'
+  const menit = Math.floor(sisa / 60000)
+  if (menit >= 60) return `sisa ${Math.floor(menit / 60)}j ${menit % 60}m`
+  if (menit >= 1) return `sisa ${menit}m`
+  return 'sisa <1m'
+}
+
 export default function Attendance() {
   const { user } = useAuth()
   const { plant, line, setLine, setShift, tanggal, shift, demo } = useDashboard()
@@ -32,7 +51,7 @@ export default function Attendance() {
   const qrHariIni = tanggal === tanggalHariIni
   const shiftAwal = qrHariIni ? shiftBerjalan(sekarang) : '1'
   const shiftSesi = shift === '*' ? shiftAwal : shift
-  const { data, loading, error, reload } = useAsync(
+  const { data, loading, refreshing, error, reload } = useAsync(
     () => api.absensi({ plant, line, tanggal, shift: shiftSesi }), [plant, line, tanggal, shiftSesi],
   )
   const master = useAsync(() => api.masterLine({ plant }), [plant])
@@ -47,10 +66,31 @@ export default function Attendance() {
   const [statusBaru, setStatusBaru] = useState('hadir')
   const [cari, setCari] = useState('')
   const [filterStatus, setFilterStatus] = useState('semua')
+  const [sekarangTick, setSekarangTick] = useState(() => new Date())
+  const qrSudahDimuatUlang = useRef('')
 
   useEffect(() => {
     if (qrHariIni && shift === '*') setShift(shiftAwal)
   }, [qrHariIni, shift, shiftAwal, setShift])
+
+  // Jam berjalan untuk sisa waktu QR; dimuat ulang sekali saat QR kedaluwarsa
+  // agar kartu berubah ke keadaan "QR ditutup" tanpa menunggu polling data.
+  useEffect(() => {
+    const t = setInterval(() => setSekarangTick(new Date()), 20000)
+    return () => clearInterval(t)
+  }, [])
+
+  const tokenQr = data?.sesi?.token || ''
+  const kedaluwarsaQr = data?.sesi?.qr_expires_at || ''
+  useEffect(() => {
+    if (!qrHariIni || !tokenQr || !kedaluwarsaQr) return
+    const batas = new Date(kedaluwarsaQr.replace(' ', 'T'))
+    if (Number.isNaN(batas.getTime()) || sekarangTick < batas) return
+    const kunci = `${tokenQr}|${kedaluwarsaQr}`
+    if (qrSudahDimuatUlang.current === kunci) return
+    qrSudahDimuatUlang.current = kunci
+    reload()
+  }, [qrHariIni, tokenQr, kedaluwarsaQr, sekarangTick, reload])
 
   function bukaEditor(orang) {
     if (data.dikonfirmasi || busy) return
@@ -92,8 +132,34 @@ export default function Attendance() {
     } catch (err) { setModalError(err.message) } finally { setBusy('') }
   }
 
-  if (loading && !data) return <Loading />
-  if (error && !data) return <ErrorState message={error} onRetry={reload} />
+  const headerUmum = (
+    <PageHeader
+      eyebrow="OPERASIONAL · ABSENSI"
+      title="Absensi & Sesi"
+      description="Satu sesi = plant, line, tanggal, dan shift. Tandai pengecualian lalu konfirmasi."
+    />
+  )
+
+  if (loading && !data) {
+    return (
+      <>
+        {headerUmum}
+        <FilterBar onRefresh={reload} loading={loading || refreshing} sessionShift />
+        {demo && <DemoBanner />}
+        <Loading />
+      </>
+    )
+  }
+  if (error && !data) {
+    return (
+      <>
+        {headerUmum}
+        <FilterBar onRefresh={reload} loading={loading || refreshing} sessionShift />
+        {demo && <DemoBanner />}
+        <ErrorState message={error} onRetry={reload} />
+      </>
+    )
+  }
 
   if (data.butuh_line || line === '*') {
     return (
@@ -103,13 +169,20 @@ export default function Attendance() {
           title="Absensi & Sesi"
           description="Satu sesi = plant, line, tanggal, dan shift. Pilih line terlebih dahulu."
         />
-        <FilterBar onRefresh={reload} loading={loading} sessionShift />
+        <FilterBar onRefresh={reload} loading={loading || refreshing} sessionShift />
         {demo && <DemoBanner />}
         <Card className="ds-section ds-attendance-picker">
           <EmptyState
             title="Pilih satu line untuk membuka absensi"
             message="Absensi, konfirmasi, dan QR terikat pada satu line. Tidak ada sesi absensi untuk gabungan semua line."
           />
+          {master.error && (
+            <div className="ds-action-error" role="alert">
+              Daftar line gagal dimuat: {master.error}{' '}
+              <button type="button" onClick={() => master.reload()}>Coba lagi</button>
+            </div>
+          )}
+          <p className="ds-muted-note">Line yang dipilih menjadi filter global dan berlaku juga di halaman lain.</p>
           <div className="ds-line-picker" aria-label="Pilih line absensi">
             {(data.line_tersedia || master.data?.lines || []).map((nama) => (
               <Button key={nama} variant="secondary" onClick={() => setLine(nama)}>{nama}</Button>
@@ -125,6 +198,7 @@ export default function Attendance() {
   const bolehBuka = ROLE_ADMIN.includes(user.role)
   const qrBuka = Boolean(data.sesi?.token && qrHariIni && data.qr_aktif !== false)
   const batasQr = data.sesi?.qr_expires_at ? data.sesi.qr_expires_at.slice(11, 16) : '—'
+  const sisaQr = qrBuka ? hitungSisa(data.sesi?.qr_expires_at, sekarangTick) : ''
   const kunciKata = cari.trim().toLowerCase()
   const namaTampil = data.nama.filter((n) => {
     const cocokCari = !kunciKata || `${n.nama} ${n.bagian || ''}`.toLowerCase().includes(kunciKata)
@@ -145,8 +219,11 @@ export default function Attendance() {
           ? <Badge tone="success"><CheckCircle2 size={14} /> Terkonfirmasi</Badge>
           : <Badge tone="warning"><LockKeyhole size={14} /> Sesi dibuka</Badge>}
       />
-      <FilterBar onRefresh={reload} loading={loading} sessionShift />
+      <FilterBar onRefresh={reload} loading={loading || refreshing} sessionShift />
       {demo && <DemoBanner />}
+      {error && (
+        <StaleNote label="Data sesi" error={error} onRetry={reload} />
+      )}
       <div className="ds-scope-banner">
         <LockKeyhole size={16} />
         <span><b>Sesi {line} · Plant {plant}</b> · absensi dan QR hanya berlaku untuk line, tanggal, dan shift ini.</span>
@@ -226,6 +303,9 @@ export default function Attendance() {
               {data.dikonfirmasi ? 'Kehadiran terkonfirmasi' : !data.total ? 'Master pegawai belum diisi' : 'Konfirmasi kehadiran'}
             </Button>
             {data.dikonfirmasi && bolehBuka && <Button variant="secondary" className="ds-full" onClick={() => { setModalError(''); setBuka(true) }}><RotateCcw size={16} /> Buka ulang sesi</Button>}
+            {data.dikonfirmasi && !bolehBuka && (
+              <p className="ds-muted-note">Sesi terkunci. Buka ulang hanya dapat dilakukan Admin/PDCA plant ini.</p>
+            )}
           </Card>
           <Card>
             <h3>Informasi sesi</h3>
@@ -236,16 +316,17 @@ export default function Attendance() {
               <div><dt>Shift</dt><dd>Shift {data.shift}</dd></div>
               <div><dt>Batas QR</dt><dd>{qrHariIni ? `${batasQr} WIB` : 'Hanya hari ini'}</dd></div>
               <div><dt>Status</dt><dd>{data.sesi?.status || '—'}</dd></div>
-              <div><dt>Dikonfirmasi</dt><dd>{data.sesi?.dikonfirmasi_pada || '—'}</dd></div>
+              <div><dt>Dikonfirmasi</dt><dd>{formatTanggalWaktu(data.sesi?.dikonfirmasi_pada)}</dd></div>
             </dl>
             <p className="ds-muted-note">Absensi digunakan untuk menjelaskan konteks output, bukan untuk menilai orang.</p>
           </Card>
           {qrBuka && (
             <Card className="ds-qr-card">
               <h3>QR absensi sesi ini</h3>
+              <p><b>{line} · {tanggal} · Shift {data.shift}</b> — QR berlaku hanya untuk sesi hari ini; besok dibuat sesi dan QR baru.</p>
               <p>Pindai untuk mencatat nama dan bagian, lalu konfirmasi sesi pada line, tanggal, serta shift yang sama. QR ditutup otomatis sesuai jadwal DMS shift ini.</p>
               <img className="ds-qr-image" src={`/qr/${data.sesi.token}.png`} alt={`QR absensi ${line} shift ${data.shift}`} />
-              <span className="ds-qr-expiry">Berlaku sampai <b>{batasQr} WIB</b> · token tidak membuka data plant lain</span>
+              <span className="ds-qr-expiry">Berlaku sampai <b>{batasQr} WIB</b>{sisaQr ? <> · <b>{sisaQr}</b></> : ''} · token tidak membuka data plant lain</span>
               <div className="ds-copy-row">
                 <CopyButton value={`${window.location.origin}/s/${data.sesi.token}`} label="Salin tautan QR" />
                 <a className="ds-btn ds-btn-secondary" href={`/s/${data.sesi.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Buka QR</a>
@@ -328,7 +409,7 @@ export default function Attendance() {
       {konfirmasiBuka && (
         <ConfirmModal
           title="Konfirmasi kehadiran?"
-          message='Sisa status "belum pasti" akan menjadi hadir dan absensi terkunci. Admin (PDCA) dan TL dapat membuka ulang dengan alasan tercatat.'
+          message={`Sebanyak ${hitung['belum pasti'] || 0} nama masih "belum pasti" dan akan menjadi hadir. Sesi terkunci setelah konfirmasi; hanya Admin/PDCA yang dapat membuka ulang dengan alasan tercatat.`}
           confirmLabel="Konfirmasi kehadiran"
           busy={busy === 'konfirmasi'}
           onClose={() => { if (busy !== 'konfirmasi') setKonfirmasiBuka(false) }}

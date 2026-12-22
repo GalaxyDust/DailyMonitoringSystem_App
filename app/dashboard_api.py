@@ -9,16 +9,16 @@ import csv
 import datetime as dt
 import io
 import json
-import os
 import secrets
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
 import dms_core as core
 from auth import (
     PLANTS,
     ROLES_ADMIN,
     current_user,
+    demo_aktif,
     plant_diizinkan,
     plants_untuk_user,
     require_auth,
@@ -35,10 +35,7 @@ except ImportError:  # pragma: no cover
 import demo_data
 import sync_service
 import tv_auth
-
-
-def demo_aktif() -> bool:
-    return os.environ.get("DMS_DEMO", "1") == "1"
+from upload_parser import parse_upload as _parse_upload
 
 
 def init_dashboard(app) -> None:
@@ -272,7 +269,7 @@ def _sesi(con, plant, line, tanggal, shift="1"):
     for nama in core.roster_sesi(con, plant, line):
         con.execute(
             "INSERT OR IGNORE INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
-            "VALUES(?,?,?,'hadir',?,'auto')",
+            "VALUES(?,?,?,'belum pasti',?,'auto')",
             (sid, nama, core.bagian_pegawai(con, plant, nama), core.now()),
         )
     con.commit()
@@ -418,8 +415,11 @@ def _kpi_grid(rows, tanggal, divisi, proses=None):
     """Grid KPI ala papan DMS: Target | S1 | S2 | S3 | Harian | Minggu | Bulan.
 
     Target baris proses (yield, OEE, man power) dibaca dari blok KPI workbook
-    melalui ``kpi_proses``. Nilai periode yang tidak tersedia tetap "—"; PICA
-    dan downtime dihitung dari log kasus. Tidak ada angka proses karangan.
+    melalui ``kpi_proses``. Realisasi proses adalah satu snapshot terakhir
+    dari workbook (bukan histori per periode), jadi ia tampil di kolom
+    Harian dengan status terhadap target bila arah "baik" labelnya diketahui;
+    label tanpa arah memakai status 4 (snapshot). Nilai periode lain yang
+    tidak tersedia tetap "—". PICA dan downtime dihitung dari log kasus.
     """
     grup = _kpi_groups(rows, tanggal)
     if not grup:
@@ -435,21 +435,39 @@ def _kpi_grid(rows, tanggal, divisi, proses=None):
                 vals.append({"v": fmt(a[key]), "st": status_fn(a[key], a)})
         return {"item": item, "target": target, "vals": vals}
 
-    def proses_baris(item, target):
-        return {"item": item, "target": target,
-                "vals": [{"v": "—", "st": 3} for _ in agregat]}
-
     peta_proses = {p["label"]: p for p in (proses or [])}
+
+    def fmt_proses(nilai, satuan):
+        if satuan == "persen":
+            pct = nilai * 100 if abs(nilai) <= 1.5 else nilai
+            return f"{pct:.1f}".replace(".", ",") + "%"
+        return f"{nilai:g}".replace(".", ",")
 
     def target_proses(label, cadangan="—"):
         p = peta_proses.get(label)
         if not p or p.get("target") is None:
             return cadangan
-        nilai = p["target"]
-        if p.get("satuan") == "persen":
-            pct = nilai * 100 if abs(nilai) <= 1.5 else nilai
-            return f"{pct:.1f}".replace(".", ",") + "%"
-        return f"{nilai:g}".replace(".", ",")
+        return fmt_proses(p["target"], p.get("satuan"))
+
+    # Arah "baik" per label proses dari definisi KPI_PROSES workbook.
+    ARAH_PROSES = {
+        "Yield RM": "naik", "Yield PM": "naik", "OEE": "naik", "FTR": "naik",
+        "OFRO": "turun", "Defect Filling": "turun", "Defect DE": "turun",
+    }
+
+    def proses_baris(item, target, label=None):
+        vals = [{"v": "—", "st": 3} for _ in agregat]
+        p = peta_proses.get(label or item)
+        if p and p.get("real") is not None:
+            real, tgt = p["real"], p.get("target")
+            arah = ARAH_PROSES.get(label or item)
+            if arah and tgt is not None:
+                sesuai = real >= tgt if arah == "naik" else real <= tgt
+                st = 0 if sesuai else 1
+            else:
+                st = 4  # snapshot workbook; arah target tidak ditentukan
+            vals[3] = {"v": fmt_proses(real, p.get("satuan")), "st": st}
+        return {"item": item, "target": target, "vals": vals}
 
     pica_nama = {
         "she": "PICA Safety – completion",
@@ -472,8 +490,10 @@ def _kpi_grid(rows, tanggal, divisi, proses=None):
         ]
     if divisi == "quality":
         return [
-            proses_baris("Defect internal (packing)", target_proses("Defect Filling")),
+            proses_baris("Defect internal (packing)", target_proses("Defect Filling"), "Defect Filling"),
+            proses_baris("Defect DE", target_proses("Defect DE"), "Defect DE"),
             pica,
+            proses_baris("FTR %", target_proses("FTR"), "FTR"),
             proses_baris("KPI PQI INDEX", "—"),
         ]
     if divisi == "produksi":
@@ -481,18 +501,17 @@ def _kpi_grid(rows, tanggal, divisi, proses=None):
             "item": "Downtime (min)",
             "target": "0",
             "vals": [
-                ({"v": "—", "st": 3} if not grup_rows else
-                 {"v": str(_ringkas(grup_rows, tanggal)["downtime"]),
-                  "st": 2 if _ringkas(grup_rows, tanggal)["downtime"] else 0})
-                for grup_rows in grup
+                ({"v": "—", "st": 3} if not a["total"] else
+                 {"v": str(a["downtime"]), "st": 2 if a["downtime"] else 0})
+                for a in agregat
             ],
         }
         return [
-            proses_baris("Yield RM E2E %", target_proses("Yield RM")),
-            proses_baris("Yield PM %", target_proses("Yield PM")),
-            proses_baris("OFR0 (AVG ≤ 10%)", target_proses("OFRO")),
-            proses_baris("OEE %", target_proses("OEE")),
-            proses_baris("Man Power Standart", target_proses("Man Power")),
+            proses_baris("Yield RM E2E %", target_proses("Yield RM"), "Yield RM"),
+            proses_baris("Yield PM %", target_proses("Yield PM"), "Yield PM"),
+            proses_baris("OFR0 (AVG ≤ 10%)", target_proses("OFRO"), "OFRO"),
+            proses_baris("OEE %", target_proses("OEE"), "OEE"),
+            proses_baris("Man Power Standart", target_proses("Man Power"), "Man Power"),
             pica,
             downtime,
         ]
@@ -550,7 +569,6 @@ def lini():
         key=lambda nama: (int("".join(c for c in nama if c.isdigit()) or 0), nama),
     )
     sumber = _sumber(con, f["plant"])
-    sinkron = max([s["sinkron_terakhir"] or "" for s in sumber], default="")
     hasil = []
     for line in lines:
         rows_line = _ambil_kasus(con, f["plant"], f["tanggal"], line, shift=f["shift"])
@@ -583,7 +601,9 @@ def lini():
                 "shift": absensi["shift"],
                 "dikonfirmasi": absensi["dikonfirmasi"],
             },
-            "sinkron_terakhir": sinkron,
+            "sinkron_terakhir": max(
+                [s["sinkron_terakhir"] or "" for s in sumber_line], default=""
+            ),
         })
     con.close()
     return jsonify({
@@ -604,9 +624,19 @@ def kpi():
     if error:
         return error
     con = core.connect()
+    # Grid hanya butuh hari/minggu/bulan dari tanggal acuan; batasi bacaan
+    # ke rentang itu agar halaman tidak memindai seluruh histori kasus.
+    acuan = dt.date.fromisoformat(f["tanggal"])
+    awal_bulan = acuan.replace(day=1)
+    akhir_bulan = (awal_bulan + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1)
+    awal_minggu = acuan - dt.timedelta(days=acuan.weekday())
+    akhir_minggu = awal_minggu + dt.timedelta(days=6)
+    awal_rentang = min(awal_bulan, awal_minggu).isoformat()
+    akhir_rentang = max(akhir_bulan, akhir_minggu).isoformat()
     hasil = []
     for key, nama, warna in core.DIVISI:
-        rows = _ambil_kasus(con, f["plant"], line=f["line"], divisi=key, shift="*")
+        rows = _ambil_kasus(con, f["plant"], line=f["line"], divisi=key, shift="*",
+                            awal=awal_rentang, akhir=akhir_rentang)
         proses = core.ambil_kpi_proses(con, f["plant"], key)
         grid = _kpi_grid(rows, f["tanggal"], key, proses=proses)
         rows_tanggal = [r for r in rows if r["tanggal"] == f["tanggal"]]
@@ -935,68 +965,12 @@ def ubah_status_kasus():
     return jsonify({"ok": False, "pesan": "ID kasus tidak valid"}), 400
 
 
-def _parse_upload(file, divisi):
-    nama = file.filename or ""
-    ext = nama.rsplit(".", 1)[-1].lower() if "." in nama else ""
-    if ext not in ("xlsx", "csv"):
-        raise ValueError("Hanya file .xlsx atau .csv")
-    records = []
-    if ext == "csv":
-        teks = file.read().decode("utf-8-sig", errors="replace")
-        # Excel Indonesia sering mengekspor CSV dengan titik koma. Deteksi
-        # delimiter dari sampel agar template dan ekspor lokal sama-sama bisa
-        # dipakai tanpa meminta pengguna mengonversi file.
-        try:
-            dialek = csv.Sniffer().sniff(teks[:4096], delimiters=",;\t|")
-            records = list(csv.reader(io.StringIO(teks), dialek))
-        except csv.Error:
-            records = list(csv.reader(io.StringIO(teks)))
-    else:
-        if load_workbook is None:
-            raise ValueError("openpyxl belum terpasang")
-        wb = load_workbook(io.BytesIO(file.read()), read_only=True, data_only=True)
-        ws = wb.active
-        records = [list(r) for r in ws.iter_rows(values_only=True)]
-        wb.close()
-    records = [r for r in records if any(core.norm_text(c) for c in r)]
-    if not records:
-        raise ValueError("File kosong")
-    cmap = core.map_columns(records[0])
-    if any(k not in cmap for k in ("tanggal", "line", "masalah")):
-        raise ValueError("Header wajib memuat kolom tanggal, line, dan problem/masalah")
-    rows, errors = [], []
-
-    def g(row, key):
-        i = cmap.get(key)
-        return row[i] if i is not None and i < len(row) else None
-
-    for idx, row in enumerate(records[1:], 2):
-        tanggal = core.parse_date(g(row, "tanggal"))
-        masalah = core.norm_text(g(row, "masalah"))
-        if not tanggal or not masalah:
-            errors.append({"baris": idx, "alasan": "Tanggal atau problem tidak terbaca"})
-            continue
-        shift = core.norm_shift(g(row, "shift"))
-        if shift not in {"1", "2", "3"}:
-            errors.append({"baris": idx, "alasan": "Shift harus 1, 2, atau 3"})
-            continue
-        due_mentah = core.norm_text(g(row, "due"))
-        due = core.parse_date(due_mentah) if due_mentah else ""
-        if due_mentah and not due:
-            errors.append({"baris": idx, "alasan": "Due date tidak terbaca"})
-            continue
-        rows.append({
-            "baris": idx,
-            "tanggal": tanggal, "masalah": masalah,
-            "line": core.norm_line(g(row, "line")), "shift": shift,
-            "lbn": core.norm_text(g(row, "lbn")) or "-",
-            "sebab": core.norm_text(g(row, "sebab")), "tindakan": core.norm_text(g(row, "tindakan")),
-            "pic": core.norm_text(g(row, "pic")) or "-",
-            "due": due,
-            "status": core.norm_status(g(row, "status")),
-            "progress": core.norm_text(g(row, "progress")),
-        })
-    return rows, errors
+def _bersihkan_batch_preview(con):
+    """Batch pratinjau >24 jam yang tak pernah di-commit dibuang dari riwayat."""
+    batas = (dt.datetime.now() - dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    con.execute(
+        "DELETE FROM upload_batch WHERE status='preview' AND dibuat_pada<?", (batas,)
+    )
 
 
 @bp.post("/upload/preview")
@@ -1022,29 +996,57 @@ def upload_preview():
             "pesan": "Maksimal 1.000 baris per file, tidak termasuk header",
         }), 400
     con = core.connect()
+    _bersihkan_batch_preview(con)
     valid = []
     for row in rows:
-        nomor = row.pop("baris", None)
         if row["line"] == "*" or not tv_auth.line_valid(con, plant, row["line"]):
             errors.append({
-                "baris": nomor or "—",
+                "baris": row.get("baris") or "—",
                 "alasan": f"Line {row['line']} tidak terdaftar pada plant {plant}",
             })
             continue
         valid.append(row)
-    rows = valid
+    # Dedup persis: baris yang isinya sama dengan data tersimpan (mis. file
+    # yang sama diunggah ulang) atau dengan baris lain di file yang sama
+    # ditolak, supaya upload cadangan tidak menggandakan data.
+    kunci_kolom = ("divisi", "tanggal", "shift", "line", "lbn", "masalah",
+                   "sebab", "tindakan", "pic", "due", "status", "progress")
+    sudah_ada = {
+        tuple(str(r[k] or "") for k in kunci_kolom)
+        for r in con.execute(
+            "SELECT divisi,tanggal,shift,line,lbn,masalah,sebab,tindakan,pic,due,status,progress "
+            "FROM manual_kasus WHERE plant=? AND terhapus=0", (plant,),
+        )
+    }
+    unik = []
+    for row in valid:
+        kunci = (divisi,) + tuple(str(row[k] or "") for k in kunci_kolom[1:])
+        if kunci in sudah_ada:
+            errors.append({
+                "baris": row.get("baris") or "—",
+                "alasan": "Duplikat persis dengan data yang sudah ada",
+            })
+            continue
+        sudah_ada.add(kunci)
+        unik.append(row)
+    valid = unik
+    errors.sort(key=lambda e: int(e["baris"]) if str(e.get("baris", "")).isdigit() else 10 ** 9)
+    for row in valid:
+        row.pop("baris", None)
     cur = con.execute(
         "INSERT INTO upload_batch(plant,divisi,nama_file,status,total,valid,invalid,"
         "dibuat_oleh,dibuat_pada,rinci) VALUES(?,?,?,'preview',?,?,?,?,?,?)",
-        (plant, divisi, file.filename, len(rows) + len(errors), len(rows), len(errors),
-         current_user()["label"], core.now(), json.dumps({"rows": rows, "errors": errors}, ensure_ascii=False)),
+        (plant, divisi, file.filename, len(valid) + len(errors), len(valid), len(errors),
+         current_user()["label"], core.now(), json.dumps({"rows": valid, "errors": errors}, ensure_ascii=False)),
     )
     con.commit()
     batch_id = cur.lastrowid
     con.close()
     return jsonify({
-        "ok": True, "batch_id": batch_id, "total": len(rows) + len(errors),
-        "valid": len(rows), "invalid": len(errors), "preview": rows[:20], "errors": errors[:20],
+        "ok": True, "batch_id": batch_id, "total": len(valid) + len(errors),
+        "valid": len(valid), "invalid": len(errors),
+        "preview": valid[:20], "preview_ditampilkan": min(20, len(valid)),
+        "errors": errors[:100], "errors_ditampilkan": min(100, len(errors)),
     })
 
 
@@ -1120,6 +1122,8 @@ def upload_list():
     if error:
         return error
     con = core.connect()
+    _bersihkan_batch_preview(con)
+    con.commit()
     rows = [dict(r) for r in con.execute(
         "SELECT id,plant,divisi,nama_file,status,total,valid,invalid,dibuat_oleh,dibuat_pada "
         "FROM upload_batch WHERE plant=? ORDER BY id DESC LIMIT 30", (plant,)
@@ -1151,6 +1155,7 @@ def sumber():
     return jsonify({
         "ok": True, "demo": demo_aktif(), "plant": plant, "sumber": rows,
         "log": log, "karantina": karantina, "ringkas": ringkas,
+        "pengawas": sync_service.status_pengawas(),
     })
 
 
@@ -1364,17 +1369,105 @@ def rotasi_tv_token():
     })
 
 
-@bp.get("/audit")
-@require_auth
-def audit():
+KATEGORI_AUDIT = {
+    "login": ("login", "login_gagal", "logout"),
+    "kasus": ("tambah_kasus_manual", "ubah_kasus_manual", "hapus_kasus_manual",
+              "ubah_kasus_excel", "reset_kasus_excel",
+              "ubah_status_kasus_manual", "ubah_status_kasus_excel"),
+    "absensi": ("absensi", "konfirmasi_absensi", "buka_ulang_sesi"),
+    "upload": ("commit_upload", "rollback_upload"),
+    "sistem": ("sinkronisasi", "ganti_password", "rotasi_token_tv", "ubah_status_akun"),
+}
+
+
+def _plant_audit():
+    """(user, plant, error) untuk endpoint audit: plant wajib plant sesi."""
     user = current_user()
-    minta = request.args.get("plant")
-    if minta and minta != user["plant"]:
-        return jsonify({"ok": False, "pesan": "Tidak boleh mengakses plant ini"}), 403
-    plant = user["plant"]
+    plant, error = _plant_dari_request(request.args.get("plant"))
+    if error:
+        return None, None, error
+    if plant != user["plant"]:
+        return None, None, (
+            jsonify({"ok": False, "pesan": "Tidak boleh mengakses plant ini"}), 403)
+    return user, plant, None
+
+
+def _filter_audit(plant):
+    """(where, args) filter audit; None bila kategori tidak valid."""
+    q = (request.args.get("q") or "").strip().lower()
+    kategori = (request.args.get("kategori") or "").strip().lower()
+    if kategori and kategori not in KATEGORI_AUDIT:
+        return None
+    where = "(plant=? OR plant IS NULL)"
+    args: list = [plant]
+    if kategori:
+        daftar_aksi = KATEGORI_AUDIT[kategori]
+        where += f" AND aksi IN ({','.join('?' * len(daftar_aksi))})"
+        args.extend(daftar_aksi)
+    if q:
+        where += (
+            " AND (instr(lower(coalesce(pelaku,'')),?)>0"
+            " OR instr(lower(coalesce(aksi,'')),?)>0"
+            " OR instr(lower(coalesce(rinci,'')),?)>0"
+            " OR instr(lower(coalesce(plant,'')),?)>0)"
+        )
+        args.extend([q] * 4)
+    return where, args
+
+
+@bp.get("/audit")
+@require_roles(*ROLES_ADMIN)
+def audit():
+    """Audit trail plant sesi + login gagal berplant tak dikenal (admin saja).
+
+    Mendukung pencarian teks dan filter kategori agar penelusuran tidak
+    berhenti di 100 baris pertama.
+    """
+    user, plant, error = _plant_audit()
+    if error:
+        return error
+    hasil = _filter_audit(plant)
+    if hasil is None:
+        return jsonify({"ok": False, "pesan": "Kategori audit tidak valid"}), 400
+    where, args = hasil
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = min(100, max(10, request.args.get("per_page", 25, type=int)))
+
     con = core.connect()
+    total = con.execute(f"SELECT COUNT(*) c FROM audit WHERE {where}", args).fetchone()["c"]
     rows = [dict(r) for r in con.execute(
-        "SELECT * FROM audit WHERE plant=? ORDER BY id DESC LIMIT 100", (plant,)
+        f"SELECT * FROM audit WHERE {where} ORDER BY id DESC LIMIT ? OFFSET ?",
+        (*args, per_page, (page - 1) * per_page),
     )]
     con.close()
-    return jsonify({"ok": True, "rows": rows})
+    return jsonify({
+        "ok": True, "rows": rows, "total": total, "page": page,
+        "pages": max(1, (total + per_page - 1) // per_page), "per_page": per_page,
+    })
+
+
+@bp.get("/audit/export")
+@require_roles(*ROLES_ADMIN)
+def audit_export():
+    """Unduh audit sebagai CSV (maks 5000 baris terbaru) sesuai filter aktif."""
+    user, plant, error = _plant_audit()
+    if error:
+        return error
+    hasil = _filter_audit(plant)
+    if hasil is None:
+        return jsonify({"ok": False, "pesan": "Kategori audit tidak valid"}), 400
+    where, args = hasil
+    con = core.connect()
+    rows = [dict(r) for r in con.execute(
+        f"SELECT * FROM audit WHERE {where} ORDER BY id DESC LIMIT 5000", args)]
+    con.close()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["id", "waktu", "pelaku", "aksi", "rinci", "plant"])
+    for r in rows:
+        writer.writerow([r.get("id"), r.get("waktu"), r.get("pelaku"),
+                         r.get("aksi"), r.get("rinci"), r.get("plant")])
+    resp = Response("\ufeff" + buf.getvalue(), mimetype="text/csv")
+    resp.headers["Content-Disposition"] = (
+        f'attachment; filename="audit-{user["plant"].lower()}.csv"')
+    return resp

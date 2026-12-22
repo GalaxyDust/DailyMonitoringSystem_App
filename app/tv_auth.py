@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import logging
 import os
 import secrets
 
@@ -16,6 +17,8 @@ from flask import request
 
 import auth
 import dms_core as core
+
+logger = logging.getLogger(__name__)
 
 TV_COOKIE = "dms_tv"
 
@@ -41,7 +44,8 @@ CREATE INDEX IF NOT EXISTS ix_tv_kredensial_plant
 
 
 def _demo() -> bool:
-    return os.environ.get("DMS_DEMO", "1") == "1"
+    # Delegasi ke definisi kanonis dms_core.mode_demo (Tahap 7: satu sumber).
+    return core.mode_demo()
 
 
 def _hash(token: str) -> str:
@@ -165,7 +169,7 @@ def init_tv_auth() -> None:
             os.chmod(path, 0o600)
         except OSError:
             pass
-        print(f"[TV] Token awal {plant} disimpan di {path}")
+        logger.info("Token awal %s disimpan di %s", plant, path)
     con.commit()
     con.close()
 

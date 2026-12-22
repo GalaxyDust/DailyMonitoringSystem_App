@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ClipboardList,
@@ -12,31 +12,43 @@ import FilterBar from '../../components/dashboard/FilterBar'
 import { CompletionChart, DowntimeChart, StatusPilarChart, TrendChart } from '../../components/dashboard/Charts'
 import {
   Card, DemoBanner, EmptyState, ErrorState, formatDate, formatDateTime,
-  KpiCard, Loading, PageHeader, pct, SourceBadge, StatusBadge,
+  KpiCard, Loading, PageHeader, pct, SourceBadge, StaleNote, StatusBadge,
 } from '../../components/dashboard/ui'
 
 export default function Overview() {
-  const { plant, line, tanggal, shift, setDemo } = useDashboard()
-  const { data, loading, error, reload } = useAsync(
+  const { plant, line, tanggal, shift, demo } = useDashboard()
+  const { data, loading, refreshing, error, reload } = useAsync(
     () => api.ringkasan({ plant, line, tanggal, shift }), [plant, line, tanggal, shift],
   )
   const prioritas = useAsync(
     () => api.kasus({ plant, line, tanggal, shift, per_page: 5 }), [plant, line, tanggal, shift],
   )
 
-  useEffect(() => { if (data?.demo != null) setDemo(data.demo) }, [data, setDemo])
+  const muatUlangPrioritas = prioritas.reload
+  const muatUlang = useCallback(() => {
+    reload()
+    muatUlangPrioritas()
+  }, [reload, muatUlangPrioritas])
 
   if (loading && !data) return <Loading />
-  if (error && !data) return <ErrorState message={error} onRetry={reload} />
+  if (error && !data) return <ErrorState message={error} onRetry={muatUlang} />
 
-  const kpi = data.kpi
-  const prioritasRows = (prioritas.data?.rows || []).filter((r) => r.status !== 'CLOSE')
-  const statusData = data.pilar.map((p) => ({
+  const kpi = data.kpi || { total: 0, open: 0, progress: 0, close: 0, completion: null, overdue: 0, downtime: 0 }
+  const pilar = data.pilar || []
+  const sinkron = data.sinkron || { jumlah_sumber: 0, terakhir: null }
+  const downtime = data.downtime || []
+  const absensi = {
+    total: 0, dikonfirmasi: false, master_total: 0,
+    shift: shift === '*' ? 'semua' : shift,
+    ...(data.absensi || {}), hitung: data.absensi?.hitung || {},
+  }
+  const prioritasRows = (prioritas.data?.rows || []).filter((r) => r.status !== 'CLOSE').slice(0, 5)
+  const statusData = pilar.map((p) => ({
     ...p, short: PILARS.find((x) => x.key === p.key)?.short || p.nama,
   }))
 
   return (
-    <>
+    <div aria-busy={loading || prioritas.loading}>
       <PageHeader
         eyebrow={`RINGKASAN OPERASIONAL · ${plant.toUpperCase()}`}
         title={`Ringkasan plant ${plant}`}
@@ -44,13 +56,16 @@ export default function Overview() {
         meta={<>
           <span><CalendarDays size={14} /> {formatDate(tanggal)}</span>
           <span><Clock3 size={14} /> Shift {shift === '*' ? 'semua' : shift}</span>
-          <span><Database size={14} /> {data.sinkron.jumlah_sumber} sumber terdaftar</span>
-          <span>Sinkron {formatDateTime(data.sinkron.terakhir)}</span>
+          <span><Database size={14} /> {sinkron.jumlah_sumber} sumber terdaftar</span>
+          <span>Sinkron {formatDateTime(sinkron.terakhir)}</span>
         </>}
       />
 
-      <FilterBar onRefresh={reload} loading={loading} />
-      {data.demo && <DemoBanner />}
+      <FilterBar onRefresh={muatUlang} loading={loading || refreshing} />
+      {demo && <DemoBanner />}
+      {error && (
+        <StaleNote label="Ringkasan" error={error} onRetry={muatUlang} />
+      )}
       <div className="ds-scope-banner">
         <LockKeyhole size={16} />
         <span><b>Cakupan {plant}</b> · data mengikuti filter line, tanggal, dan shift di sesi ini.</span>
@@ -60,7 +75,7 @@ export default function Overview() {
       <nav className="ds-flow-strip" aria-label="Alur kerja harian">
         <Link to="/dashboard/absensi">
           <span className="ds-flow-number">01</span>
-          <span><b>Absensi shift</b><small>{line === '*' ? 'Pilih line lalu tandai pengecualian' : data.absensi.dikonfirmasi ? 'Kehadiran sudah dikonfirmasi' : data.absensi.total ? `${data.absensi.hitung['belum pasti'] || 0} orang belum pasti` : 'Buka sesi dan konfirmasi'}</small></span>
+          <span><b>Absensi shift</b><small>{line === '*' ? 'Pilih line lalu tandai pengecualian' : absensi.dikonfirmasi ? 'Kehadiran sudah dikonfirmasi' : absensi.total ? `${absensi.hitung['belum pasti'] || 0} orang belum pasti` : 'Buka sesi dan konfirmasi'}</small></span>
           <ArrowRight size={16} />
         </Link>
         <Link to="/dashboard/kasus">
@@ -70,7 +85,7 @@ export default function Overview() {
         </Link>
         <Link to="/dashboard/sinkronisasi">
           <span className="ds-flow-number">03</span>
-          <span><b>Pastikan sumber sehat</b><small>{data.sinkron.jumlah_sumber} sumber terdaftar</small></span>
+          <span><b>Pastikan sumber sehat</b><small>{sinkron.jumlah_sumber} sumber terdaftar</small></span>
           <ArrowRight size={16} />
         </Link>
       </nav>
@@ -83,13 +98,13 @@ export default function Overview() {
         <KpiCard label="Downtime" value={`${kpi.downtime} mnt`} note="Akumulasi produksi" icon={Timer} tone="purple" />
         <KpiCard
           label="Kehadiran"
-          value={data.absensi.total ? `${data.absensi.hitung.hadir || 0}/${data.absensi.total}` : '—'}
-          note={data.absensi.total
-            ? `Shift ${data.absensi.shift} · ${data.absensi.dikonfirmasi ? 'terkonfirmasi' : 'belum dikonfirmasi'}`
+          value={absensi.total ? `${absensi.hitung.hadir || 0}/${absensi.total}` : '—'}
+          note={absensi.total
+            ? `Shift ${absensi.shift} · ${absensi.dikonfirmasi ? 'terkonfirmasi' : 'belum dikonfirmasi'}`
             : line === '*'
               ? 'Pilih line untuk membuka sesi'
-              : data.absensi.master_total
-                ? `Shift ${data.absensi.shift} · sesi belum dibuka`
+              : absensi.master_total
+                ? `Shift ${absensi.shift} · sesi belum dibuka`
                 : 'Master pegawai belum diisi'}
           icon={Users} tone="teal"
         />
@@ -101,7 +116,7 @@ export default function Overview() {
             <div><h2>Tren kasus & penyelesaian</h2><p>Tujuh hari sampai tanggal terpilih</p></div>
             <span className="ds-chart-chip">7 hari</span>
           </div>
-          <TrendChart data={data.tren} />
+          <TrendChart data={data.tren || []} />
         </Card>
         <Card className="ds-chart-card">
           <div className="ds-card-head"><div><h2>Status per pilar</h2><p>Komposisi kasus tanggal terpilih</p></div></div>
@@ -109,11 +124,11 @@ export default function Overview() {
         </Card>
         <Card className="ds-chart-card">
           <div className="ds-card-head"><div><h2>Completion vs target</h2><p>Target PICA completion 80%</p></div></div>
-          <CompletionChart data={data.pilar} />
+          <CompletionChart data={pilar} />
         </Card>
         <Card className="ds-chart-card">
           <div className="ds-card-head"><div><h2>Downtime per line</h2><p>Khusus kasus produksi</p></div></div>
-          {data.downtime.length ? <DowntimeChart data={data.downtime} /> : <p className="ds-chart-empty">Tidak ada downtime pada filter ini.</p>}
+          {downtime.length ? <DowntimeChart data={downtime} /> : <p className="ds-chart-empty">Tidak ada downtime pada filter ini.</p>}
         </Card>
       </div>
 
@@ -123,12 +138,16 @@ export default function Overview() {
           <Link className="ds-link" to="/dashboard/kasus">Buka data kasus <ArrowRight size={13} /></Link>
         </div>
         <div className="ds-pillar-grid">
-          {data.pilar.map((p) => (
+          {pilar.map((p) => (
             <Link to={`/dashboard/kasus?divisi=${p.key}`} className="ds-pillar-card" key={p.key}>
               <div className="ds-pillar-top"><i style={{ background: p.warna }} /><b>{p.nama}</b><StatusBadge status={p.status} /></div>
               <strong>{p.status === 'tersinkron' ? p.total : '—'}</strong>
               <span>kasus pada tanggal ini</span>
-              <div className="ds-pillar-meta"><span>Open <b>{p.open}</b></span><span>Completion <b>{pct(p.completion)}</b></span><span>Lewat <b>{p.overdue}</b></span></div>
+              {p.status === 'menunggu_berkas' ? (
+                <div className="ds-pillar-meta"><span>Berkas belum tersedia</span></div>
+              ) : (
+                <div className="ds-pillar-meta"><span>Open <b>{p.open}</b></span><span>Completion <b>{pct(p.completion)}</b></span><span>Lewat <b>{p.overdue}</b></span></div>
+              )}
             </Link>
           ))}
         </div>
@@ -143,22 +162,33 @@ export default function Overview() {
           <table className="ds-table">
             <thead><tr><th>Problem</th><th>Pilar</th><th>Line</th><th>PIC</th><th>Tenggat</th><th>Status</th><th>Sumber</th><th>Aksi</th></tr></thead>
             <tbody>
-              {prioritasRows.map((r) => (
+              {prioritas.loading && !prioritas.data && (
+                <tr><td colSpan="8" className="ds-table-empty" role="status">Memuat prioritas…</td></tr>
+              )}
+              {prioritas.error && !prioritas.data && (
+                <tr><td colSpan="8"><ErrorState message={prioritas.error} onRetry={prioritas.reload} /></td></tr>
+              )}
+              {!prioritas.error && prioritasRows.map((r) => (
                 <tr key={r.id}>
                   <td className="ds-problem"><b>{r.masalah}</b><small>{r.lbn}</small></td>
                   <td>{PILARS.find((p) => p.key === r.divisi)?.short || r.divisi}</td>
                   <td>{r.line === '*' ? 'Semua line' : r.line}</td><td>{r.pic}</td><td>{formatDate(r.due)}</td>
                   <td><StatusBadge status={r.status} /></td><td><SourceBadge source={r.sumber} /></td>
-                  <td><Link className="ds-row-link" to={`/dashboard/kasus?q=${encodeURIComponent(r.masalah)}`} aria-label={`Buka kasus ${r.masalah}`}>Buka</Link></td>
+                  <td><Link className="ds-row-link" to={`/dashboard/kasus?q=${encodeURIComponent(r.masalah)}${line !== '*' ? `&line=${encodeURIComponent(line)}` : ''}&tanggal=${encodeURIComponent(tanggal)}${shift !== '*' ? `&shift=${encodeURIComponent(shift)}` : ''}`} aria-label={`Buka kasus ${r.masalah}`}>Buka</Link></td>
                 </tr>
               ))}
-              {!prioritas.loading && !prioritasRows.length && (
+              {prioritas.error && prioritas.data && (
+                <tr><td colSpan="8">
+                  <StaleNote label="Prioritas" error={prioritas.error} onRetry={prioritas.reload} />
+                </td></tr>
+              )}
+              {!prioritas.loading && !prioritas.error && !prioritasRows.length && (
                 <tr><td colSpan="8" className="ds-table-empty"><EmptyState title="Tidak ada kasus pada filter ini" message="Ubah tanggal, shift, atau line untuk melihat data lain." /></td></tr>
               )}
             </tbody>
           </table>
         </div>
       </Card>
-    </>
+    </div>
   )
 }

@@ -1,0 +1,199 @@
+/* Landing — lapisan khusus halaman ini (dimuat bersama chunk Landing).
+   Basis layout tetap di dashboard.css/ui-refresh.css; file ini hanya
+   berisi koreksi landing: anchor menu, status sesi, form TV, dan
+   peredaman animasi. Semua teks landing minimal 12px. */
+
+.landing .landing-menu a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  color: var(--muted, #5c6472);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.landing .landing-menu a:hover { background: #edf3f8; color: var(--navy, #1b2c57); }
+.landing .landing-menu a.active { background: #e5eef7; color: var(--blue, #1c3e8a); }
+
+.landing .landing-auth {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 10px;
+}
+
+.landing .landing-user-chip {
+  padding: 6px 10px;
+  border: 1px solid #d7e0ea;
+  border-radius: 999px;
+  background: #fff;
+  color: #405168;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.landing .landing-auth-loading {
+  color: #6e7e90;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.landing .landing-logout {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #d7e0ea;
+  border-radius: 9px;
+  background: #fff;
+  color: #405168;
+  cursor: pointer;
+}
+
+.landing .landing-logout:hover { color: var(--navy, #1b2c57); border-color: #b8c7d6; }
+
+.landing .hero-inline-link { text-decoration: none; }
+.landing .hero-inline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.landing .hero-proof span { font-size: 12px; }
+.landing .hero-flow { list-style: none; }
+.landing .hero-flow-node small { font-size: 12px; }
+.landing .hero-flow-foot { font-size: 12px; }
+
+.landing .tv-access-points small { font-size: 12px; }
+.landing .tv-access-note { font-size: 12px; }
+.landing .tv-line-note { margin: -6px 0 12px; }
+
+.landing .tv-password-wrap { margin-bottom: 15px; }
+.landing .tv-password-wrap input { margin-bottom: 0; width: 100%; }
+
+.landing .tv-access-card select:disabled,
+.landing .tv-access-card input:disabled { opacity: .55; cursor: not-allowed; }
+
+.landing .landing-tv-error { margin: 0 0 14px; font-size: 13px; }
+
+.landing .tv-targets-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 13px;
+  border: 1px solid #e5b4ae;
+  border-radius: 9px;
+  background: #fbe9e7;
+  color: #9f2929;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.landing .tv-targets-error button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid #d79a94;
+  border-radius: 7px;
+  background: #fff;
+  color: #9f2929;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.landing footer { font-size: 12px; }
+.landing .landing-foot-note { font-size: 12px; }
+
+/* Animasi diredam: tanpa angkat kartu / lompatan tombol di landing. */
+.landing .btn-primary:hover { transform: none; }
+.landing .feature-grid article { transition: none; }
+.landing .feature-grid article:hover { transform: none; box-shadow: 0 5px 18px rgba(22, 44, 76, .035); }
+
+@media (max-width: 760px) {
+  .landing .landing-menu a {
+    justify-content: flex-start;
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .landing .landing-auth {
+    margin: 6px 0 0;
+    padding-top: 10px;
+    border-top: 1px solid #e5ebf0;
+  }
+
+  .landing .landing-user-chip { display: none; }
+}
+
+/* ── Tahap akhir: aksesibilitas & konsistensi teks ───────────────────── */
+.landing .landing-skip {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 60;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #14264a;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.landing .landing-skip:focus { top: 12px; }
+.landing #konten:focus { outline: none; }
+.landing .landing-section { scroll-margin-top: 88px; }
+
+.landing .btn.landing-auth-loading {
+  color: #fff;
+  opacity: .8;
+  cursor: wait;
+}
+
+.landing .landing-brand small { font-size: 11px; }
+.landing .tv-access-title small { font-size: 12px; }
+.landing .tv-access-card > label { font-size: 12px; }
+.landing .tv-access-card .btn { font-size: 13px; }
+.landing .security-list small { font-size: 12px; }
+
+.landing .hero-flow-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.landing .hero-flow-line { display: block; }
+
+.landing .landing-capslock {
+  margin: 0 0 12px;
+  color: #8a5b0b;
+  font-size: 12.5px;
+}
+.landing .btn { transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+
+/* ── Responsif lintas-device: zoom iOS, area aman, layar pendek ───────── */
+.landing { color-scheme: light; }
+
+@media (max-width: 760px) {
+  /* Font input <16px memicu zoom otomatis di iOS Safari saat fokus. */
+  .landing .tv-access-card input,
+  .landing .tv-access-card select { font-size: 16px; }
+
+  .landing footer { padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-height: 500px) {
+  .landing .hero { padding-top: 40px; padding-bottom: 48px; }
+  .landing .landing-features,
+  .landing .workflow { padding-top: 44px; padding-bottom: 44px; }
+  .landing .landing-tv { padding-top: 44px; padding-bottom: 44px; }
+}
+

@@ -112,7 +112,7 @@ def pastikan_hari_ini(con) -> int:
     barisnya sudah dihapus (soft delete) tetap dianggap sudah di-seed agar
     data yang sengaja dihapus pengguna tidak muncul kembali.
     """
-    if os.environ.get("DMS_DEMO", "1") != "1":
+    if not core.mode_demo():
         return 0
     _seed_kpi_demo(con)
     with _SEED_LOCK:
@@ -140,7 +140,7 @@ def seed(con) -> int:
     dashboard tidak mendadak kosong setelah pergantian hari, sementara baris
     yang sudah dibuat/diedit pada prototipe tidak diduplikasi.
     """
-    if os.environ.get("DMS_DEMO", "1") != "1":
+    if not core.mode_demo():
         return 0
     with _SEED_LOCK:
         return _seed_terkunci(con)

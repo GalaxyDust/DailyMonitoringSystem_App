@@ -139,7 +139,7 @@ def bagian_pegawai(con, plant, nama):
         return norm_nama(row["bagian"])
     # Data demo seluruhnya pegawai line produksi; mode produksi tetap kosong
     # sampai master pegawai atau form QR mengisi bagian yang sebenarnya.
-    if os.environ.get("DMS_DEMO", "1") == "1":
+    if mode_demo():
         return BAGIAN[0]
     return ""
 
@@ -231,7 +231,7 @@ def roster_sesi(con, plant, line="*"):
     ``pegawai`` pada plant dan line terkait. Jika master belum diisi, hasilnya
     kosong dan UI wajib menampilkan empty state.
     """
-    if os.environ.get("DMS_DEMO", "1") == "1":
+    if mode_demo():
         from seed_demo import NAMA_DEMO
         return [norm_nama(n) for n in NAMA_DEMO]
     try:
@@ -850,6 +850,17 @@ def ingest_file(con, sumber_id, path=None, force=False):
                 "VALUES(?,?,?,?,?,?,?)",
                 (sumber_id, mulai, now(), tambah, ubah, len(bad), f"sheet {sheet}, header {hrow}"))
     con.commit()
+    if bad:
+        import notifikasi
+        contoh = bad[0]
+        notifikasi.kirim_alert(
+            "Karantina baru",
+            f"{len(bad)} baris dari {sumber_id} tidak terbaca dan masuk karantina. "
+            f"Contoh baris {contoh[0]}: {contoh[1]}",
+            {"sumber_id": sumber_id, "karantina": len(bad),
+             "baris_contoh": contoh[0], "alasan_contoh": contoh[1]},
+            kunci=f"karantina-{sumber_id}",
+        )
     return {"ok": True, "tambah": tambah, "ubah": ubah, "karantina": len(bad),
             "baris": len(rows), "sheet": sheet, "header": hrow}
 
@@ -858,6 +869,7 @@ def ingest_file(con, sumber_id, path=None, force=False):
 
 
 def mode_demo():
+    # Definisi KANONIS mode demo — semua modul lain mendelegasikan ke sini.
     return os.environ.get("DMS_DEMO", "1") == "1"
 
 

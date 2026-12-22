@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import RequireAuth from './components/RequireAuth'
+import RequireGuest from './components/RequireGuest'
 import { ROLE_ADMIN } from './constants'
 import DashboardLayout from './pages/dashboard/DashboardLayout'
 
@@ -35,7 +36,7 @@ export default function App() {
         <Suspense fallback={<PageFallback />}>
           <Routes>
             <Route path="/" element={<Landing />} />
-            <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<RequireGuest><Login /></RequireGuest>} />
             <Route path="/dashboard" element={<RequireAuth><DashboardLayout /></RequireAuth>}>
               <Route index element={<Overview />} />
               <Route path="kasus" element={<Cases />} />
@@ -45,7 +46,7 @@ export default function App() {
               <Route path="absensi" element={<Attendance />} />
               <Route path="sinkronisasi" element={<Sync />} />
               <Route path="upload" element={<Upload />} />
-              <Route path="audit" element={<Audit />} />
+              <Route path="audit" element={<RequireAuth roles={ROLE_ADMIN}><Audit /></RequireAuth>} />
               <Route path="akses" element={<RequireAuth roles={ROLE_ADMIN}><Access /></RequireAuth>} />
               <Route path="*" element={<NotFound />} />
             </Route>

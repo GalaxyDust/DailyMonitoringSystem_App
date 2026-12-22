@@ -10,6 +10,8 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import logging
+import logging.handlers
 import os
 import secrets
 import threading
@@ -33,6 +35,7 @@ from auth import (
 )
 from dashboard_api import init_dashboard
 import demo_data
+import notifikasi
 import sync_service
 import tv_auth
 
@@ -41,7 +44,7 @@ init_dashboard(app)
 tv_auth.init_tv_auth()
 
 LOCK = threading.Lock()
-WATCH_STATUS = {"hidup": False, "putaran": 0, "terakhir": None, "perubahan": []}
+WATCH_STATUS = sync_service.STATUS_PENGAWAS
 
 KOLOM = {
     "she": [("tanggal", "Tgl", 5), ("shift", "Shift", 4), ("lbn", "LBN", 8),
@@ -81,6 +84,11 @@ def pengawas_folder(interval=3, stabil=4):
     Debounce: tunggu mtime stabil supaya tidak membaca file yang sedang disimpan.
     Berkas kunci Excel (~$nama.xlsx) dilewati.
     """
+    if core.mode_demo():
+        # Mode demo tidak memantau berkas produksi; status pengawas tetap
+        # dilaporkan nonaktif agar halaman Sinkronisasi jujur.
+        while True:
+            time.sleep(60)
     WATCH_STATUS["hidup"] = True
     jejak = {}
     kandidat = {}
@@ -92,7 +100,7 @@ def pengawas_folder(interval=3, stabil=4):
             for s in sumber:
                 p = s["path"]
                 kunci = s["sumber_id"]
-                if (os.environ.get("DMS_DEMO", "1") != "1"
+                if (not core.mode_demo()
                         and str(kunci).startswith("DEMO-")):
                     continue
                 if not os.path.exists(p):
@@ -130,6 +138,10 @@ def pengawas_folder(interval=3, stabil=4):
             WATCH_STATUS["putaran"] += 1
         except Exception as exc:  # pengawas tidak boleh mati karena satu berkas
             WATCH_STATUS["terakhir"] = f"galat: {exc}"
+            notifikasi.kirim_alert(
+                "Pengawas folder bermasalah",
+                f"Putaran pengawas gagal: {exc}",
+                {"galat": str(exc)}, kunci="pengawas")
         time.sleep(interval)
 
 
@@ -151,7 +163,7 @@ def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
         raise ValueError("Sesi absensi dan QR membutuhkan satu line spesifik")
     tanggal = tanggal or dt.date.today().strftime("%Y-%m-%d")
     shift = str(shift or "1")
-    mode = "demo" if os.environ.get("DMS_DEMO", "1") == "1" else "produksi"
+    mode = "demo" if core.mode_demo() else "produksi"
     row = con.execute(
         "SELECT * FROM sesi WHERE plant=? AND line=? AND tanggal=? AND shift=? "
         "AND mode=? ORDER BY dibuka_pada DESC LIMIT 1",
@@ -191,7 +203,7 @@ def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
     for nm in core.roster_sesi(con, plant, line):
         con.execute(
             "INSERT OR IGNORE INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
-            "VALUES(?,?,?,'hadir',?,'auto')",
+            "VALUES(?,?,?,'belum pasti',?,'auto')",
             (sid, nm, core.bagian_pegawai(con, plant, nm), core.now()),
         )
     con.commit()
@@ -287,7 +299,7 @@ def api_state():
     # Sumber data ditentukan environment, bukan query string. Pada server demo,
     # `demo=0` tidak boleh membuat data dummy tampak seperti data Excel. Pada
     # production (DMS_DEMO=0), `demo=1` juga tidak memutar data/tanggal demo.
-    demo = os.environ.get("DMS_DEMO", "1") == "1"
+    demo = core.mode_demo()
     if demo:
         # TV tetap terisi setelah server demo melewati pergantian hari.
         demo_data.pastikan_hari_ini(con)
@@ -399,7 +411,7 @@ def _sesi_mutasi_tv(con, konteks, data):
         return None, (jsonify({
             "ok": False, "pesan": "Line tidak terdaftar pada plant ini",
         }), 400)
-    mode = "demo" if os.environ.get("DMS_DEMO", "1") == "1" else "produksi"
+    mode = "demo" if core.mode_demo() else "produksi"
     sesi_id = str(data.get("sesi_id") or "").strip()
     if sesi_id:
         row = con.execute(
@@ -621,7 +633,7 @@ def api_sync():
 @require_roles(*ROLES_ADMIN)
 def api_admin():
     plant = current_user()["plant"]
-    mode_demo = os.environ.get("DMS_DEMO", "1") == "1"
+    mode_demo = sync_service.mode_demo()  # helper kanonis (dms_core.mode_demo)
     # Panel admin adalah bagian dari ruang mode yang sedang aktif. Jangan
     # memperlihatkan jumlah/sumber Excel produksi saat server memakai dummy.
     tanpa_demo = (" AND sumber_id LIKE 'DEMO-%'" if mode_demo
@@ -828,33 +840,41 @@ def api_tv_targets():
 
 @app.route("/tv/auth", methods=["POST"])
 def tv_auth_masuk():
+    # Landing React meminta mode JSON (Accept: application/json) agar error
+    # tampil inline tanpa reload. Form native tanpa JS tetap menerima
+    # halaman akses TV seperti sebelumnya; keduanya memakai validasi sama.
+    mode_json = "application/json" in request.headers.get("Accept", "")
     token = request.form.get("token", "").strip()
     line = request.form.get("line", "")
     plant = request.form.get("plant", "").strip()
+
+    def _gagal(pesan, kode):
+        if mode_json:
+            return jsonify({"ok": False, "pesan": pesan}), kode
+        return _akses_tv(line=line or "*", plant=plant, error=pesan), kode
+
     kredensial = tv_auth.validasi_token(token)
     if not kredensial:
-        return _akses_tv(line=line or "*", plant=plant,
-                         error="Token TV tidak valid atau sudah dicabut."), 401
+        return _gagal("Token TV tidak valid atau sudah dicabut.", 401)
     if plant and plant != kredensial["plant"]:
-        return _akses_tv(
-            line=line or "*", plant=plant,
-            error=f"Token ini milik plant {kredensial['plant']}, bukan {plant}.",
-        ), 403
+        return _gagal(
+            f"Token ini milik plant {kredensial['plant']}, bukan {plant}.", 403)
     if line and line != "*":
         con = core.connect()
         valid = tv_auth.line_valid(con, kredensial["plant"], line)
         con.close()
         if not valid:
-            return _akses_tv(
-                line="", plant=kredensial["plant"],
-                error=f"Line {line} tidak terdaftar pada plant {kredensial['plant']}.",
-            ), 400
+            return _gagal(
+                f"Line {line} tidak terdaftar pada plant {kredensial['plant']}.", 400)
     from urllib.parse import urlencode
     # "*" tetap dikirim agar pilihan "Semua line" di landing tidak berubah
     # menjadi line pertama; halaman absensi tetap meminta line spesifik.
     params = {"line": line} if line else {}
-    resp = redirect("/tv" + ("?" + urlencode(params) if params else ""))
-    return _set_tv_cookie(resp, token)
+    tujuan = "/tv" + ("?" + urlencode(params) if params else "")
+    if mode_json:
+        resp = jsonify({"ok": True, "redirect": tujuan})
+        return _set_tv_cookie(resp, token)
+    return _set_tv_cookie(redirect(tujuan), token)
 
 
 @app.route("/tv/keluar", methods=["POST"])
@@ -881,12 +901,15 @@ def dashboard_assets(name):
     return send_from_directory(os.path.join(core.ROOT, "dist", "assets"), name)
 
 
+BERKAS_PUBLIK_DIST = {"favicon.svg", "favicon-32x32.png", "icons.svg", "logo-192.png"}
+
+
 @app.route("/<path:name>")
 def dashboard_public_files(name):
     # Berkas publik build dilayani langsung. Navigasi browser ke URL yang
     # tidak dikenal tetap masuk SPA agar React menampilkan halaman 404 DMS,
     # bukan JSON mentah. Permintaan API tak dikenal tetap JSON 404.
-    if name in {"favicon.svg", "favicon-32x32.png", "icons.svg", "logo-192.png", "qr-contoh.png"}:
+    if name in BERKAS_PUBLIK_DIST:
         return send_from_directory(os.path.join(core.ROOT, "dist"), name)
     if request.accept_mimetypes.accept_html and not name.startswith(("api/", "assets/")):
         return dashboard_spa()
@@ -914,18 +937,80 @@ def unggahan_terlalu_besar(_error):
 
 @app.after_request
 def header_keamanan(resp):
-    if request.path == "/tv" or request.path.startswith(("/api/", "/s/", "/qr/", "/tv/")):
+    path = request.path
+    if path == "/tv" or path.startswith(("/api/", "/s/", "/qr/", "/tv/")):
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Pragma"] = "no-cache"
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    # Anti-clickjacking untuk semua permukaan (TV adalah layar papan,
+    # tetap tidak boleh dibingkai halaman lain).
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    if os.environ.get("DMS_HTTPS", "0") == "1":
+        resp.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    # CSP ketat untuk SPA React + API. Halaman legacy ber-script inline
+    # (/tv, /s/, /admin, /fonts) dikecualikan agar tidak rusak; file hasil
+    # build tidak memakai script/style inline maupun URL eksternal.
+    if not path.startswith(("/tv", "/s/", "/qr/", "/admin", "/fonts/")):
+        resp.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "font-src 'self' data:; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+        )
     return resp
 
 
 @app.route("/healthz")
 @app.route("/api/health")
 def healthz():
-    return jsonify({"ok": True, "pengawas": WATCH_STATUS["hidup"]})
+    # Sehat berarti proses hidup DAN database bisa dibuka/dibaca.
+    try:
+        con = core.connect()
+        con.execute("SELECT 1").fetchone()
+        con.close()
+        db_ok = True
+    except Exception:
+        db_ok = False
+    return jsonify({
+        "ok": db_ok, "pengawas": WATCH_STATUS["hidup"], "db": db_ok,
+    }), (200 if db_ok else 503)
+
+
+def _konfigurasi_log() -> None:
+    """Logging terpusat: level dari DMS_LOG_LEVEL (default INFO). Selalu ke
+    console; bila DMS_LOG_FILE diisi, tambahan berkas dengan rotasi
+    5 MB x 5. Tanpa env itu perilaku persis seperti sebelumnya.
+    """
+    nama = os.environ.get("DMS_LOG_LEVEL", "INFO").upper()
+    level = getattr(logging, nama, logging.INFO)
+    formatter = logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    handlers = [logging.StreamHandler()]
+    path = os.environ.get("DMS_LOG_FILE", "").strip()
+    if path:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        handlers.append(logging.handlers.RotatingFileHandler(
+            path, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"))
+    for handler in handlers:
+        handler.setFormatter(formatter)
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        root.removeHandler(handler)
+        try:
+            handler.close()
+        except Exception:
+            pass
+    root.setLevel(level)
+    for handler in handlers:
+        root.addHandler(handler)
+
+
+_konfigurasi_log()
 
 
 def mulai():

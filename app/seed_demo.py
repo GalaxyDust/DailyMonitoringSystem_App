@@ -45,7 +45,7 @@ def daftarkan(con, ubah_path=None):
 
 def sesi_baru(con, plant="Snack", line="Line 9"):
     """Sesi contoh hanya untuk prototipe; production memakai master pegawai."""
-    if os.environ.get("DMS_DEMO", "1") != "1":
+    if not core.mode_demo():
         return None
     tanggal = dt.date.today().strftime("%Y-%m-%d")
     sid = f"{plant}-{line}-{tanggal}-1".replace(" ", "")
@@ -59,7 +59,7 @@ def sesi_baru(con, plant="Snack", line="Line 9"):
         con.execute(
             "INSERT INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
             "VALUES(?,?,?,?, ?, ?) ON CONFLICT(sesi_id,nama) DO NOTHING",
-            (sid, core.norm_nama(nm), BAGIAN_DEMO, "hadir", core.now(), "seed"),
+            (sid, core.norm_nama(nm), BAGIAN_DEMO, "belum pasti", core.now(), "seed"),
         )
     con.commit()
     return sid
@@ -83,7 +83,7 @@ def main():
                   f"baris={r.get('baris',0):>5} karantina={r.get('karantina',0):>4}")
         else:
             print(f"  {sid:9s} GAGAL: {r.get('pesan')}")
-    if os.environ.get("DMS_DEMO", "1") == "1":
+    if core.mode_demo():
         # install.bat menjalankan seed sebelum server Flask pertama kali aktif.
         # Siapkan tabel dashboard lebih dulu agar database baru tidak gagal
         # dengan "no such table: manual_kasus".

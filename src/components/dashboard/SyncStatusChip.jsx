@@ -15,6 +15,8 @@ export default function SyncStatusChip() {
   const [pesan, setPesan] = useState('')
   const [galat, setGalat] = useState(false)
   const wrap = useRef(null)
+  const chipBtnRef = useRef(null)
+  const popRef = useRef(null)
 
   const s = syncStatus || {}
   const tone = s.gagal > 0 ? 'bad' : (s.terakhir ? 'ok' : 'warn')
@@ -25,7 +27,12 @@ export default function SyncStatusChip() {
     const onDown = (event) => {
       if (wrap.current && !wrap.current.contains(event.target)) setOpen(false)
     }
-    const onKey = (event) => { if (event.key === 'Escape') setOpen(false) }
+    popRef.current?.focus({ preventScroll: true })
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      chipBtnRef.current?.focus()
+    }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
@@ -35,6 +42,7 @@ export default function SyncStatusChip() {
   }, [open])
 
   async function jalan() {
+    if (syncBusy) return
     setPesan('')
     setGalat(false)
     try {
@@ -53,8 +61,10 @@ export default function SyncStatusChip() {
   return (
     <div className="ds-sync-wrap" ref={wrap}>
       <button
+        ref={chipBtnRef}
         type="button"
         className={`ds-sync-chip ${tone}${syncBusy ? ' busy' : ''}`}
+        aria-busy={syncBusy}
         onClick={() => setOpen((buka) => !buka)}
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -68,7 +78,7 @@ export default function SyncStatusChip() {
       </button>
 
       {open && (
-        <div className="ds-sync-pop" role="dialog" aria-label="Status sinkronisasi">
+        <div className="ds-sync-pop" role="dialog" aria-label="Status sinkronisasi" ref={popRef} tabIndex={-1}>
           <div className="ds-sync-pop-head">
             <div>
               <b>Status sinkronisasi</b>
@@ -100,7 +110,7 @@ export default function SyncStatusChip() {
           {!canSync && (
             <p className="ds-sync-note">Role Anda hanya dapat melihat status. Admin/PDCA memicu dari sini; TV memakai tombol <b>S</b>.</p>
           )}
-          <small className="ds-sync-pop-foot">TV menyegarkan ≤15 dtk · dashboard ≤20 dtk. Sinkron dari TV juga terlihat di sini.</small>
+          <small className="ds-sync-pop-foot">TV menyegarkan ≤10 dtk · dashboard ≤20 dtk. Sinkron dari TV juga terlihat di sini.</small>
         </div>
       )}
     </div>

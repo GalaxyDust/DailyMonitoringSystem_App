@@ -15,10 +15,17 @@ export default function FilterBar({
   onRefresh, loading, showLine = true, showDate = true, showShift = true,
   sessionShift = false,
 }) {
-  const { plant, line, setLine, tanggal, setTanggal, kembaliHariIni, shift, setShift, plants } = useDashboard()
+  const {
+    plant, line, setLine, tanggal, setTanggal, kembaliHariIni, tanggalOtomatis,
+    shift, setShift, plants,
+  } = useDashboard()
   const [lineOptions, setLineOptions] = useState([])
   const [lineLoading, setLineLoading] = useState(true)
+  const [lineError, setLineError] = useState('')
+  const [muatUlangLine, setMuatUlangLine] = useState(0)
   const [tanggalData, setTanggalData] = useState([])
+  const [tanggalError, setTanggalError] = useState('')
+  const [muatUlangTanggal, setMuatUlangTanggal] = useState(0)
   const sekarang = new Date()
   const shiftTampil = sessionShift && shift === '*'
     ? (tanggal === tanggalLokal(sekarang) ? shiftBerjalan(sekarang) : '1')
@@ -27,32 +34,52 @@ export default function FilterBar({
   useEffect(() => {
     if (!showLine) return undefined
     let aktif = true
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLineLoading(true)
-    api.masterLine({ plant })
+    Promise.resolve()
+      .then(() => {
+        if (!aktif) return undefined
+        setLineLoading(true)
+        setLineError('')
+        return api.masterLine({ plant })
+      })
       .then((data) => {
         if (aktif) setLineOptions(data.lines || [])
       })
-      .catch(() => { if (aktif) setLineOptions([]) })
+      .catch(() => {
+        if (aktif) {
+          setLineOptions([])
+          setLineError('Daftar line gagal dimuat.')
+        }
+      })
       .finally(() => { if (aktif) setLineLoading(false) })
     return () => { aktif = false }
-  }, [plant, showLine])
+  }, [plant, showLine, muatUlangLine])
 
   useEffect(() => {
     if (!showDate) return undefined
     let aktif = true
-    api.tanggalTersedia({ plant, line })
+    Promise.resolve()
+      .then(() => {
+        if (!aktif) return undefined
+        setTanggalError('')
+        return api.tanggalTersedia({ plant, line })
+      })
       .then((data) => { if (aktif) setTanggalData(data.tanggal || []) })
-      .catch(() => { if (aktif) setTanggalData([]) })
+      .catch(() => {
+        if (aktif) {
+          setTanggalData([])
+          setTanggalError('Daftar tanggal tersedia gagal dimuat.')
+        }
+      })
     return () => { aktif = false }
-  }, [plant, line, showDate])
+  }, [plant, line, showDate, muatUlangTanggal])
 
+  // Line dari URL yang tidak ada di master diperlihatkan apa adanya,
+  // lalu dikembalikan ke "Semua line".
+  const lineTidakDikenal = !lineLoading && !lineError && line !== '*'
+    && lineOptions.length > 0 && !lineOptions.includes(line)
   useEffect(() => {
-    // Line yang tidak ada di master dikembalikan ke "Semua line".
-    if (!lineLoading && line !== '*' && lineOptions.length && !lineOptions.includes(line)) {
-      setLine('*')
-    }
-  }, [line, lineLoading, lineOptions, setLine])
+    if (lineTidakDikenal) setLine('*')
+  }, [lineTidakDikenal, setLine])
 
   return (
     <div className="ds-filters" aria-label="Filter data dashboard">
@@ -71,24 +98,31 @@ export default function FilterBar({
       {showLine && <label>
         <span>Line produksi</span>
         <div className="ds-select-wrap">
-          <select value={line} onChange={(e) => setLine(e.target.value)} disabled={lineLoading}>
-            <option value="*">{lineLoading ? 'Memuat line…' : 'Semua line'}</option>
+          <select
+            value={line}
+            onChange={(e) => setLine(e.target.value)}
+            disabled={lineLoading || Boolean(lineError)}
+            aria-describedby={lineTidakDikenal ? 'ds-line-invalid-note' : undefined}
+          >
+            <option value="*">
+              {lineLoading ? 'Memuat line…' : lineError ? 'Line tidak tersedia' : 'Semua line'}
+            </option>
             {lineOptions.map((nama) => <option key={nama} value={nama}>{nama}</option>)}
           </select>
           <ChevronDown size={15} />
         </div>
       </label>}
       {showDate && <label>
-        <span>Tanggal</span>
+        <span>Tanggal{tanggalOtomatis ? ' · otomatis hari ini' : ''}</span>
         <div className="ds-date-wrap">
           <CalendarDays size={15} />
           <input
             type="date"
             value={tanggal}
             onChange={(e) => {
-              if (e.target.value) { setTanggal(e.target.value); return }
-              const d = new Date()
-              setTanggal(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+              // Mengosongkan tanggal berarti kembali mengikuti hari berjalan.
+              if (e.target.value) setTanggal(e.target.value)
+              else kembaliHariIni()
             }}
             aria-label="Tanggal data"
           />
@@ -108,11 +142,17 @@ export default function FilterBar({
       </label>}
       <div className="ds-filter-actions">
         {showDate && (
-          <button className="ds-refresh" onClick={kembaliHariIni} title="Kembali ke tanggal hari ini">
-            <CalendarDays size={15} /><span>Hari ini</span>
+          <button
+            className="ds-refresh"
+            onClick={kembaliHariIni}
+            disabled={tanggalOtomatis}
+            aria-pressed={tanggalOtomatis}
+            title="Kembali mengikuti tanggal hari ini"
+          >
+            <CalendarDays size={15} /><span>{tanggalOtomatis ? 'Hari ini · otomatis' : 'Hari ini'}</span>
           </button>
         )}
-        {showDate && tanggalData[0] && tanggalData[0] !== tanggal && (
+        {showDate && !tanggalError && tanggalData[0] && tanggalData[0] !== tanggal && (
           <button
             className="ds-refresh ds-date-available"
             onClick={() => setTanggal(tanggalData[0])}
@@ -129,6 +169,24 @@ export default function FilterBar({
         )}
         <CopyButton value={window.location.href} label="Bagikan tampilan" />
       </div>
+
+      {lineError && (
+        <p className="ds-filter-error" role="alert">
+          <span>{lineError} Pilihan line tidak tersedia untuk sementara.</span>
+          <button type="button" onClick={() => setMuatUlangLine((n) => n + 1)}>Coba lagi</button>
+        </p>
+      )}
+      {lineTidakDikenal && (
+        <p className="ds-filter-note" id="ds-line-invalid-note" role="status">
+          Line pada tautan tidak terdaftar untuk plant ini — ditampilkan semua line.
+        </p>
+      )}
+      {tanggalError && (
+        <p className="ds-filter-error" role="alert">
+          <span>{tanggalError}</span>
+          <button type="button" onClick={() => setMuatUlangTanggal((n) => n + 1)}>Coba lagi</button>
+        </p>
+      )}
     </div>
   )
 }

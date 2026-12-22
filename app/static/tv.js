@@ -667,66 +667,6 @@ function pagePapan() {
   return board;
 }
 
-function pageRingkasan() {
-  const f = document.createDocumentFragment();
-  const g = el('div', 'ring');
-  const angka = (v) => Number(String(v ?? 0).replace(',', '.')) || 0;
-  const semuaSinkron = S.ringkasan.every(r => r.status === 'tersinkron');
-  const totalJumlah = S.ringkasan.reduce((a, r) => a + angka(r.jumlah), 0);
-  const totalOpen = S.ringkasan.reduce((a, r) => a + angka(r.open), 0);
-  const totalLewat = S.ringkasan.reduce((a, r) => a + angka(r.lewat), 0);
-  const bobot = S.ringkasan.reduce((a, r) => a + angka(r.completion) * angka(r.jumlah), 0);
-  const totalPersen = totalJumlah ? Math.round(bobot / totalJumlah * 100) : 0;
-  const total = {
-    key: 'total', nama: S.line && S.line !== '*' ? 'TOTAL LINE' : 'TOTAL PLANT', warna: '#1B2C57',
-    status: semuaSinkron ? 'tersinkron' : 'belum_tersinkron',
-    jumlah: totalJumlah, open: totalOpen, lewat: totalLewat,
-    completion: (totalPersen / 100).toFixed(2).replace('.', ','),
-    keterangan: semuaSinkron ? 'gabungan lima divisi' : 'sebagian belum tersinkron',
-  };
-
-  [...S.ringkasan, total].forEach(r => {
-    const c = el('div', 'rcard');
-    const h = el('div', 'rh', r.nama.split(' / ')[0]); h.style.background = r.warna;
-    if (r.key === 'quality') h.style.color = '#2B2B28';
-    c.appendChild(h);
-    const b = el('div', 'rb');
-    const sinkron = r.status === 'tersinkron';
-    const rasio = angka(r.completion);
-    const persen = Math.round(rasio * 100);
-    b.appendChild(el('div', 'num', sinkron ? String(r.jumlah) : '—'));
-    b.appendChild(el('div', 'cap', r.key === 'total' ? 'kasus lima divisi' : 'kasus tanggal ini'));
-    const comp = el('div', 'comp');
-    const cl = el('div', 'cl');
-    cl.appendChild(el('span', null, 'PICA completion'));
-    cl.appendChild(el('b', null, sinkron ? `${persen}%` : '—'));
-    comp.appendChild(cl);
-    const track = el('div', 'track');
-    const fill = el('i');
-    fill.style.width = sinkron ? `${Math.min(100, persen)}%` : '0%';
-    fill.style.background = persen >= 80 ? 'var(--ok)' : 'var(--gold-d)';
-    track.appendChild(fill);
-    const target = el('em'); target.title = 'Target 80%'; track.appendChild(target);
-    comp.appendChild(track);
-    b.appendChild(comp);
-    [['Open', r.open], ['Lewat tenggat', r.lewat]].forEach(([k, v]) => {
-      const kv = el('div', 'kv'); kv.appendChild(el('span', null, k)); kv.appendChild(el('b', null, v)); b.appendChild(kv);
-    });
-    c.appendChild(b);
-    const st = el('div', 'stt', r.keterangan || r.status.replace(/_/g, ' '));
-    st.style.color = r.status === 'tersinkron' ? '#1E6B3A' : (r.status === 'belum_tersinkron' ? '#B02F2F' : '#8A6C10');
-    c.appendChild(st);
-    g.appendChild(c);
-  });
-  f.appendChild(g);
-  const note = el('div', 'rfoot');
-  note.textContent = S.demo
-    ? `Seluruh angka dihitung dari data dummy yang sama dengan dashboard — bukan hasil sinkronisasi Excel produksi. Gunakan DMS_DEMO=0 untuk membaca workbook. Pengawas folder: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`
-    : `Semua angka dihitung dari log kasus pada berkas Excel tiap divisi — aplikasi tidak menulis ke workbook (R-85) dan tidak meminta petugas mengunggah apa pun (R-88). Admin/PDCA dan TL dapat mengoreksi baris dari web sebagai lapisan override; TV tetap baca-saja dan menampilkan penanda koreksi (R-89). Pengawas folder aktif: putaran ${S.pengawas.putaran}, perubahan terakhir ${S.pengawas.terakhir || 'belum ada'}.`;
-  f.appendChild(note);
-  return f;
-}
-
 function render() {
   if (!S) return;
   const fokusTab = document.activeElement?.dataset?.tab || '';

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import functools
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -20,6 +21,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 import dms_core as core
 
+logger = logging.getLogger(__name__)
+
 PLANTS = ("Snack", "EP", "NP", "Dairy")
 ROLES = ("admin", "pdca", "tl")
 # Admin adalah PDCA. Akun "admin" lama tetap dipertahankan untuk kompatibilitas
@@ -28,7 +31,8 @@ ROLES_ADMIN = ("admin", "pdca")
 
 
 def demo_aktif() -> bool:
-    return os.environ.get("DMS_DEMO", "1") == "1"
+    # Delegasi ke definisi kanonis dms_core.mode_demo (Tahap 7: satu sumber).
+    return core.mode_demo()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS akun (
@@ -122,8 +126,39 @@ def _secret_key() -> str:
     return nilai
 
 
-def _password_demo(role: str, plant: str) -> str:
+# Password awal mode demo: sama untuk semua plant dan semua role (termasuk
+# akun admin lama) agar tidak membingungkan di prototipe. TIDAK PERNAH
+# dipakai di mode production — akun production dibuat acak/dari env dan
+# password demo lama ditukar paksa saat server production menyala.
+PASSWORD_AWAL_DEMO = "admin123"
+
+
+def _password_demo(role: str = "", plant: str = "") -> str:
+    return PASSWORD_AWAL_DEMO
+
+
+def _password_demo_lama(role: str, plant: str) -> str:
     return f"{role}-{plant.lower()}-123"
+
+
+def _demo_akun(con) -> list[dict]:
+    """Password contoh yang boleh ditampilkan di halaman login.
+
+    Hanya mode demo, hanya akun pdca/tl yang password tersimpannya benar-benar
+    password contoh bawaan. Akun dengan password dari environment tidak pernah
+    ikut — halaman login tidak perlu menebak rumus password di client.
+    """
+    if not demo_aktif():
+        return []
+    hasil = []
+    for row in con.execute(
+        "SELECT role, plant, password_hash FROM akun "
+        "WHERE aktif=1 AND role IN ('pdca', 'tl') ORDER BY plant, role"
+    ):
+        pw = _password_demo()
+        if check_password_hash(row["password_hash"], pw):
+            hasil.append({"role": row["role"], "plant": row["plant"], "password": pw})
+    return hasil
 
 
 def _akun_awal() -> list[tuple[str, str, str, str, bool]]:
@@ -137,7 +172,6 @@ def _akun_awal() -> list[tuple[str, str, str, str, bool]]:
     rows = []
     for plant in PLANTS:
         kode = plant.upper()
-        slug = plant.lower()
         for role, label in (("admin", "Admin"), ("pdca", "PDCA"), ("tl", "TL")):
             nama_env = f"DMS_{role.upper()}_{kode}_PASSWORD"
             password = os.environ.get(nama_env)
@@ -207,6 +241,9 @@ def init_auth(app) -> None:
         con.execute("ALTER TABLE audit ADD COLUMN plant TEXT")
     except sqlite3.OperationalError:
         pass
+    terhapus_audit = bersihkan_audit_lama(con)
+    if terhapus_audit:
+        logger.info("Retensi audit: %d baris lama dibersihkan", terhapus_audit)
     # Migrasi database prototipe: line dan sesi lama berasal dari mode demo.
     # Instalasi baru tetap memakai default produksi pada kolom mode sesi.
     kolom_lini = {r[1] for r in con.execute("PRAGMA table_info(lini)")}
@@ -231,18 +268,34 @@ def init_auth(app) -> None:
             if sementara:
                 akun_sementara.append((role, plant, password))
             continue
+        if mode_demo:
+            # Samakan password bawaan lama menjadi PASSWORD_AWAL_DEMO.
+            # Hanya akun yang hash-nya terbukti masih pola lama yang disentuh;
+            # password yang sudah diganti manual lewat menu Akses dibiarkan.
+            env_ada = bool(os.environ.get(f"DMS_{role.upper()}_{plant.upper()}_PASSWORD"))
+            if (
+                not env_ada
+                and check_password_hash(akun["password_hash"], _password_demo_lama(role, plant))
+                and not check_password_hash(akun["password_hash"], PASSWORD_AWAL_DEMO)
+            ):
+                con.execute(
+                    "UPDATE akun SET password_hash=? WHERE id=?",
+                    (generate_password_hash(PASSWORD_AWAL_DEMO), akun["id"]),
+                )
+                logger.info("Password awal demo %s@%s disamakan ke password demo bersama", role, plant)
+            continue
         # Database yang sebelumnya dipakai demo tidak boleh membawa password
         # contoh yang diketahui umum ke mode production.
-        if not mode_demo and check_password_hash(
-            akun["password_hash"], _password_demo(role, plant)
-        ):
+        if check_password_hash(
+            akun["password_hash"], _password_demo()
+        ) or check_password_hash(akun["password_hash"], _password_demo_lama(role, plant)):
             con.execute(
                 "UPDATE akun SET password_hash=? WHERE id=?",
                 (generate_password_hash(password), akun["id"]),
             )
             if sementara:
                 akun_sementara.append((role, plant, password))
-            print(f"[AUTH] Password demo {role}@{plant} diganti untuk mode production")
+            logger.info("Password demo %s@%s diganti untuk mode production", role, plant)
     if akun_sementara:
         folder = os.path.join(core.ROOT, "app", "var")
         os.makedirs(folder, exist_ok=True)
@@ -254,7 +307,7 @@ def init_auth(app) -> None:
             os.chmod(path, 0o600)
         except OSError:
             pass
-        print(f"[AUTH] Password awal production disimpan di {path}")
+        logger.info("Password awal production disimpan di %s", path)
     # Tidak ada lagi akun global lintas plant.
     con.execute("DELETE FROM akun WHERE plant='*'")
     if mode_demo:
@@ -277,6 +330,25 @@ def init_auth(app) -> None:
     app.register_blueprint(auth_blueprint())
 
 
+def _retensi_audit_hari() -> int:
+    """Hari retensi audit dari env; 0/tidak valid = tidak pernah dibersihkan."""
+    try:
+        return max(0, int(os.environ.get("DMS_AUDIT_RETENTION_DAYS", "0")))
+    except ValueError:
+        return 0
+
+
+def bersihkan_audit_lama(con, hari: int | None = None) -> int:
+    """Hapus baris audit lebih tua dari retensi. Default mati (0 hari)."""
+    if hari is None:
+        hari = _retensi_audit_hari()
+    if hari <= 0:
+        return 0
+    batas = (dt.datetime.now() - dt.timedelta(days=hari)).strftime("%Y-%m-%d %H:%M:%S")
+    cur = con.execute("DELETE FROM audit WHERE waktu < ?", (batas,))
+    return cur.rowcount or 0
+
+
 def tulis_audit(con, pelaku: str, aksi: str, rinci, plant: str | None = None) -> None:
     con.execute(
         "INSERT INTO audit(waktu,pelaku,aksi,rinci,plant) VALUES(?,?,?,?,?)",
@@ -296,6 +368,28 @@ def current_user() -> dict | None:
     if user and user.get("plant") not in PLANTS:
         session.clear()
         return None
+    if not user:
+        return None
+    # Tahap 8: revalidasi ke database setiap request. Akun yang dinonaktifkan
+    # admin harus langsung kehilangan sesi aktifnya (bukan menunggu 12 jam),
+    # dan label yang berubah langsung tercermin. Bila database bermasalah
+    # sesaat, snapshot sesi tetap dipakai agar lantai produksi tidak terkunci.
+    try:
+        con = core.connect()
+        akun = con.execute(
+            "SELECT aktif, label FROM akun WHERE role=? AND plant=?",
+            (user.get("role"), user.get("plant")),
+        ).fetchone()
+        con.close()
+    except Exception:
+        logger.warning("Revalidasi sesi gagal; memakai snapshot sesi", exc_info=True)
+        return user
+    if not akun or not akun["aktif"]:
+        session.clear()
+        return None
+    if akun["label"] != user.get("label"):
+        user = {**user, "label": akun["label"]}
+        session["dms_user"] = user
     return user
 
 
@@ -372,7 +466,7 @@ def _audit_login_gagal(role: str, plant: str, alasan: str) -> None:
     con = core.connect()
     tulis_audit(
         con, f"{role or 'anonim'}@{plant or '?'}", "login_gagal",
-        {"role": role, "plant": plant, "alasan": alasan}, plant_audit,
+        {"role": role, "plant": plant, "alasan": alasan, "ip": _client_key()}, plant_audit,
     )
     con.commit()
     con.close()
@@ -404,7 +498,7 @@ def auth_blueprint():
             _catat_gagal(kunci)
             tulis_audit(
                 con, f"{role}@{plant}", "login_gagal",
-                {"role": role, "plant": plant, "alasan": "password_atau_akses"}, plant,
+                {"role": role, "plant": plant, "alasan": "password_atau_akses", "ip": _client_key()}, plant,
             )
             con.commit()
             con.close()
@@ -418,11 +512,12 @@ def auth_blueprint():
         session.permanent = True
         con.execute("UPDATE akun SET login_terakhir=? WHERE id=?", (core.now(), akun["id"]))
         tulis_audit(con, akun["label"], "login", {"role": role, "plant": plant}, plant)
+        demo_akun = _demo_akun(con)
         con.commit()
         con.close()
         return jsonify({
             "ok": True, "user": user, "csrf": session["dms_csrf"],
-            "demo": demo_aktif(),
+            "demo": demo_aktif(), "demo_akun": demo_akun,
         })
 
     @bp.post("/logout")
@@ -440,14 +535,22 @@ def auth_blueprint():
     @bp.get("/me")
     def me():
         user = current_user()
+        con = core.connect()
+        try:
+            demo_akun = _demo_akun(con)
+        finally:
+            con.close()
         if not user:
-            return jsonify({"authenticated": False, "demo": demo_aktif()})
+            return jsonify({
+                "authenticated": False, "demo": demo_aktif(), "demo_akun": demo_akun,
+            })
         return jsonify({
             "authenticated": True,
             "user": user,
             "csrf": session.get("dms_csrf"),
             "plants": plants_untuk_user(),
             "demo": demo_aktif(),
+            "demo_akun": demo_akun,
         })
 
     @bp.get("/accounts")
@@ -462,6 +565,61 @@ def auth_blueprint():
         )]
         con.close()
         return jsonify({"ok": True, "accounts": rows})
+
+    @bp.post("/accounts")
+    @require_roles(*ROLES_ADMIN)
+    @require_csrf
+    def buat_akun():
+        """Buat akun baru untuk plant sesi ini (satu akun per role per plant).
+
+        Role yang dapat dibuat hanya PDCA/TL; akun admin lama bersifat
+        kompatibilitas dan tidak dibuat lewat UI. Password mengikuti
+        kebijakan yang sama dengan ganti password manual (minimal 10).
+        """
+        data = request.get_json(silent=True) or {}
+        role = str(data.get("role", "")).lower()
+        password = str(data.get("password", ""))
+        if role not in ("pdca", "tl"):
+            return jsonify({"ok": False, "pesan": "Role hanya boleh PDCA atau TL"}), 400
+        if len(password) < 10:
+            return jsonify({"ok": False, "pesan": "Password minimal 10 karakter"}), 400
+        pengguna = current_user()
+        plant = pengguna["plant"]
+        label = str(data.get("label", "")).strip()[:60] or f"{role.upper()} {plant}"
+        con = core.connect()
+        ada = con.execute(
+            "SELECT id FROM akun WHERE role=? AND plant=?", (role, plant)).fetchone()
+        if ada:
+            con.close()
+            return jsonify({
+                "ok": False,
+                "pesan": f"Akun {role.upper()} untuk plant {plant} sudah ada",
+            }), 400
+        try:
+            cur = con.execute(
+                "INSERT INTO akun(role,plant,label,password_hash,dibuat_pada) "
+                "VALUES(?,?,?,?,?)",
+                (role, plant, label, generate_password_hash(password), core.now()),
+            )
+        except sqlite3.IntegrityError:
+            con.close()
+            return jsonify({
+                "ok": False,
+                "pesan": f"Akun {role.upper()} untuk plant {plant} sudah ada",
+            }), 400
+        tulis_audit(
+            con, pengguna["label"], "buat_akun",
+            {"akun": label, "role": role}, plant,
+        )
+        con.commit()
+        con.close()
+        return jsonify({
+            "ok": True,
+            "account": {
+                "id": cur.lastrowid, "role": role, "plant": plant,
+                "label": label, "aktif": True,
+            },
+        })
 
     @bp.post("/accounts/<int:akun_id>/password")
     @require_roles(*ROLES_ADMIN)
@@ -488,5 +646,35 @@ def auth_blueprint():
         con.commit()
         con.close()
         return jsonify({"ok": True})
+
+    @bp.post("/accounts/<int:akun_id>/status")
+    @require_roles(*ROLES_ADMIN)
+    @require_csrf
+    def ubah_status_akun(akun_id: int):
+        data = request.get_json(silent=True) or {}
+        aktif = 1 if data.get("aktif") else 0
+        con = core.connect()
+        akun = con.execute("SELECT * FROM akun WHERE id=?", (akun_id,)).fetchone()
+        pengguna = current_user()
+        if not akun or akun["plant"] != pengguna["plant"]:
+            con.close()
+            return jsonify({"ok": False, "pesan": "Akun tidak ditemukan"}), 404
+        if akun["role"] == "admin" and pengguna["role"] != "admin":
+            con.close()
+            return jsonify({"ok": False, "pesan": "Akun admin lama hanya dapat diubah oleh admin lama"}), 403
+        if not aktif and akun["role"] == pengguna["role"] and akun["label"] == pengguna["label"]:
+            con.close()
+            return jsonify({
+                "ok": False,
+                "pesan": "Tidak dapat menonaktifkan akun yang sedang Anda pakai",
+            }), 400
+        con.execute("UPDATE akun SET aktif=? WHERE id=?", (aktif, akun_id))
+        tulis_audit(
+            con, current_user()["label"], "ubah_status_akun",
+            {"akun": akun["label"], "aktif": bool(aktif)}, current_user()["plant"],
+        )
+        con.commit()
+        con.close()
+        return jsonify({"ok": True, "aktif": bool(aktif)})
 
     return bp

@@ -1,0 +1,25 @@
+# Contoh nginx untuk DMS dengan TLS berhenti di nginx (Tahap 11).
+# Jalankan DMS dengan DMS_HTTPS=1 di server asal yang sama.
+server {
+    listen 443 ssl;
+    server_name dms.contoh.local;
+
+    ssl_certificate     /etc/letsencrypt/live/dms.contoh.local/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/dms.contoh.local/privkey.pem;
+
+    client_max_body_size 6m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 80;
+    server_name dms.contoh.local;
+    return 301 https://$host$request_uri;
+}

@@ -80,7 +80,7 @@ echo   Health    : http://localhost:%PORT%/healthz
 echo.
 echo   Mode      : DMS_DEMO=1 / DATA DUMMY
 echo   Database  : app\var\dms-lokal.sqlite3
-echo   Login     : ^<role^>-^<plant^>-123  ^(contoh: admin-snack-123^)
+echo   Login     : admin123 ^(semua role dan plant, mode demo^)
 echo.
 echo   Tekan CTRL+C untuk berhenti.
 echo ============================================================
@@ -89,8 +89,9 @@ echo.
 rem --- Buka browser setelah server sempat start ---
 start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:%PORT%/login"
 
-echo [2/2] Menjalankan server Flask ...
-"%PY%" app\server.py
+echo [2/2] Menjalankan server produksi (waitress, satu proses) ...
+set "PYTHONPATH=%~dp0app"
+"%PY%" -m waitress --listen=0.0.0.0:%PORT% server:app
 if errorlevel 1 (
   echo.
   echo [ERROR] Server lokal berhenti karena kesalahan. Baca pesan di atas.

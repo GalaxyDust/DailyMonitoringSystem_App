@@ -1,0 +1,262 @@
+/* Bagian 4 dari pecahan index.css (Tahap 7): absensi + breakpoints
+   global §9.3. Dimuat terakhir sebelum dashboard.css. */
+
+/* ══════════════════════════════════════════════════════════════
+   HALAMAN ABSENSI (/absensi) — tema terang, palet §9.1
+   Dua kolom: ringkasan + chip (kiri), gerbang + penjelasan (kanan)
+   ══════════════════════════════════════════════════════════════ */
+
+.ab {
+  --a-bg: #f4f6fa;
+  --a-card: #ffffff;
+  --a-line: #dde2ea;
+  --a-text: #1e2430;
+  --a-grey: #5c6472;
+  --a-grey3: #a9a9a2;
+
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 14px 20px 20px;
+  background: var(--a-bg);
+  color: var(--a-text);
+}
+
+/* ── Kepala ── */
+
+/* Pita mode tampilan — memakai gaya .banner.demo yang sudah ada */
+.ab .banner.demo {
+  margin: 0;
+  padding: 8px 13px;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+/* ── Dua kolom ── */
+.abs-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.abs-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.abs-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── Ringkasan ── */
+.abs-sum {
+  padding: 16px 18px 15px;
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 14px;
+}
+
+.abs-det span.nol b {
+  color: var(--a-grey3);
+}
+
+/* ── Grid chip ── */
+
+/* Chip absensi — di-scope ke .abs-grid agar tidak bentrok dengan .chip header Main */
+.abs-grid .chip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  font: inherit;
+  text-align: left;
+  color: var(--a-text);
+  background: #fafbfd;
+  border: 1px solid var(--a-line);
+  border-left: 3px solid var(--green);
+  border-radius: 9px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+
+.abs-grid .chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(27, 44, 87, 0.09);
+}
+
+.abs-grid .chip:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.abs-grid .chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.abs-grid .chip-nama {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.abs-grid .chip-st {
+  padding: 2px 6px;
+  flex-shrink: 0;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--green);
+  background: rgba(30, 107, 58, 0.1);
+  border-radius: 5px;
+}
+
+/* Varian status — warna dari palet §9.1 */
+.abs-grid .chip.sakit {
+  border-left-color: var(--red);
+  background: rgba(194, 42, 38, 0.045);
+}
+
+.abs-grid .chip.sakit .chip-av {
+  background: var(--red);
+}
+
+.abs-grid .chip.sakit .chip-st {
+  color: var(--red);
+  background: rgba(194, 42, 38, 0.12);
+}
+
+.abs-grid .chip.izin {
+  border-left-color: var(--gold);
+  background: rgba(200, 165, 43, 0.07);
+}
+
+.abs-grid .chip.izin .chip-av {
+  background: var(--gold-2);
+}
+
+.abs-grid .chip.izin .chip-st {
+  color: var(--gold-2);
+  background: rgba(200, 165, 43, 0.18);
+}
+
+.abs-grid .chip.belum {
+  border-left-color: var(--grey-3);
+  background: #f4f5f2;
+}
+
+.abs-grid .chip.belum .chip-av {
+  background: var(--grey-3);
+}
+
+.abs-grid .chip.belum .chip-st {
+  color: #6a6a63;
+  background: rgba(169, 169, 162, 0.25);
+}
+
+
+
+/* ── Kartu kanan ── */
+
+/* Langkah sesi */
+
+.abs-step.on {
+  background: rgba(46, 134, 140, 0.06);
+  border-color: rgba(46, 134, 140, 0.35);
+}
+
+.abs-step.on .step-num {
+  background: var(--teal);
+}
+
+.abs-step .pill-sm {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+/* Tombol konfirmasi */
+
+/* Kartu penjelasan */
+
+/* Kartu sesi */
+
+/* ── Breakpoints absensi ── */
+@media (max-width: 1100px) {
+  .ab {
+    padding: 12px 14px 18px;
+  }
+
+  .abs-wrap {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .ab {
+    padding: 10px 10px 16px;
+  }
+}
+
+/* ═══════════ Breakpoints (§9.3) ═══════════ */
+@media (max-width: 1100px) {
+
+  .pillars {
+    grid-template-rows: auto;
+  }
+}
+
+@media (max-width: 760px) {
+
+  .chip {
+    padding-left: 12px;
+  }
+
+  .chip b {
+    font-size: 15px;
+  }
+
+  .chip b.big {
+    font-size: 22px;
+  }
+
+  .pillars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nf {
+    padding: 30px 16px;
+  }
+
+  .nf-aksi {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .nf-aksi .btn {
+    width: 100%;
+  }
+
+  .nf-catatan {
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .empty-state {
+    padding: 22px 20px;
+  }
+}
+

@@ -6,19 +6,35 @@
 
 ### Digitalisasi papan monitoring harian pabrik: satu kali isi di Excel, semua layar membaca angka yang sama.
 
-[![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)](https://www.python.org)
-[![Flask](https://img.shields.io/badge/Flask-API-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com)
-[![SQLite](https://img.shields.io/badge/SQLite-SQL-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev)
-[![Status](https://img.shields.io/badge/status-prototipe%20berjalan-2E868C)](#-status-proyek)
-[![Docs](https://img.shields.io/badge/docs-lengkap-1B2C57)](docs/README.md)
+[![Python](https://img.shields.io/badge/Python-3.x-05387F?logo=python&logoColor=white)](https://www.python.org)
+[![Flask](https://img.shields.io/badge/Flask-API-05387F?logo=flask&logoColor=white)](https://flask.palletsprojects.com)
+[![SQLite](https://img.shields.io/badge/SQLite-SQL-3498D0?logo=sqlite&logoColor=white)](https://www.sqlite.org)
+[![React](https://img.shields.io/badge/React-19-05387F?logo=react&logoColor=white)](https://react.dev)
+[![Vite](https://img.shields.io/badge/Vite-8-DFAB1D?logo=vite&logoColor=111111)](https://vite.dev)
+[![Status](https://img.shields.io/badge/status-aktif%20berproduksi-DFAB1D?logoColor=111111)](#status-proyek)
+[![Docs](https://img.shields.io/badge/docs-lengkap-05387F)](docs/README.md)
 
 </div>
 
 ---
 
-## 📌 Kenapa DMS Digital?
+## Daftar isi
+
+- [Kenapa DMS Digital?](#kenapa-dms-digital)
+- [Fitur Utama](#fitur-utama)
+- [Sekilas Tampilan](#sekilas-tampilan)
+- [Arsitektur Singkat](#arsitektur-singkat)
+- [Quick Start](#quick-start)
+- [Struktur Repo](#struktur-repo)
+- [Dokumentasi](#dokumentasi)
+- [Tim & Branch](#tim--branch)
+- [Status Proyek](#status-proyek)
+- [Aturan Kunci yang Mengikat](#aturan-kunci-yang-mengikat)
+- [Dashboard Fullstack (React + Flask)](#dashboard-fullstack-react--flask)
+
+---
+
+## Kenapa DMS Digital?
 
 Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang di rapat — angka bisa beda di tiap papan. DMS digital menyelesaikan ini dengan prinsip sederhana:
 
@@ -34,7 +50,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 
 ---
 
-## ✨ Fitur Utama
+## Fitur Utama
 
 - 🖥️ **TV Lantai dengan tab dan rotasi** — Absensi · SHE · Quality · Produksi · Delivery · Teknik · Ringkasan; tab bisa diklik, panah keyboard dan rotasi otomatis tetap berjalan
 - 📊 **KPI proses mengikuti Excel** — Yield RM, Yield PM, OFRO, OEE, Man Power, dan defect/FTR dibaca dari blok Target/Real workbook; sel kosong atau formula error tidak diubah menjadi angka
@@ -50,7 +66,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 
 ---
 
-## 🖼️ Sekilas Tampilan
+## Sekilas Tampilan
 
 <div align="center">
 
@@ -61,7 +77,7 @@ Setiap pagi, papan DMS diisi **manual**, lalu direkap ulang, lalu dibaca ulang d
 
 ---
 
-## 🏗️ Arsitektur Singkat
+## Arsitektur Singkat
 
 ```mermaid
 flowchart LR
@@ -87,7 +103,7 @@ Detail lengkap: **[docs/ALUR_APLIKASI_DMS.md](docs/ALUR_APLIKASI_DMS.md)** · **
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Windows — mode lokal (paling mudah)
 
@@ -105,8 +121,8 @@ play.bat 9000     rem jika port 8000 sudah dipakai
 
 Kedua script memaksa `DMS_DEMO=1` dan memakai database terpisah
 `app\var\dms-lokal.sqlite3`, sehingga data produksi tidak berubah. Login demo memakai
-pola `<role>-<plant>-123`, contoh `pdca-snack-123` (admin plant) atau
-`tl-snack-123`. Hentikan server dengan **Ctrl+C**. Untuk mengulang dari data lokal bersih,
+password demo yang sama untuk semua role dan plant: `admin123`
+(PDCA, TL, dan admin lama — semua plant). Hentikan server dengan **Ctrl+C**. Untuk mengulang dari data lokal bersih,
 hentikan server, hapus `app\var\dms-lokal.sqlite3`, lalu jalankan `install.bat` lagi.
 
 ### macOS/Linux atau development dua terminal
@@ -153,33 +169,34 @@ Cakupan uji dan batas production dijelaskan pada **[PRD §18](docs/PRD_DMS.md)**
 
 ---
 
-## 📂 Struktur Repo
+## Struktur Repo
 
 ```
 📦 DailyMonitoringSystem_App
-├── 📱 app/                     ← BACKEND (Flask + Python) — inti ingest & API
-│   ├── server.py               route (12 route) + pengawas folder
+├── app/                        Backend Flask + Python — ingest Excel, API, auth, TV
+│   ├── server.py               route TV/API/SPA (23 route) + pengawas folder
+│   ├── dashboard_api.py        API dashboard: kasus, absensi, KPI, upload, audit, ekspor
 │   ├── dms_core.py             skema SQL · parser Excel · upsert · KPI
+│   ├── auth.py                 login sesi + akun per role/plant
+│   ├── notifikasi.py           webhook alert: karantina baru, pengawas bermasalah
 │   ├── seed_demo.py            seed awal (demo / produksi)
-│   ├── registry.json           daftar sumber Excel (9 aktif · Delivery & Teknik menunggu)
-│   └── setup_onedrive.ps1      pemasangan OneDrive + junction (sekali, oleh IT)
-├── ⚛️  frontend/                 ← scaffold/arsip branch front-end; UI aktif ada di src/
-├── 🐍 backend/                   ← kerangka target + test kontrak; kode aktif tetap di app/
-├── 🎨 Logo/                    ← Logo GARUDAFOOD Daily Monitoring (png + favicon)
-├── 📚 docs/                    ← DOKUMENTASI + DATA ACUAN
-│   ├── reference/              workbook acuan (read-only): 3 workbook DMS · NP_6Nov.jpeg · Snack.zip · SGA Akatsuki 2026.pptx
-│   ├── ALUR_APLIKASI_DMS.md    peta alur lengkap (peran · halaman · fitur · user flow)
-│   ├── API_CONTRACT.md         kontrak API v1.2 (pegangan frontend ↔ backend)
-│   ├── BACKEND_PLAN.md         roadmap backend (Tahap A–D · SQLite → PostgreSQL)
-│   ├── FRONTEND_STRUCTURE.md   struktur & penempatan frontend (panduan developer front-end)
-│   ├── assets/                 mockup · font Kalam (bukan TV) · foto papan asli
-│   └── laporan/                aturan sistem v1.1 (nama manusiawi, tanpa kode) · rancangan · deck
-└── .gitignore                  ← deps/build · python · .env · app/var/ · log & OS
+│   └── registry.json           daftar sumber Excel (9 aktif)
+├── src/                        Frontend React 19 + Vite — landing, login, dashboard
+├── tests/                      suite unittest backend + uji skrip backup & notifikasi
+├── scripts/                    backup.py · check-deps.mjs (penjaga dependensi)
+├── ops/                        contoh reverse proxy HTTPS (Caddy / nginx)
+├── public/                     favicon · logo hasil olah · ikon SVG
+├── Logo/                       sumber logo Garudafood (png + favicon)
+├── docs/                       dokumentasi: PRD, alur, kontrak API, rencana, runbook, laporan
+├── .gitignore                  dependensi/build · python · .env · app/var/ · log & OS
+├── README.md                   dokumen ini
+├── install.bat                 pemasangan Windows sekali jalan
+└── play.bat                    menjalankan aplikasi lokal (waitress)
 ```
 
 ---
 
-## 📚 Dokumentasi
+## Dokumentasi
 
 | Dokumen | Isi |
 |---|---|
@@ -194,7 +211,7 @@ Cakupan uji dan batas production dijelaskan pada **[PRD §18](docs/PRD_DMS.md)**
 
 ---
 
-## 👥 Tim & Branch
+## Tim & Branch
 
 | Area | Lokasi aktif |
 |---|---|
@@ -208,7 +225,7 @@ Alur kerja: perubahan backend yang menyentuh route/payload wajib memperbarui
 
 ---
 
-## ✅ Status Proyek
+## Status Proyek
 
 | Item | Status |
 |---|---|
@@ -222,7 +239,7 @@ Alur kerja: perubahan backend yang menyentuh route/payload wajib memperbarui
 
 ---
 
-## ⚖️ Aturan Kunci yang Mengikat
+## Aturan Kunci yang Mengikat
 
 - **Absensi Dulu** Absensi dikerjakan lebih dulu, sebelum DMS · **QR Satu Pintu** QR sesi satu pintu
 - **Sinkron Excel Otomatis** Integrasi Excel otomatis, satu arah, terus-menerus · **Nol Langkah Tambahan** Nol langkah tambahan bagi petugas
@@ -241,7 +258,7 @@ Alur kerja: perubahan backend yang menyentuh route/payload wajib memperbarui
 
 ---
 
-## 🖥️ Dashboard Fullstack (React + Flask)
+## Dashboard Fullstack (React + Flask)
 
 Selain TV lantai, repo ini sekarang memiliki dashboard fullstack yang memakai backend Flask/SQLite yang sama.
 
@@ -269,8 +286,8 @@ Buka `http://localhost:5173` untuk pengembangan, atau `http://localhost:8000` se
 | `/s/<token>` | QR sesi | Absensi ponsel untuk satu sesi; tanpa daftar nama, hanya berlaku pada tanggal sesi, dan tidak membuka data plant |
 
 Setiap akun terikat pada **satu plant**. Password awal prototipe mengikuti pola:
-`pdca-<plant>-123` dan `tl-<plant>-123`
-(contoh Snack: `pdca-snack-123`, `tl-snack-123`). **PDCA adalah admin plant** dan
+password demo yang sama untuk semua akun dan plant: `admin123`
+(PDCA, TL, dan admin lama). **PDCA adalah admin plant** dan
 memegang seluruh kemampuan administrasi. Akun `admin` lama tetap ada untuk
 kompatibilitas data, tetapi tidak ditampilkan di layar login.
 Ganti melalui menu **Akses & Password** atau environment `DMS_PDCA_<PLANT>_PASSWORD`
@@ -293,11 +310,34 @@ satu sesi dan memiliki masa berlaku. Uji isolasi TV/QR:
 - `DMS_DEMO=0`: dashboard membaca hasil ingest Excel. Daftarkan dan baca workbook sekali dengan:
   ```bash
   DMS_DEMO=0 .venv/bin/python app/seed_demo.py   # tanpa sesi/nama demo
-  DMS_DEMO=0 .venv/bin/python app/server.py
+  DMS_DEMO=0 PYTHONPATH=app .venv/bin/python -m waitress --listen=0.0.0.0:8000 server:app
   ```
   Master line/pegawai production diimpor terpisah; seed Line 9/Line 10 dan nama contoh tidak dibuat.
 - Tombol **Sinkronkan sekarang** memproses sumber pada plant aktif. Pengawas folder tetap berjalan setiap ±3 detik.
 - Upload fallback selalu melalui validasi → pratinjau → konfirmasi, membawa label sumber, dan dapat di-rollback Admin/PDCA.
+
+### Backup, restore, dan retensi (produksi)
+
+- **Jalankan server produksi dengan waitress satu proses** (pengawas folder
+  Excel berjalan di dalam proses yang sama; jangan multi-worker):
+  `PYTHONPATH=app .venv/bin/python -m waitress --listen=0.0.0.0:8000 server:app`.
+  `python app/server.py` hanya untuk pengembangan lokal.
+- **Backup:** hentikan server, salin file SQLite (`DMS_DB_PATH`, default
+  `app/var/dms.sqlite3`) beserta `.secret_key` di folder yang sama ke tempat
+  aman. Untuk backup tanpa berhenti: `sqlite3 <db> ".backup <tujuan>"`.
+- **Restore:** timpa file DB (dan `.secret_key`) dari cadangan, lalu nyalakan
+  server. Folder `app/var/` tidak ikut git.
+- **Environment:** `DMS_HTTPS=1` mengaktifkan cookie Secure + HSTS;
+  `DMS_LOG_LEVEL` = DEBUG/INFO/WARNING/ERROR (default INFO);
+  `DMS_AUDIT_RETENTION_DAYS` > 0 membersihkan audit lebih tua dari umur itu
+  saat server mulai (default 0 = tidak pernah dibersihkan);
+  `DMS_LOG_FILE` menulis log ke berkas berotasi 5 MB × 5 (kosong = console saja);
+  `DMS_ALERT_WEBHOOK_URL` mengirim notifikasi JSON (karantina baru, pengawas
+  bermasalah) ke webhook Power Automate/Teams — kosong = mati, jeda kirim per
+  kejadian diatur `DMS_ALERT_MIN_JEDA_DETIK` (default 300).
+  Backup terjadwal: jalankan `scripts/backup.py` (folder `DMS_BACKUP_DIR`,
+  pertahankan `DMS_BACKUP_JUMLAH` salinan terakhir) via Task Scheduler/cron.
+  Contoh reverse proxy HTTPS ada di `ops/`; panduan insiden di `docs/RUNBOOK.md`.
 
 ### Keamanan yang sudah diterapkan
 

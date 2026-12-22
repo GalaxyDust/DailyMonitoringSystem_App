@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { useState } from 'react'
-import { AlertTriangle, Check, Copy, Database, LoaderCircle, X } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Database, Eye, EyeOff, LoaderCircle, X } from 'lucide-react'
 
 export function Card({ className = '', children, ...props }) {
   return <section className={`ds-card ${className}`.trim()} {...props}>{children}</section>
@@ -88,6 +88,16 @@ export function EmptyState({ title = 'Belum ada data', message }) {
       <b>{title}</b>
       {message && <p>{message}</p>}
     </div>
+  )
+}
+
+// Banner bersama "data mungkin basi" (Tahap 7: satu pola untuk semua halaman).
+export function StaleNote({ label = 'Data', error, onRetry }) {
+  return (
+    <p className="ds-stale-note" role="alert">
+      {label} mungkin basi: {error}{' '}
+      <button type="button" onClick={onRetry}>Coba lagi</button>
+    </p>
   )
 }
 
@@ -190,8 +200,7 @@ export function ConfirmModal({
   )
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
-export async function salinTeks(teks) {
+async function salinTeks(teks) {
   if (navigator.clipboard && window.isSecureContext) {
     await navigator.clipboard.writeText(teks)
     return
@@ -237,6 +246,30 @@ export function Field({ label, children, hint }) {
       {children}
       {hint && <small>{hint}</small>}
     </label>
+  )
+}
+
+export function SecretField({ label, hint, value, onChange, tampil, onToggle, disabled, onCaps }) {
+  return (
+    <Field label={label} hint={hint}>
+      <span className="ds-secret-wrap">
+        <input
+          type={tampil ? 'text' : 'password'}
+          required minLength={10} disabled={disabled}
+          value={value}
+          onChange={onChange}
+          onKeyDown={onCaps} onKeyUp={onCaps}
+          autoComplete="new-password"
+        />
+        <button
+          type="button" className="ds-secret-toggle"
+          aria-label={tampil ? `Sembunyikan ${label.toLowerCase()}` : `Tampilkan ${label.toLowerCase()}`}
+          onClick={onToggle}
+        >
+          {tampil ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      </span>
+    </Field>
   )
 }
 

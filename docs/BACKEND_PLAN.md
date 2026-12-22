@@ -291,15 +291,15 @@ Kelebihan untuk fase ini: tanpa server DB, mudah di-backup (salin 1 file), query
 | # | Tugas | Selesai bila |
 |---|---|---|
 | D1 | `Dockerfile` + `docker-compose.yml` (app + [postgres opsional]) | `docker compose up` jalan |
-| D2 | Atau systemd service + `gunicorn`/`waitress` (Windows: waitress) | Restart otomatis |
+| D2 | Atau systemd service + `gunicorn`/`waitress` (Windows: waitress) | Restart otomatis | **Selesai (Tahap 8)**: waitress satu proses via `play.bat`/README; restart otomatis adalah tugas service OS (systemd/NSSM) di PC plant |
 | D3 | HTTPS via reverse proxy (Caddy/Nginx + Let's Encrypt) | `https://` valid |
-| D4 | Logging terstruktur (`logging` → file + rotasi) | Error terlacak |
-| D5 | Backup terjadwal (`dms.sqlite3` / `pg_dump`) + uji restore | Restore < 30 menit |
+| D4 | Logging terstruktur (`logging` → file + rotasi) | Error terlacak | **Selesai inti (Tahap 8+11)**: logging terpusat `DMS_LOG_LEVEL` ke console dan berkas berotasi via `DMS_LOG_FILE` (5 MB × 5); pengiriman log eksternal belum |
+| D5 | Backup terjadwal (`dms.sqlite3` / `pg_dump`) + uji restore | Restore < 30 menit | **Sebagian selesai (Tahap 11)**: `scripts/backup.py` (backup online + retensi) teruji; penjadwalan oleh OS operator, langkah restore di `docs/RUNBOOK.md` |
 | D6 | (Opsional) `db.py` abstraction → PostgreSQL bila dipicu §6.4 | Migrasi < 1 hari |
-| D7 | Notifikasi Teams/email via Power Automate (konektor standard): karantina baru, lewat tenggat | PIC dapat kabar |
-| D8 | Monitoring `/healthz` (uptime check eksternal) | Alert bila mati |
+| D7 | Notifikasi Teams/email via Power Automate (konektor standard): karantina baru, lewat tenggat | PIC dapat kabar | **Sebagian selesai (Tahap 13)**: webhook JSON umum (`DMS_ALERT_WEBHOOK_URL`) untuk karantina baru + pengawas bermasalah, tertahan throttle; kanal Teams/email tinggal menunjuk URL itu ke Power Automate; peringatan lewat tenggat belum |
+| D8 | Monitoring `/healthz` (uptime check eksternal) | Alert bila mati | **Sebagian selesai (Tahap 11)**: `/healthz` memeriksa proses, pengawas, dan DB (503 bila DB rusak); alert di luar aplikasi adalah tugas monitor eksternal |
 | D9 | SSO role mapping dari Entra ID groups → peran DMS (termasuk **PDCA** = semua plant & **TL** = plant sendiri, A-02) | Tidak perlu set manual |
-| D10 | Runbook insiden (TV mati, Excel corrupt, DB corrupt, token bocor) | Ada dokumen & diuji |
+| D10 | Runbook insiden (TV mati, Excel corrupt, DB corrupt, token bocor) | Ada dokumen & diuji | **Selesai (Tahap 11)**: `docs/RUNBOOK.md` |
 
 **FastAPI (opsional, di akhir C atau awal D):** angkat route Flask → FastAPI bertahap (`/api/state` paling akhir). `dms_core.py` dipakai apa adanya; validasi otomatis dari kontrak; dokumentasi di `/docs` untuk frontend. **Bukan keharusan** — Flask yang dirapikan (B+C) sudah cukup lama.
 

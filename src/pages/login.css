@@ -1,0 +1,41 @@
+/* Login — lapisan khusus halaman ini (dimuat bersama chunk Login).
+   Basis layout tetap di ui-refresh.css; file ini hanya koreksi
+   responsif lintas-device: viewport dinamis, zoom otomatis iOS,
+   area aman, target sentuh, dan layar pendek. */
+
+main.login-page {
+  color-scheme: light;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+@media (max-width: 760px) {
+  main.login-page .login-form-wrap {
+    padding-bottom: calc(36px + env(safe-area-inset-bottom));
+  }
+
+  /* Font input <16px memicu zoom otomatis di iOS Safari saat fokus. */
+  main.login-page .login-card input,
+  main.login-page .login-card select {
+    font-size: 16px;
+  }
+
+  main.login-page .login-mobile-brand span { font-size: 11px; }
+  main.login-page .login-password button { width: 44px; height: 44px; }
+}
+
+@media (max-width: 420px) {
+  main.login-page .login-card { padding: 24px 18px; }
+}
+
+/* Layar pendek (laptop kecil / ponsel landscape): intro tidak terpotong. */
+@media (max-height: 700px) and (min-width: 761px) {
+  main.login-page .login-intro { padding-top: 36px; padding-bottom: 36px; }
+  main.login-page .login-intro h1 { font-size: clamp(32px, 3.4vw, 44px); }
+  main.login-page .login-benefits li { padding: 10px 0; }
+}
+
+main.login-page .login-capslock { font-size: 12px; }
+main.login-page .demo-hint { font-size: 12px; }
+main.login-page .demo-hint code { font-size: 12px; }
+
