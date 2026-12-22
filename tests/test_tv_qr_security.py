@@ -819,44 +819,51 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/auth/accounts").status_code, 403)
         self.assertEqual(self.client.get("/api/dashboard/tv-tokens").status_code, 403)
 
-    def test_21_absensi_semua_line_hanya_baca_tanpa_sesi(self):
+    def test_21_absensi_factory_satu_sesi_semua_lini(self):
         csrf = self._login("admin", "EP")
+        hari_ini = dt.date.today().isoformat()
         con = core.connect()
         con.execute("DELETE FROM sesi")
         con.commit()
         con.close()
 
         resp = self.client.get(
-            "/api/dashboard/absensi?plant=EP&line=*&tanggal=2026-12-20&shift=1"
+            f"/api/dashboard/absensi?plant=EP&line=*&tanggal={hari_ini}&shift=1"
         )
-        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
         data = resp.get_json()
-        self.assertTrue(data["butuh_line"])
-        self.assertIsNone(data["sesi"])
-        self.assertEqual(set(data["line_tersedia"]), {"Line 9", "Line 10"})
+        self.assertFalse(data["butuh_line"])
+        self.assertEqual(data["sesi"]["line"], "*")
+        self.assertIn("-FACTORY-", data["sesi"]["sesi_id"])
+        self.assertTrue(data["qr_aktif"])
+        self.assertGreater(data["total"], 0)
+        token = data["sesi"]["token"]
 
-        for url, payload in (
-            ("/api/dashboard/absensi/status", {
-                "plant": "EP", "line": "*", "tanggal": "2026-12-20",
-                "shift": "1", "nama": "Dhani", "status": "sakit",
-            }),
-            ("/api/dashboard/absensi/konfirmasi", {
-                "plant": "EP", "line": "*", "tanggal": "2026-12-20", "shift": "1",
-            }),
-            ("/api/dashboard/absensi/buka", {
-                "plant": "EP", "line": "*", "tanggal": "2026-12-20",
-                "shift": "1", "alasan": "uji semua line",
-            }),
-        ):
-            resp = self.client.post(
-                url, json=payload, headers={"X-CSRF-Token": csrf},
-            )
-            self.assertEqual(resp.status_code, 400, resp.get_data(as_text=True))
+        # QR factory berlaku untuk halaman absensi publik.
+        self.assertEqual(self.client.get(f"/s/{token}").status_code, 200)
+
+        # Mutasi factory: status, konfirmasi, buka ulang.
+        resp = self.client.post("/api/dashboard/absensi/status", json={
+            "plant": "EP", "line": "*", "tanggal": hari_ini,
+            "shift": "1", "nama": "Dhani", "status": "sakit",
+        }, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        resp = self.client.post("/api/dashboard/absensi/konfirmasi", json={
+            "plant": "EP", "line": "*", "tanggal": hari_ini, "shift": "1",
+        }, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        resp = self.client.post("/api/dashboard/absensi/buka", json={
+            "plant": "EP", "line": "*", "tanggal": hari_ini,
+            "shift": "1", "alasan": "uji factory",
+        }, headers={"X-CSRF-Token": csrf})
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
 
         con = core.connect()
-        jumlah = con.execute("SELECT COUNT(*) c FROM sesi").fetchone()["c"]
+        jumlah = con.execute(
+            "SELECT COUNT(*) c FROM sesi WHERE line='*'"
+        ).fetchone()["c"]
         con.close()
-        self.assertEqual(jumlah, 0)
+        self.assertEqual(jumlah, 1)
 
     def test_22_ringkasan_semua_line_tidak_membuat_sesi_bintang(self):
         self._login("tl", "Snack")
@@ -871,15 +878,16 @@ class TvQrSecurityTest(unittest.TestCase):
         con.close()
         self.assertEqual(bintang, 0)
 
-    def test_23_tv_semua_line_tanpa_qr_dan_default_factory(self):
+    def test_23_tv_factory_semua_line_dengan_qr_dan_default_factory(self):
         resp = self.client.get(
             "/api/state?line=*&demo=1", headers={"X-TV-Token": "tv-ep-123"}
         )
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
-        self.assertTrue(data["butuh_line"])
-        self.assertIsNone(data["sesi"])
-        self.assertFalse(data["qr_aktif"])
+        self.assertFalse(data["butuh_line"])
+        self.assertEqual(data["sesi"]["line"], "*")
+        self.assertTrue(data["sesi"]["token"])
+        self.assertTrue(data["qr_aktif"])
         self.assertEqual(set(data["line_tersedia"]), {"Line 9", "Line 10"})
         # Agregat factory mencakup semua sesi lini (>= satu lini mana pun).
         # Sesi lini dibuat dulu, baru agregat factory dibaca ulang.
@@ -897,7 +905,8 @@ class TvQrSecurityTest(unittest.TestCase):
             json={"line": "*", "nama": "Dhani", "status": "hadir"},
             headers={"X-TV-Token": "tv-ep-123"},
         )
-        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+        self.assertEqual(resp.get_json()["line"], "*")
 
         resp = self.client.get(
             "/api/state?demo=1", headers={"X-TV-Token": "tv-ep-123"}
@@ -906,9 +915,10 @@ class TvQrSecurityTest(unittest.TestCase):
         data = resp.get_json()
         # Tanpa line: factory-wide (semua lini), bukan lini pertama.
         self.assertEqual(data["line"], "*")
-        self.assertTrue(data["butuh_line"])
-        self.assertIsNone(data["sesi"])
-        self.assertFalse(data["qr_aktif"])
+        self.assertFalse(data["butuh_line"])
+        self.assertEqual(data["sesi"]["line"], "*")
+        self.assertTrue(data["sesi"]["token"])
+        self.assertTrue(data["qr_aktif"])
 
     def test_24_qr_sesi_semua_line_lama_tidak_berlaku(self):
         con = core.connect()
@@ -1423,7 +1433,7 @@ class TvQrSecurityTest(unittest.TestCase):
         token = state["sesi"]["token"]
         resp = self.client.post(
             "/api/dashboard/absensi/status",
-            json={"plant": "EP", "line": "Line 9", "tanggal": state["hari_ini"],
+            json={"plant": "EP", "line": "*", "tanggal": state["hari_ini"],
                   "shift": "1", "nama": "Dhani", "status": "dinas luar"},
             headers={"X-CSRF-Token": csrf},
         )
@@ -1455,7 +1465,7 @@ class TvQrSecurityTest(unittest.TestCase):
 
     def test_20_mutasi_absensi_validasi_nama_dan_konfirmasi_ulang(self):
         csrf = self._login("admin", "EP")
-        basis = {"plant": "EP", "line": "Line 9", "tanggal": "2026-12-05", "shift": "3"}
+        basis = {"plant": "EP", "line": "*", "tanggal": "2026-12-05", "shift": "3"}
         self.client.get(
             "/api/dashboard/absensi?plant=EP&line=Line%209&tanggal=2026-12-05&shift=3"
         )

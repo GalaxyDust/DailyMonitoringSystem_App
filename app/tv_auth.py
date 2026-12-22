@@ -386,7 +386,8 @@ def cari_qr(con, token: str | None):
     sesi = dict(row)
     # Sesi "semua line" dari versi lama tidak memenuhi capability QR
     # plant + line + tanggal + shift. Jangan dihidupkan kembali.
-    if sesi.get("line") == "*":
+    if sesi.get("line") == "*" and "-FACTORY-" not in (sesi.get("sesi_id") or ""):
+        # Sesi semua-lini lama (sebelum absensi per factory) tidak dihidupkan kembali.
         return None, "tidak_ditemukan"
     if not qr_aktif(sesi):
         return sesi, "kedaluwarsa"

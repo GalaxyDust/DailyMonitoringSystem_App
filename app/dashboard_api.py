@@ -220,14 +220,13 @@ def _shift_sesi(nilai):
 
 
 def _sesi(con, plant, line, tanggal, shift="1"):
-    """Satu sesi absensi = plant + line + tanggal + shift.
+    """Sesi absensi factory = plant + tanggal + shift (``line='*'``).
 
-    Sesi tidak pernah dibuat untuk ``line='*'``: tampilan agregat boleh
-    mencakup semua line dalam satu plant, tetapi absensi dan QR harus selalu
-    terikat ke satu line nyata.
+    Satu sesi dan satu QR untuk seluruh factory; baris kasus tetap
+    dipilah per lini pada endpoint kasus. Lini spesifik hanya dipakai
+    jalur baca lama (ringkasan/lini membaca dari roster factory).
     """
-    if line == "*":
-        raise ValueError("Sesi absensi membutuhkan satu line spesifik")
+
     shift = _shift_sesi(shift)
     mode = "demo" if demo_aktif() else "produksi"
     row = con.execute(
@@ -260,7 +259,8 @@ def _sesi(con, plant, line, tanggal, shift="1"):
                 "SELECT * FROM sesi WHERE sesi_id=?", (sesi["sesi_id"],)
             ).fetchone())
         return sesi
-    sid = f"{mode[0].upper()}-{plant}-{line}-{tanggal}-{shift}".replace(" ", "")
+    segmen = "FACTORY" if line == "*" else line
+    sid = f"{mode[0].upper()}-{plant}-{segmen}-{tanggal}-{shift}".replace(" ", "")
     con.execute(
         "INSERT OR IGNORE INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,"
         "dibuka_pada,qr_expires_at,mode) VALUES(?,?,?,?,?,'DIBUKA',?,?,?,?)",
@@ -277,37 +277,12 @@ def _sesi(con, plant, line, tanggal, shift="1"):
     return dict(con.execute("SELECT * FROM sesi WHERE sesi_id=?", (sid,)).fetchone())
 
 
-def _absensi_semua_line(con, plant, tanggal, shift="1"):
-    """Agregat baca tanpa membuat sesi; tidak boleh dipakai untuk mutasi/QR."""
-    mode = "demo" if demo_aktif() else "produksi"
-    sesi = [dict(r) for r in con.execute(
-        "SELECT * FROM sesi WHERE plant=? AND line<>'*' AND tanggal=? AND shift=? "
-        "AND mode=? ORDER BY line", (plant, tanggal, shift, mode),
-    )]
-    hitung = {s: 0 for s in STATUS_ABSEN}
-    for row in con.execute(
-        "SELECT a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
-        "WHERE s.plant=? AND s.line<>'*' AND s.tanggal=? AND s.shift=? AND s.mode=?",
-        (plant, tanggal, shift, mode),
-    ):
-        if row["status"] in hitung:
-            hitung[row["status"]] += 1
-    return {
-        "sesi": None, "nama": [], "hitung": hitung, "total": sum(hitung.values()),
-        "shift": _shift_sesi(shift),
-        "dikonfirmasi": bool(sesi) and all(s["dikonfirmasi_pada"] for s in sesi),
-        "qr_aktif": False,
-    }
-
-
 def _absensi(con, plant, line, tanggal, shift="1", buat=True):
     """Baca absensi; ``buat=False`` tidak menimbulkan sesi dari halaman baca.
 
     Halaman absensi memang membuka/menyiapkan sesi. Ringkasan dan daftar lini
     hanya membaca, sehingga tidak diam-diam membuat sesi atau mengisi hadir.
     """
-    if line == "*":
-        return _absensi_semua_line(con, plant, tanggal, shift)
     mode = "demo" if demo_aktif() else "produksi"
     sesi = _sesi(con, plant, line, tanggal, shift) if buat else con.execute(
         "SELECT * FROM sesi WHERE plant=? AND line=? AND tanggal=? AND shift=? "
@@ -330,6 +305,42 @@ def _absensi(con, plant, line, tanggal, shift="1", buat=True):
     return {
         "sesi": sesi, "nama": nama, "hitung": hitung, "total": len(nama),
         "master_total": len(nama), "shift": sesi["shift"],
+        "dikonfirmasi": bool(sesi["dikonfirmasi_pada"]),
+        "qr_aktif": tv_auth.qr_aktif(sesi),
+    }
+
+
+def _absensi_untuk_ringkasan(con, plant, line, tanggal, shift="1"):
+    """Absensi untuk ringkasan/lini: selalu dibaca dari sesi factory.
+
+    Detail satu lini menghitung hanya nama anggota lini tersebut dari
+    roster factory; sesi factory tidak dibuat oleh jalur baca ini.
+    """
+    if line == "*":
+        return _absensi(con, plant, "*", tanggal, shift, buat=False)
+    mode = "demo" if demo_aktif() else "produksi"
+    sesi = con.execute(
+        "SELECT * FROM sesi WHERE plant=? AND line='*' AND tanggal=? AND shift=? "
+        "AND mode=? ORDER BY dibuka_pada DESC LIMIT 1",
+        (plant, _tanggal(tanggal), _shift_sesi(shift), mode),
+    ).fetchone()
+    anggota = {core.norm_nama(n) for n in core.roster_sesi(con, plant, line)}
+    if not sesi:
+        return {
+            "sesi": None, "nama": [],
+            "hitung": {s: 0 for s in STATUS_ABSEN}, "total": 0,
+            "master_total": len(anggota), "shift": _shift_sesi(shift),
+            "dikonfirmasi": False, "qr_aktif": False,
+        }
+    sesi = dict(sesi)
+    nama = [dict(r) for r in con.execute(
+        "SELECT nama,bagian,status,diubah_pada,perangkat FROM absensi "
+        "WHERE sesi_id=? ORDER BY rowid", (sesi["sesi_id"],),
+    ) if core.norm_nama(r["nama"]) in anggota]
+    hitung = {s: sum(n["status"] == s for n in nama) for s in STATUS_ABSEN}
+    return {
+        "sesi": sesi, "nama": nama, "hitung": hitung, "total": len(nama),
+        "master_total": len(anggota), "shift": sesi["shift"],
         "dikonfirmasi": bool(sesi["dikonfirmasi_pada"]),
         "qr_aktif": tv_auth.qr_aktif(sesi),
     }
@@ -373,7 +384,7 @@ def ringkasan():
     # Tidak ada perbandingan atau agregasi lintas plant dalam respons.
     perbandingan = []
     sinkron = sync_service.status_plant(con, f["plant"])
-    absensi = _absensi(con, f["plant"], f["line"], f["tanggal"], f["shift"], buat=False)
+    absensi = _absensi_untuk_ringkasan(con, f["plant"], f["line"], f["tanggal"], f["shift"])
     con.close()
     return jsonify({
         "ok": True, "demo": demo_aktif(), "plant": f["plant"], "line": f["line"],
@@ -574,7 +585,7 @@ def lini():
     for line in lines:
         rows_line = _ambil_kasus(con, f["plant"], f["tanggal"], line, shift=f["shift"])
         kpi = _ringkas(rows_line, f["tanggal"])
-        absensi = _absensi(con, f["plant"], line, f["tanggal"], f["shift"], buat=False)
+        absensi = _absensi_untuk_ringkasan(con, f["plant"], line, f["tanggal"], f["shift"])
         pilar = []
         for key, nama, warna in core.DIVISI:
             pilar.append({
@@ -1214,20 +1225,6 @@ def absensi():
     if not tv_auth.line_valid(con, plant, line):
         con.close()
         return jsonify({"ok": False, "pesan": "Line tidak terdaftar pada plant ini"}), 400
-    if line == "*":
-        # Ringkasan agregat boleh, tetapi tidak membuat sesi/QR "semua line".
-        lines = [r["nama"] for r in con.execute(
-            "SELECT nama FROM lini WHERE plant=? AND aktif=1 ORDER BY urutan, nama",
-            (plant,),
-        )]
-        con.close()
-        return jsonify({
-            "ok": True, "demo": demo_aktif(), "butuh_line": True,
-            "plant": plant, "line": line, "tanggal": tanggal, "shift": shift,
-            "line_tersedia": lines, "sesi": None, "nama": [],
-            "hitung": {s: 0 for s in STATUS_ABSEN}, "total": 0,
-            "dikonfirmasi": False,
-        })
     data = _absensi(con, plant, line, tanggal, shift, buat=True)
     con.close()
     return jsonify({"ok": True, "demo": demo_aktif(), "butuh_line": False, **data})
@@ -1249,11 +1246,11 @@ def absensi_status():
     if status not in STATUS_ABSEN or not nama:
         return jsonify({"ok": False, "pesan": "Nama atau status tidak valid"}), 400
     con = core.connect()
-    if line == "*" or not tv_auth.line_valid(con, plant, line):
+    if not tv_auth.line_valid(con, plant, line):
         con.close()
         return jsonify({
             "ok": False,
-            "pesan": "Absensi harus memilih satu line terdaftar, bukan semua line",
+            "pesan": "Line tidak terdaftar pada plant ini",
         }), 400
     sesi = _sesi(con, plant, line, tanggal, shift)
     if sesi["dikonfirmasi_pada"]:
@@ -1285,11 +1282,11 @@ def absensi_konfirmasi():
     tanggal = _tanggal(data.get("tanggal"))
     shift = _shift_sesi(data.get("shift"))
     con = core.connect()
-    if line == "*" or not tv_auth.line_valid(con, plant, line):
+    if not tv_auth.line_valid(con, plant, line):
         con.close()
         return jsonify({
             "ok": False,
-            "pesan": "Konfirmasi harus memilih satu line terdaftar, bukan semua line",
+            "pesan": "Line tidak terdaftar pada plant ini",
         }), 400
     sesi = _sesi(con, plant, line, tanggal, shift)
     if sesi["dikonfirmasi_pada"]:
@@ -1320,11 +1317,11 @@ def absensi_buka():
     tanggal = _tanggal(data.get("tanggal"))
     shift = _shift_sesi(data.get("shift"))
     con = core.connect()
-    if line == "*" or not tv_auth.line_valid(con, plant, line):
+    if not tv_auth.line_valid(con, plant, line):
         con.close()
         return jsonify({
             "ok": False,
-            "pesan": "Buka ulang harus memilih satu line terdaftar, bukan semua line",
+            "pesan": "Line tidak terdaftar pada plant ini",
         }), 400
     sesi = _sesi(con, plant, line, tanggal, shift)
     con.execute("UPDATE sesi SET status='DIBUKA',dikonfirmasi_pada=NULL WHERE sesi_id=?",

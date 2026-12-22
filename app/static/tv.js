@@ -347,8 +347,9 @@ function pageDivisi(h) {
 
 function pageAbsensi() {
   const a = S.absensi, hit = a.hitung;
+  const labelSesi = S.sesi && S.sesi.line === '*' ? 'semua lini (factory)' : (S.label_line || S.line);
   if (!S.sesi) {
-    // Mode factory: TV menampilkan semua lini; QR tetap per lini (detail).
+    // Mode lama tanpa sesi: agregat semua lini tanpa QR.
     const pilih = el('div', 'empty');
     const lines = S.line_tersedia || [];
     pilih.appendChild(el('div', 'tag tag-belum_diisi', 'ABSENSI FACTORY · SEMUA LINI'));
@@ -358,7 +359,7 @@ function pageAbsensi() {
     pilih.appendChild(el('p', null, a.total
       ? `${hit.sakit || 0} sakit · ${hit.izin || 0} izin · ${hit['dinas luar'] || 0} dinas luar · ${hit.alpa || 0} alpa · ${hit.terlambat || 0} terlambat · ${hit['belum pasti'] || 0} belum pasti — untuk factory ${S.plant} pada shift ini.`
       : `Belum ada absensi lini yang tercatat untuk factory ${S.plant} pada shift ini.`));
-    pilih.appendChild(el('p', null, 'QR absensi dibuat per lini: pilih lini di bawah untuk membuka QR dan konfirmasi sesi lini tersebut. Daftar nama tetap hanya di dashboard berizin.'));
+    pilih.appendChild(el('p', null, 'QR absensi factory belum tersedia; sesi dibuat otomatis saat dashboard Absensi dibuka. Daftar nama tetap hanya di dashboard berizin.'));
     const nav = el('div', 'line-switch');
     lines.forEach(nama => {
       const link = el('a', null, nama);
@@ -392,7 +393,7 @@ function pageAbsensi() {
   privasi.appendChild(ikonPrivasi);
   privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA TIDAK DITAMPILKAN'));
   privasi.appendChild(el('p', null, 'Layar TV hanya menampilkan QR dan ringkasan angka. Daftar nama hari ini dapat dibuka oleh Admin/PDCA dan TL melalui dashboard pada menu Absensi & Sesi.'));
-  privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${S.label_line || S.line}`));
+  privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${labelSesi}`));
   const fakta = el('div', 'abs-facts');
   [
     ['QR sesi', 'Satu QR untuk absen dan masuk DMS'],
@@ -406,7 +407,7 @@ function pageAbsensi() {
   });
   privasi.appendChild(fakta);
   if (!a.total) {
-    privasi.appendChild(el('div', 'warn', `Master pegawai untuk ${S.plant} · ${S.label_line || S.line} belum diisi. Lengkapi master pegawai agar QR absensi dapat digunakan.`));
+    privasi.appendChild(el('div', 'warn', `Master pegawai untuk ${S.plant} · ${labelSesi} belum diisi. Lengkapi master pegawai agar QR absensi dapat digunakan.`));
   }
   left.appendChild(privasi);
   w.appendChild(left);
@@ -428,7 +429,7 @@ function pageAbsensi() {
   const img = el('img'); img.src = `/qr/${S.sesi.token}.png?plant=${encodeURIComponent(TV_PLANT || S.plant || '')}`; img.alt = 'QR sesi DMS';
   inside.appendChild(img);
   inside.appendChild(el('div', 'u', 'Pindai untuk absen & masuk DMS'));
-  inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${S.label_line || S.line} · ganti tiap hari`));
+  inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${labelSesi} · ganti tiap hari`));
   const steps = el('div', 'steps');
   [['1', 'Absensi', S.absensi.dikonfirmasi ? 'SELESAI' : 'AKTIF · wajib dulu', true],
    ['2', 'Data divisi', S.absensi.dikonfirmasi ? 'TERBUKA' : 'terkunci', S.absensi.dikonfirmasi],

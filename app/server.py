@@ -149,9 +149,11 @@ def pengawas_folder(interval=3, stabil=4):
 
 
 def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
-    """Sesi terikat plant + line + tanggal + shift; QR memiliki masa berlaku."""
-    if line == "*":
-        raise ValueError("Sesi absensi dan QR membutuhkan satu line spesifik")
+    """Sesi absensi factory = plant + tanggal + shift (``line='*'``).
+
+    Baris kasus tetap per lini lewat parameter line pada state; sesi
+    absensi dan QR selalu satu untuk seluruh factory.
+    """
     tanggal = tanggal or dt.date.today().strftime("%Y-%m-%d")
     shift = str(shift or "1")
     mode = "demo" if core.mode_demo() else "produksi"
@@ -185,7 +187,8 @@ def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
                 "SELECT * FROM sesi WHERE sesi_id=?", (sesi["sesi_id"],)
             ).fetchone())
         return sesi
-    sid = f"{mode[0].upper()}-{plant}-{line}-{tanggal}-{shift}".replace(" ", "")
+    segmen = "FACTORY" if line == "*" else line
+    sid = f"{mode[0].upper()}-{plant}-{segmen}-{tanggal}-{shift}".replace(" ", "")
     con.execute(
         "INSERT INTO sesi(sesi_id,plant,line,tanggal,shift,status,token,dibuka_pada,"
         "qr_expires_at,mode) VALUES(?,?,?,?,?,'DIBUKA',?,?,?,?)",
@@ -313,45 +316,18 @@ def api_state():
         )
     else:
         tanggal = today.strftime("%Y-%m-%d")
-    konfirmasi_semua = False
-    if line == "*":
-        # Mode factory: tampilan semua lini tanpa sesi/QR tunggal (QR tetap
-        # per lini). Absensi yang dikirim adalah agregat sesi semua lini
-        # factory pada tanggal+shift yang sama, tanpa nama pegawai.
-        s = None
-        shift_tampil = str(request.args.get("shift", "1"))
-        if shift_tampil not in {"1", "2", "3"}:
-            shift_tampil = "1"
-        mode_sesi = "demo" if demo else "produksi"
-        ab = [dict(r) for r in con.execute(
-            "SELECT a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
-            "WHERE s.plant=? AND s.line<>'*' AND s.tanggal=? AND s.shift=? AND s.mode=?",
-            (plant, tanggal, shift_tampil, mode_sesi),
-        )]
-        hit = {k: 0 for k in
-               ("hadir", "sakit", "izin", "alpa", "terlambat", "dinas luar", "belum pasti")}
-        for r in ab:
-            if r["status"] in hit:
-                hit[r["status"]] += 1
-        sesi_semua = con.execute(
-            "SELECT dikonfirmasi_pada FROM sesi WHERE plant=? AND line<>'*' "
-            "AND tanggal=? AND shift=? AND mode=?",
-            (plant, tanggal, shift_tampil, mode_sesi),
-        ).fetchall()
-        konfirmasi_semua = bool(sesi_semua) and all(
-            r["dikonfirmasi_pada"] for r in sesi_semua
-        )
-    else:
-        shift_minta = str(request.args.get("shift", "1"))
-        if shift_minta not in {"1", "2", "3"}:
-            con.close()
-            return jsonify({"ok": False, "pesan": "Shift tidak valid"}), 400
-        s = sesi_aktif(con, plant, line, tanggal, shift_minta)
-        konfirmasi_semua = bool(s["dikonfirmasi_pada"])
-        ab = [dict(r) for r in con.execute(
-            "SELECT nama,status FROM absensi WHERE sesi_id=? ORDER BY rowid", (s["sesi_id"],))]
-        hit = {k: sum(1 for a in ab if a["status"] == k) for k in
-               ("hadir", "sakit", "izin", "alpa", "terlambat", "dinas luar", "belum pasti")}
+    shift_minta = str(request.args.get("shift", "1"))
+    if shift_minta not in {"1", "2", "3"}:
+        con.close()
+        return jsonify({"ok": False, "pesan": "Shift tidak valid"}), 400
+    # Absensi selalu sesi factory (semua lini); kasus tetap per line terpilih.
+    s = sesi_aktif(con, plant, "*", tanggal, shift_minta)
+    ab = [dict(r) for r in con.execute(
+        "SELECT nama,status FROM absensi WHERE sesi_id=? ORDER BY rowid",
+        (s["sesi_id"],))]
+    hit = {k: sum(1 for r in ab if r["status"] == k) for k in
+           ("hadir", "sakit", "izin", "alpa", "terlambat", "dinas luar", "belum pasti")}
+    konfirmasi_semua = bool(s["dikonfirmasi_pada"])
     halaman = bangun_halaman(con, plant, line, tanggal, today)
     ring = []
     for h in halaman:
@@ -381,7 +357,7 @@ def api_state():
         "revisi": status["revisi"],
         "sinkron": {k: v for k, v in status.items() if k != "revisi"},
         "tanggal_tersedia": tersedia[:30],
-        "butuh_line": line == "*",
+        "butuh_line": False,
         "line_tersedia": line_tersedia,
         "sesi": s,
         "qr_aktif": bool(s and tv_auth.qr_aktif(s)),
@@ -416,15 +392,12 @@ def _status_absen(nilai):
 def _sesi_mutasi_tv(con, konteks, data):
     """Tentukan sesi TV yang boleh diubah.
 
-    State TV membawa ``sesi_id`` yang sudah terikat plant/line/tanggal/shift.
-    Dengan begitu layar tanggal terpilih tidak diam-diam mengubah sesi hari ini.
-    Pemanggil lama tanpa sesi_id tetap memakai sesi berjalan sebagai kompatibilitas.
+    Absensi adalah sesi factory (semua lini). State TV membawa ``sesi_id``
+    factory yang sudah terikat plant/tanggal/shift, sehingga layar detail
+    lini tetap mengubah sesi factory yang sama. Pemanggil lama tanpa
+    sesi_id diarahkan ke sesi factory berjalan.
     """
     line = data.get("line", "*")
-    if line == "*":
-        return None, (jsonify({
-            "ok": False, "pesan": "Absensi TV harus memilih satu line, bukan semua line",
-        }), 400)
     if not tv_auth.line_valid(con, konteks["plant"], line):
         return None, (jsonify({
             "ok": False, "pesan": "Line tidak terdaftar pada plant ini",
@@ -433,8 +406,8 @@ def _sesi_mutasi_tv(con, konteks, data):
     sesi_id = str(data.get("sesi_id") or "").strip()
     if sesi_id:
         row = con.execute(
-            "SELECT * FROM sesi WHERE sesi_id=? AND plant=? AND line=? AND mode=?",
-            (sesi_id, konteks["plant"], line, mode),
+            "SELECT * FROM sesi WHERE sesi_id=? AND plant=? AND mode=?",
+            (sesi_id, konteks["plant"], mode),
         ).fetchone()
         if not row:
             return None, (jsonify({
@@ -443,7 +416,7 @@ def _sesi_mutasi_tv(con, konteks, data):
         return dict(row), None
     # Panggilan TV lama tidak membawa sesi_id. Jangan ambil tanggal/shift dari
     # body: pengguna TV hanya boleh mengubah sesi berjalan yang sedang aktif.
-    return sesi_aktif(con, konteks["plant"], line), None
+    return sesi_aktif(con, konteks["plant"], "*"), None
 
 
 @app.route("/api/absensi/nama")

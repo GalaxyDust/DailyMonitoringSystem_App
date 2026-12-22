@@ -32,7 +32,7 @@ function formatTanggalWaktu(nilai) {
 
 export default function Attendance() {
   const { user } = useAuth()
-  const { plant, line, setLine, setShift, tanggal, shift, demo } = useDashboard()
+  const { plant, setShift, tanggal, shift, demo } = useDashboard()
   // Absensi terikat satu shift; gunakan shift berjalan saat filter masih '*'.
   const sekarang = new Date()
   const tanggalHariIni = tanggalLokal(sekarang)
@@ -40,9 +40,8 @@ export default function Attendance() {
   const shiftAwal = qrHariIni ? shiftBerjalan(sekarang) : '1'
   const shiftSesi = shift === '*' ? shiftAwal : shift
   const { data, loading, refreshing, error, reload } = useAsync(
-    () => api.absensi({ plant, line, tanggal, shift: shiftSesi }), [plant, line, tanggal, shiftSesi],
+    () => api.absensi({ plant, line: '*', tanggal, shift: shiftSesi }), [plant, tanggal, shiftSesi],
   )
-  const master = useAsync(() => api.masterLine({ plant }), [plant])
   const [busy, setBusy] = useState('')
   const [buka, setBuka] = useState(false)
   const [konfirmasiBuka, setKonfirmasiBuka] = useState(false)
@@ -70,7 +69,7 @@ export default function Attendance() {
     const nama = editNama.nama
     setBusy(nama); setAksiError(''); setSukses('')
     try {
-      await api.statusAbsensi({ plant, line, tanggal, shift: shiftSesi, nama, status: statusBaru })
+      await api.statusAbsensi({ plant, line: '*', tanggal, shift: shiftSesi, nama, status: statusBaru })
       setEditNama(null)
       setSukses(`${nama} diubah menjadi ${LABEL[statusBaru] || statusBaru}.`)
       reload()
@@ -80,7 +79,7 @@ export default function Attendance() {
   async function konfirmasi() {
     setBusy('konfirmasi'); setAksiError('')
     try {
-      await api.konfirmasi({ plant, line, tanggal, shift: shiftSesi })
+      await api.konfirmasi({ plant, line: '*', tanggal, shift: shiftSesi })
       setKonfirmasiBuka(false)
       setSukses('Kehadiran terkonfirmasi. Rotasi data divisi di TV kini terbuka.')
       reload()
@@ -91,7 +90,7 @@ export default function Attendance() {
     e.preventDefault()
     setBusy('buka'); setModalError('')
     try {
-      await api.bukaAbsensi({ plant, line, tanggal, shift: shiftSesi, alasan })
+      await api.bukaAbsensi({ plant, line: '*', tanggal, shift: shiftSesi, alasan })
       setBuka(false); setAlasan('')
       setSukses('Sesi absensi dibuka ulang. Alasan tersimpan pada audit trail.')
       reload()
@@ -102,7 +101,7 @@ export default function Attendance() {
     <PageHeader
       eyebrow="OPERASIONAL · ABSENSI"
       title="Absensi & Sesi"
-      description="Satu sesi = plant, line, tanggal, dan shift. Tandai pengecualian lalu konfirmasi."
+      description="Satu sesi factory = plant, tanggal, dan shift — semua lini. Tandai pengecualian lalu konfirmasi."
     />
   )
 
@@ -127,38 +126,6 @@ export default function Attendance() {
     )
   }
 
-  if (data.butuh_line || line === '*') {
-    return (
-      <>
-        <PageHeader
-          eyebrow="OPERASIONAL · ABSENSI"
-          title="Absensi & Sesi"
-          description="Satu sesi = plant, line, tanggal, dan shift. Pilih line terlebih dahulu."
-        />
-        <FilterBar onRefresh={reload} loading={loading || refreshing} sessionShift />
-        {demo && <DemoBanner />}
-        <Card className="ds-section ds-attendance-picker">
-          <EmptyState
-            title="Pilih satu line untuk membuka absensi"
-            message="Absensi, konfirmasi, dan QR terikat pada satu line. Tidak ada sesi absensi untuk gabungan semua line."
-          />
-          {master.error && (
-            <div className="ds-action-error" role="alert">
-              Daftar line gagal dimuat: {master.error}{' '}
-              <button type="button" onClick={() => master.reload()}>Coba lagi</button>
-            </div>
-          )}
-          <p className="ds-muted-note">Line yang dipilih menjadi filter global dan berlaku juga di halaman lain.</p>
-          <div className="ds-line-picker" aria-label="Pilih line absensi">
-            {(data.line_tersedia || master.data?.lines || []).map((nama) => (
-              <Button key={nama} variant="secondary" onClick={() => setLine(nama)}>{nama}</Button>
-            ))}
-          </div>
-        </Card>
-      </>
-    )
-  }
-
   const hitung = data.hitung
   const persen = data.total ? Math.round(((hitung.hadir || 0) / data.total) * 100) : 0
   const bolehBuka = ROLE_ADMIN.includes(user.role)
@@ -178,7 +145,7 @@ export default function Attendance() {
       <PageHeader
         eyebrow="OPERASIONAL · ABSENSI"
         title="Absensi & Sesi"
-        description="Satu sesi = plant, line, tanggal, dan shift. Tandai pengecualian lalu konfirmasi."
+        description="Satu sesi factory = plant, tanggal, dan shift — semua lini. Tandai pengecualian lalu konfirmasi."
         actions={data.dikonfirmasi
           ? <Badge tone="success"><CheckCircle2 size={14} /> Terkonfirmasi</Badge>
           : <Badge tone="warning"><LockKeyhole size={14} /> Sesi dibuka</Badge>}
@@ -190,7 +157,7 @@ export default function Attendance() {
       )}
       <div className="ds-scope-banner">
         <LockKeyhole size={16} />
-        <span><b>Sesi {line} · Factory {plant}</b> · absensi dan QR hanya berlaku untuk line, tanggal, dan shift ini.</span>
+        <span><b>Absensi factory {plant} · semua lini</b> · satu sesi dan satu QR untuk seluruh factory pada tanggal dan shift ini. Nama yang sama di beberapa lini digabung satu kali.</span>
       </div>
       {aksiError && <div className="ds-action-error" role="alert">{aksiError}</div>}
       {sukses && <div className="ds-inline-message" role="status">{sukses}</div>}
@@ -212,7 +179,7 @@ export default function Attendance() {
             <span className="ds-count-pill">{data.nama.length} orang</span>
           </div>
           {!data.nama.length && (
-            <EmptyState title="Belum ada pegawai pada sesi ini" message="Isi master pegawai untuk plant/line ini. Tidak ada nama dummy yang dibuat pada mode production." />
+            <EmptyState title="Belum ada pegawai pada sesi ini" message="Isi master pegawai untuk factory ini. Tidak ada nama dummy yang dibuat pada mode production." />
           )}
           <div className="ds-attendance-tools">
             <label className="ds-search ds-attendance-search">
@@ -275,7 +242,7 @@ export default function Attendance() {
             <h3>Informasi sesi</h3>
             <dl className="ds-info-list">
               <div><dt>Factory</dt><dd>{plant}</dd></div>
-              <div><dt>Line</dt><dd>{line === '*' ? 'Semua line' : line}</dd></div>
+              <div><dt>Line</dt><dd>Semua lini (factory)</dd></div>
               <div><dt>Tanggal</dt><dd>{tanggal}</dd></div>
               <div><dt>Shift</dt><dd>Shift {data.shift}</dd></div>
               <div><dt>Masa QR</dt><dd>{qrHariIni ? 'Hari ini · ganti besok' : 'Hanya tanggal sesi'}</dd></div>
@@ -287,15 +254,15 @@ export default function Attendance() {
           {qrBuka && (
             <Card className="ds-qr-card">
               <h3>QR absensi sesi ini</h3>
-              <p><b>{line} · {tanggal} · Shift {data.shift}</b> — QR berlaku hanya untuk sesi hari ini; besok dibuat sesi dan QR baru.</p>
-              <p>Pindai untuk mencatat nama dan bagian, lalu konfirmasi sesi pada line, tanggal, serta shift yang sama. QR terbuka sepanjang hari ini; besok diganti baru.</p>
-              <img className="ds-qr-image" src={`/qr/${data.sesi.token}.png`} alt={`QR absensi ${line} shift ${data.shift}`} />
+              <p><b>Semua lini · {tanggal} · Shift {data.shift}</b> — QR berlaku hanya untuk sesi hari ini; besok dibuat sesi dan QR baru.</p>
+              <p>Pindai untuk mencatat nama dan bagian, lalu konfirmasi sesi factory pada tanggal serta shift yang sama. QR terbuka sepanjang hari ini; besok diganti baru.</p>
+              <img className="ds-qr-image" src={`/qr/${data.sesi.token}.png`} alt={`QR absensi factory shift ${data.shift}`} />
               <span className="ds-qr-expiry">Berlaku sepanjang hari ini · ganti besok · token tidak membuka data plant lain</span>
               <div className="ds-copy-row">
                 <CopyButton value={`${window.location.origin}/s/${data.sesi.token}`} label="Salin tautan QR" />
                 <a className="ds-btn ds-btn-secondary" href={`/s/${data.sesi.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Buka QR</a>
               </div>
-              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?plant=${encodeURIComponent(plant)}&line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Tampilkan di TV</a>
+              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?plant=${encodeURIComponent(plant)}&tanggal=${encodeURIComponent(tanggal)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Tampilkan di TV</a>
             </Card>
           )}
           {data.sesi?.token && qrHariIni && !qrBuka && (
@@ -310,7 +277,7 @@ export default function Attendance() {
             <Card className="ds-qr-card">
               <h3>QR historis tidak aktif</h3>
               <p>QR hanya dibuat dan berlaku untuk tanggal sesi hari ini. Tanggal <b>{tanggal}</b> tidak dapat memakai QR lama; pilih tanggal hari ini untuk membuka sesi baru.</p>
-              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?plant=${encodeURIComponent(plant)}&line=${encodeURIComponent(line)}&tanggal=${encodeURIComponent(tanggalHariIni)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Buka TV hari ini</a>
+              <a className="ds-btn ds-btn-secondary ds-full" href={`/tv?plant=${encodeURIComponent(plant)}&tanggal=${encodeURIComponent(tanggalHariIni)}&shift=${encodeURIComponent(shiftSesi)}`} target="_blank" rel="noreferrer"><Monitor size={15} /> Buka TV hari ini</a>
             </Card>
           )}
         </div>
@@ -333,7 +300,7 @@ export default function Attendance() {
               <div>
                 <strong>{editNama.nama}</strong>
                 <span>{editNama.bagian || 'BAGIAN BELUM DIISI'}</span>
-                <small>{line} · Shift {data.shift} · {tanggal}</small>
+                <small>Semua lini · Shift {data.shift} · {tanggal}</small>
               </div>
             </div>
 
@@ -364,7 +331,7 @@ export default function Attendance() {
             <p className="ds-status-hint">
               {statusBaru === editNama.status
                 ? 'Pilih status lain untuk mengaktifkan tombol simpan.'
-                : `Perubahan hanya untuk ${editNama.nama} pada sesi ${line} shift ${data.shift}. Setelah disimpan, status dapat diubah lagi selama sesi belum dikonfirmasi.`}
+                : `Perubahan hanya untuk ${editNama.nama} pada sesi factory shift ${data.shift}. Setelah disimpan, status dapat diubah lagi selama sesi belum dikonfirmasi.`}
             </p>
           </div>
         </Modal>
