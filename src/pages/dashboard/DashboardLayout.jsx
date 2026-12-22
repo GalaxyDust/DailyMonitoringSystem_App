@@ -152,7 +152,7 @@ function Shell() {
                   {items.map(({ to, label, icon: Icon, end }) => (
                     <NavLink key={to} to={to} end={end} onClick={() => setTerbuka(false)}
                       className={({ isActive }) => `ds-nav-item${isActive ? ' active' : ''}`}>
-                      <Icon size={18} /><span>{label}</span>
+                      <span className="ds-nav-icon"><Icon size={18} /></span><span>{label}</span>
                     </NavLink>
                   ))}
                 </nav>

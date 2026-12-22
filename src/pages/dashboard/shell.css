@@ -334,3 +334,58 @@
   cursor: pointer;
 }
 .ds-shell .ds-logout-icon:hover { color: #fff; background: rgba(255, 255, 255, .07); }
+
+/* Tahap 16 — tampilan clean: menu jelas (ubin ikon, aktif tegas, grup terpisah). */
+.ds-shell .ds-side-brand span { font-size: 11px; }
+.ds-shell .ds-nav-group:not(:first-child) {
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  margin-top: 10px;
+}
+.ds-shell .ds-nav-item { padding: 6px 10px; gap: 10px; }
+.ds-shell .ds-nav-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .05);
+  transition: background .16s ease;
+}
+.ds-shell .ds-nav-item:hover .ds-nav-icon { background: rgba(255, 255, 255, .11); }
+.ds-shell .ds-nav-item.active {
+  font-weight: 600;
+  background: linear-gradient(90deg, rgba(46, 134, 140, .38), rgba(46, 134, 140, .12));
+  border-color: rgba(112, 200, 195, .3);
+}
+.ds-shell .ds-nav-item.active .ds-nav-icon {
+  background: #2e868c;
+  box-shadow: 0 4px 10px rgba(46, 134, 140, .35);
+}
+.ds-shell .ds-nav-item.active .ds-nav-icon svg { color: #fff; }
+.ds-shell .ds-tv-link {
+  background: rgba(46, 134, 140, .16);
+  border-color: rgba(112, 200, 195, .28);
+  font-weight: 600;
+}
+.ds-shell .ds-tv-link:hover { background: rgba(46, 134, 140, .26); }
+.ds-shell .ds-logout-icon:hover {
+  color: #ffb4b4;
+  border-color: rgba(255, 120, 120, .35);
+  background: rgba(255, 90, 90, .08);
+}
+.ds-shell .ds-breadcrumb { min-width: 0; }
+.ds-shell .ds-breadcrumb b {
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ds-shell .ds-menu-btn { width: 44px; height: 44px; }
+
+/* Bilah navigasi bawah mobile: label terbaca, keadaan aktif tegas. */
+@media (max-width: 760px) {
+  .ds-shell .ds-mobile-nav-item { font-size: 11px; gap: 2px; }
+  .ds-shell .ds-mobile-nav-item.active { font-weight: 800; }
+}
