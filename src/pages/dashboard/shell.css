@@ -35,12 +35,10 @@
 }
 
 /* Teks kecil shell & filter dinaikkan ke ukuran baca minimum. */
-.ds-shell .ds-role-chip,
-.ds-shell .ds-secure-chip { font-size: 12px; }
+.ds-shell .ds-role-chip { font-size: 12px; }
 .ds-shell .ds-breadcrumb,
 .ds-shell .ds-breadcrumb b { font-size: 12px; }
 .ds-shell .ds-user span { font-size: 12px; }
-.ds-shell .ds-logout { font-size: 12px; }
 .ds-shell .ds-filters label > span { font-size: 12px; }
 .ds-shell .ds-sync-pop-head small,
 .ds-shell .ds-sync-pop-grid small,
@@ -312,3 +310,27 @@
   .ds-audit-tools select { font-size: 16px; }
 }
 
+
+/* Tahap 15 — menu dashboard: satu skala teks & hierarki bersih. */
+.ds-shell .ds-side-label { font-size: 11px; letter-spacing: .14em; padding: 16px 20px 7px; }
+.ds-shell .ds-nav-group:first-child { margin-top: 0; }
+.ds-shell .ds-nav-item { min-height: 44px; font-size: 13px; }
+.ds-shell .ds-side-plant small,
+.ds-shell .ds-side-plant div > span { font-size: 11px; }
+.ds-shell .ds-tv-link { font-size: 12px; }
+.ds-shell .ds-user b { font-size: 13px; }
+.ds-shell .ds-user span { font-size: 11px; }
+.ds-shell .ds-logout-icon {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 9px;
+  background: transparent;
+  color: #b8c5d9;
+  cursor: pointer;
+}
+.ds-shell .ds-logout-icon:hover { color: #fff; background: rgba(255, 255, 255, .07); }

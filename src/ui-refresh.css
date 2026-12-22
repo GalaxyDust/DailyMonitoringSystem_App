@@ -134,8 +134,6 @@ select:focus-visible, textarea:focus-visible {
 .ds-avatar { width: 36px; height: 36px; background: linear-gradient(145deg, #368e91, #246268); border: 1px solid rgba(255, 255, 255, .16); }
 .ds-user b { font-size: 11px; }
 .ds-user span { color: #8fa2c0; font-size: 9px; }
-.ds-logout { min-height: 37px; color: #b8c5d9; border-color: rgba(255, 255, 255, .1); font-size: 10px; }
-.ds-logout:hover { color: #fff; background: rgba(255, 255, 255, .055); }
 .ds-main { margin-left: 264px; }
 
 .ds-topbar {
@@ -151,7 +149,6 @@ select:focus-visible, textarea:focus-visible {
 .ds-breadcrumb svg { color: #b0bac7; }
 .ds-breadcrumb b { color: var(--ui-navy); font-size: 12px; }
 .ds-topbar-right { gap: 8px; }
-.ds-secure-chip { display: inline-flex; align-items: center; gap: 6px; margin-right: 5px; color: var(--ui-success); font-size: 10px; font-weight: 600; }
 .ds-role-chip { padding: 6px 10px; color: #294362; background: #edf2f7; border: 1px solid #e0e7ef; border-radius: 7px; font-size: 9px; letter-spacing: .03em; }
 
 /* ── Chip status sinkronisasi (dashboard ↔ TV) ─────────────────────────── */
@@ -602,7 +599,6 @@ button.ds-person:not(:disabled):hover { transform: translateY(-1px); border-colo
 @media (max-width: 1250px) {
   .ds-kpi-grid { grid-template-columns: repeat(3, 1fr); }
   .ds-kpi-grid.ds-kpi-4 { grid-template-columns: repeat(4, 1fr); }
-  .ds-secure-chip { display: none; }
 }
 
 @media (max-width: 1100px) {

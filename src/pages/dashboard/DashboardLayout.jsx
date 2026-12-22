@@ -19,14 +19,14 @@ const MENU = [
       { to: '/dashboard', label: 'Ringkasan', icon: LayoutDashboard, end: true },
       { to: '/dashboard/absensi', label: 'Absensi & Sesi', icon: Users },
       { to: '/dashboard/kasus', label: 'Data Kasus', icon: ClipboardCheck },
-      { to: '/dashboard/upload', label: 'Upload Data', icon: Upload },
+      { to: '/dashboard/kpi', label: 'KPI Harian', icon: Gauge },
     ],
   },
   {
-    label: 'Analisis',
+    label: 'Operasional',
     items: [
-      { to: '/dashboard/kpi', label: 'KPI Harian', icon: Gauge },
       { to: '/dashboard/lini', label: 'Lini Produksi', icon: Factory },
+      { to: '/dashboard/upload', label: 'Upload Data', icon: Upload },
       { to: '/dashboard/sinkronisasi', label: 'Sinkronisasi Excel', icon: RefreshCw },
     ],
   },
@@ -167,9 +167,9 @@ function Shell() {
           </a>
           <div className="ds-user">
             <span className="ds-avatar">{user.label.slice(0, 2).toUpperCase()}</span>
-            <div><b>{user.label}</b><span>{labelPeran} · {user.plant}</span></div>
+            <div><b>{user.label}</b><span>{labelPeran}</span></div>
+            <button className="ds-logout-icon" onClick={keluar} aria-label="Keluar dari dashboard" title="Keluar dari dashboard"><LogOut size={17} /></button>
           </div>
-          <button className="ds-logout" onClick={keluar}><LogOut size={16} /> Keluar dari dashboard</button>
         </div>
       </aside>
 
@@ -190,7 +190,6 @@ function Shell() {
           </nav>
           <div className="ds-topbar-right">
             <SyncStatusChip />
-            <span className="ds-secure-chip"><ShieldCheck size={14} /> Sesi terproteksi</span>
             <span className="ds-role-chip">{labelPeran} · {user.plant}</span>
           </div>
         </header>

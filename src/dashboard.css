@@ -728,20 +728,6 @@ body{
 .ds-user span{
   font-size:10px;
   color:#93a3c4}
-.ds-logout{
-  width:100%;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  gap:8px;
-  border:1px solid rgba(255,255,255,.12);
-  background:transparent;
-  color:#d3daea;
-  border-radius:8px;
-  padding:9px;
-  font-size:12px}
-.ds-logout:hover{
-  background:rgba(255,255,255,.06)}
 .ds-main{
   margin-left:248px;
   min-height:100vh}
@@ -2217,7 +2203,7 @@ body{
   background:rgba(255,255,255,.12)}
 .ds-btn:focus-visible,.ds-nav-item:focus-visible,.ds-link:focus-visible,.ds-refresh:focus-visible,
 .ds-row-actions button:focus-visible,.ds-pagination button:focus-visible,.ds-side-close:focus-visible,
-.ds-menu-btn:focus-visible,.ds-logout:focus-visible,.ds-dropzone:focus-within{
+.ds-menu-btn:focus-visible,.ds-logout-icon:focus-visible,.ds-dropzone:focus-within{
   outline:3px solid rgba(46,134,140,.35);
   outline-offset:2px}
 .ds-btn-primary{
