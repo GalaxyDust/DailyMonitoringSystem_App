@@ -237,9 +237,10 @@ def _sesi(con, plant, line, tanggal, shift="1"):
     ).fetchone()
     if row:
         sesi = dict(row)
-        # Batas QR mengikuti jadwal DMS shift (bukan TTL 12 jam versi lama).
+        # QR berlaku sepanjang hari tanggal sesi (lihat tv_auth.batas_qr);
+        # baris lama yang expiry-nya masih jam shift lama dinormalkan.
         batas = tv_auth.expiry_qr(_tanggal(tanggal), shift)
-        if not sesi.get("qr_expires_at") or sesi["qr_expires_at"] > batas:
+        if sesi.get("qr_expires_at") != batas:
             con.execute("UPDATE sesi SET qr_expires_at=? WHERE sesi_id=?",
                         (batas, sesi["sesi_id"]))
             con.commit()

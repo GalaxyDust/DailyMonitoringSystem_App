@@ -64,7 +64,7 @@ export function tanggalLokal(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-// Shift awal halaman absensi; batas QR tetap ditentukan server.
+// Shift awal halaman absensi; masa QR mengikuti tanggal sesi di server.
 export function shiftBerjalan(date = new Date()) {
   const jam = date.getHours() + date.getMinutes() / 60
   if (jam >= 6 && jam < 14) return '1'

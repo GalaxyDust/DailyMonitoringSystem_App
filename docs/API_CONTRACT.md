@@ -177,7 +177,7 @@ tanggal tampil ≠ hari ini.
     "status": "DIBUKA",
     "token": "AbCdEfGh12",
     "dibuka_pada": "2026-11-24 06:00:01",
-    "qr_expires_at": "2026-11-24 10:00:00",
+    "qr_expires_at": "2026-11-24 23:59:59",
     "dikonfirmasi_pada": null
   },
   "absensi": {

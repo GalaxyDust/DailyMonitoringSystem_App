@@ -336,7 +336,7 @@ https://<host>/s/<token>
 
 #### 5.1.4 Bila token tidak dikenal / kedaluwarsa (HTTP 404 / 410)
 
-Halaman menampilkan **"Sesi tidak berlaku"** untuk token tidak dikenal (404) dan **"QR kedaluwarsa"** untuk token yang sudah lewat batas (410). Batas QR mengikuti jadwal DMS shift, bukan TTL 12 jam: Shift 1 `10:00`, Shift 2 `18:00`, Shift 3 `02:00` (dapat dioverride lewat `DMS_QR_BATAS_SHIFT_1/2/3`, format `HH:MM`). Token juga hanya berlaku pada tanggal sesi hari ini. Halaman sengaja tidak menampilkan form kosong.
+Halaman menampilkan **"Sesi tidak berlaku"** untuk token tidak dikenal (404) dan **"QR kedaluwarsa"** untuk token yang sudah lewat batas (410). QR berlaku sepanjang hari tanggal sesi sampai `23:59:59` untuk semua shift — tidak ada jam tutup per shift (env `DMS_QR_BATAS_SHIFT_*` lama tidak lagi dipakai). Token hanya berlaku pada tanggal sesi hari ini; keesokan hari dibuat sesi dan token baru, jadi QR selalu berganti tiap hari. Halaman sengaja tidak menampilkan form kosong.
 
 #### 5.1.5 Alur QR (sequence)
 

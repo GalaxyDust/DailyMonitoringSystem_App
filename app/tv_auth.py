@@ -2,7 +2,7 @@
 
 TV adalah perangkat bersama di lantai produksi, jadi identitasnya berasal dari
 token yang terikat ke plant — bukan dari parameter ?plant= pada URL. QR hanya
-membawa token sesi dengan masa berlaku; token itu tidak dapat dipakai untuk
+membawa token sesi yang berlaku sepanjang hari tanggal sesinya; token itu tidak dapat dipakai untuk
 membaca state TV atau sesi lain.
 """
 from __future__ import annotations
@@ -22,10 +22,10 @@ logger = logging.getLogger(__name__)
 
 TV_COOKIE = "dms_tv"
 
-# Batas QR mengikuti jadwal DMS per shift. Nilai dapat dioverride lewat
-# environment, misalnya DMS_QR_BATAS_SHIFT_1=10:00. Shift 3 memakai dini hari
-# pada tanggal sesi yang sama; aplikasi membuat sesi baru setelah tengah malam.
-JADWAL_QR_DEFAULT = {"1": "10:00", "2": "18:00", "3": "02:00"}
+# QR berlaku sepanjang hari tanggal sesi (berakhir 23:59:59) untuk semua
+# shift — tidak ada jam tutup per shift. Besok dibuat sesi dan token baru,
+# jadi QR selalu berganti tiap hari. Kolom qr_expires_at menyimpan akhir
+# hari tanggal sesi tersebut; env DMS_QR_BATAS_SHIFT_* lama tidak dipakai.
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tv_kredensial (
@@ -262,26 +262,17 @@ def line_valid(con, plant: str, line: str) -> bool:
     ).fetchone() is not None
 
 
-def _jam_batas(shift: str) -> tuple[int, int]:
-    shift = str(shift or "1")
-    teks = os.environ.get(f"DMS_QR_BATAS_SHIFT_{shift}") or JADWAL_QR_DEFAULT.get(shift, "10:00")
-    try:
-        jam, menit = [int(x) for x in teks.strip().split(":", 1)]
-        if 0 <= jam <= 23 and 0 <= menit <= 59:
-            return jam, menit
-    except (TypeError, ValueError):
-        pass
-    return 10, 0
+def batas_qr(tanggal: str | None, shift: str | None = None) -> dt.datetime:
+    """Akhir hari tanggal sesi — QR terbuka sepanjang hari itu, semua shift.
 
-
-def batas_qr(tanggal: str | None, shift: str | None) -> dt.datetime:
-    """Batas QR pada tanggal sesi, mengikuti jam DMS shift terkait."""
+    Parameter shift dipertahankan agar pemanggil lama tetap kompatibel,
+    tetapi tidak lagi menentukan jam tutup.
+    """
     try:
         hari = dt.date.fromisoformat(str(tanggal))
     except (TypeError, ValueError):
         hari = dt.date.today()
-    jam, menit = _jam_batas(str(shift or "1"))
-    return dt.datetime.combine(hari, dt.time(jam, menit))
+    return dt.datetime.combine(hari, dt.time(23, 59, 59))
 
 
 def expiry_qr(tanggal: str | None = None, shift: str | None = "1") -> str:
@@ -291,37 +282,42 @@ def expiry_qr(tanggal: str | None = None, shift: str | None = "1") -> str:
     )
 
 
-def qr_masih_buka(tanggal: str | None, shift: str | None, sekarang=None) -> bool:
+def qr_masih_buka(tanggal: str | None, shift: str | None = None, sekarang=None) -> bool:
+    """QR hanya "masih buka" pada tanggal sesinya sendiri (hari ini)."""
     sekarang = sekarang or dt.datetime.now()
-    return sekarang < batas_qr(tanggal, shift)
+    try:
+        hari = dt.date.fromisoformat(str(tanggal))
+    except (TypeError, ValueError):
+        hari = sekarang.date()
+    return sekarang.date() == hari
 
 
 def qr_aktif(sesi, sekarang=None) -> bool:
-    """Apakah sesi masih boleh memakai QR pada hari dan jam DMS-nya."""
+    """QR sesi aktif hanya pada tanggal sesinya sendiri (hari ini).
+
+    Tidak ada jam tutup per shift: QR terbuka sejak sesi dibuat sampai
+    akhir hari tanggal sesi, lalu diganti sesi/token baru keesokan hari.
+    Isi kolom qr_expires_at (akhir hari itu) tidak menutup QR di tengah
+    hari — kolom tersebut hanya catatan batas akhir hari.
+    """
     if not sesi:
         return False
     sekarang = sekarang or dt.datetime.now()
-    if str(sesi.get("tanggal") or "") != sekarang.date().isoformat():
-        return False
     if not qr_masih_buka(sesi.get("tanggal"), sesi.get("shift"), sekarang):
         return False
     if sesi.get("qr_revoked_at"):
         return False
-    if (not sesi.get("qr_expires_at")
-            or sesi["qr_expires_at"] < sekarang.strftime("%Y-%m-%d %H:%M:%S")):
-        return False
-    # Jam DMS di atas tetap menjadi batas mutlak. Kolom qr_expires_at hanya
-    # menyimpan batas efektif untuk tampilan dan rotasi token.
     return True
 
 
 def cari_qr(con, token: str | None):
     """Kembalikan (sesi, status): ok | tidak_ditemukan | kedaluwarsa.
 
-    QR adalah capability untuk satu sesi pada satu hari. Selain masa berlaku
-    jam, tanggal sesi harus sama dengan tanggal server hari ini. Dengan begitu
-    QR kemarin tidak dapat dipakai lagi besok meskipun tokennya masih tersimpan
-    di riwayat perangkat atau screenshot.
+    QR adalah capability untuk satu sesi pada satu hari: berlaku sepanjang
+    hari tanggal sesi, tanpa jam tutup per shift. Tanggal sesi harus sama
+    dengan tanggal server hari ini; besok dibuat sesi dan token baru.
+    Dengan begitu QR kemarin tidak dapat dipakai lagi besok meskipun
+    tokennya masih tersimpan di riwayat perangkat atau screenshot.
     """
     token = (token or "").strip()
     if not token:

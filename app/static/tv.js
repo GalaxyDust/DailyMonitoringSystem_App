@@ -414,10 +414,9 @@ function pageAbsensi() {
   right.appendChild(el('div', 'hd', qrBuka ? 'SATU PINTU · QR SESI' : 'QR DITUTUP'));
   const inside = el('div', 'in');
   if (!qrBuka) {
-    const batas = S.sesi.qr_expires_at ? S.sesi.qr_expires_at.slice(11, 16) : 'jadwal shift';
-    inside.appendChild(el('div', 'u', sesiHariIni ? `QR absensi ditutup pukul ${batas}` : 'QR hanya berlaku pada tanggal sesi'));
+    inside.appendChild(el('div', 'u', sesiHariIni ? 'QR absensi belum aktif' : 'QR hanya berlaku pada tanggal sesi'));
     inside.appendChild(el('div', 'v', sesiHariIni
-      ? 'Kehadiran setelah batas QR dikoreksi lewat dashboard Admin/PDCA atau TL pada menu Absensi & Sesi.'
+      ? 'Kehadiran dicatat lewat dashboard Admin/PDCA atau TL pada menu Absensi & Sesi.'
       : `Anda sedang melihat ${tglID(S.sesi.tanggal)}. Kembali ke tanggal hari ini (${tglID(S.hari_ini)}) untuk menampilkan QR baru.`));
     right.appendChild(inside);
     w.appendChild(right);
@@ -426,8 +425,7 @@ function pageAbsensi() {
   const img = el('img'); img.src = `/qr/${S.sesi.token}.png`; img.alt = 'QR sesi DMS';
   inside.appendChild(img);
   inside.appendChild(el('div', 'u', 'Pindai untuk absen & masuk DMS'));
-  const exp = S.sesi.qr_expires_at ? ` · QR s.d. ${S.sesi.qr_expires_at.slice(11, 16)}` : '';
-  inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${S.label_line || S.line}${exp}`));
+  inside.appendChild(el('div', 'v', `berlaku Shift ${S.sesi.shift} · ${S.label_line || S.line} · ganti tiap hari`));
   const steps = el('div', 'steps');
   [['1', 'Absensi', S.absensi.dikonfirmasi ? 'SELESAI' : 'AKTIF · wajib dulu', true],
    ['2', 'Data divisi', S.absensi.dikonfirmasi ? 'TERBUKA' : 'terkunci', S.absensi.dikonfirmasi],

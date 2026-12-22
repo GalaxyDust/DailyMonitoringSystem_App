@@ -62,7 +62,7 @@ code{overflow-wrap:anywhere}
 <section class="card hero">
   <span class="badge">QR ABSENSI · BERLAKU HARI INI</span>
   <h1>DMS · {{ sesi.plant }} · {{ 'Semua line' if sesi.line == '*' else sesi.line }}</h1>
-  <div class="sub">{{ sesi.tanggal }} · Shift {{ sesi.shift }} · status sesi <b>{{ sesi.status }}</b>{% if sesi.qr_expires_at %} · QR s.d. <b>{{ sesi.qr_expires_at[11:16] }}</b>{% endif %}</div>
+  <div class="sub">{{ sesi.tanggal }} · Shift {{ sesi.shift }} · status sesi <b>{{ sesi.status }}</b> · QR berlaku sepanjang hari ini</div>
   <div class="counts">
     <div><span>Total</span><strong>{{ total }}</strong></div>
     <div><span>Hadir</span><strong>{{ hitung.get('hadir', 0) }}</strong></div>
@@ -259,7 +259,7 @@ if (ok && !ok.disabled) ok.onclick = async () => {
 {% else %}
 <div class="card">
   <h1>{{ 'QR kedaluwarsa' if kedaluwarsa else 'Sesi tidak berlaku' }}</h1>
-  <div class="sub">Token <code>{{ token }}</code> {{ 'sudah melewati masa berlaku atau bukan untuk tanggal hari ini' if kedaluwarsa else 'tidak dikenal' }}. Minta QR terbaru di TV — halaman ini sengaja tidak menampilkan form kosong.</div>
+  <div class="sub">Token <code>{{ token }}</code> {{ 'bukan untuk tanggal hari ini — QR diganti setiap hari' if kedaluwarsa else 'tidak dikenal' }}. Minta QR terbaru di TV — halaman ini sengaja tidak menampilkan form kosong.</div>
 </div>
 {% endif %}
 </body>

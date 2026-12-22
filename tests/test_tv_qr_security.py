@@ -13,9 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 os.environ.setdefault("DMS_DEMO", "1")
 os.environ.setdefault("DMS_SECRET_KEY", "test-tv-qr-security")
-# Tes berjalan kapan saja; jangan biarin jadwal QR produksi menutup sesi tes.
-for _shift in ("1", "2", "3"):
-    os.environ.setdefault(f"DMS_QR_BATAS_SHIFT_{_shift}", "23:59")
+# QR berlaku sepanjang hari tanggal sesi (tanpa jam tutup per shift),
+# jadi tes aman dijalankan kapan pun.
 
 import dms_core as core  # noqa: E402
 
@@ -332,34 +331,51 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertIn("/api/absensi/nama", html)
         self.assertNotIn("DHANI", html)  # daftar lengkap tidak dikirim ke halaman publik
 
-    def test_04e_qr_tutup_setelah_jadwal_shift(self):
+    def test_04e_qr_tetap_buka_sepanjang_hari(self):
+        # Env batas lama (00:00) diabaikan: QR terbuka sepanjang hari sesi.
         from unittest.mock import patch
         with patch.dict(os.environ, {"DMS_QR_BATAS_SHIFT_1": "00:00"}):
             state = self._state("tv-ep-123").get_json()
             token = state["sesi"]["token"]
-            self.assertFalse(state["qr_aktif"])
-            self.assertEqual(self.client.get(f"/s/{token}").status_code, 410)
+            self.assertTrue(state["qr_aktif"])
+            self.assertEqual(state["sesi"]["qr_expires_at"][11:], "23:59:59")
+            self.assertEqual(self.client.get(f"/s/{token}").status_code, 200)
             self.assertEqual(self.client.get(
                 f"/api/absensi/nama?token={token}&q=dh"
-            ).status_code, 410)
-            resp = self.client.post("/api/absensi", json={
-                "token": token, "nama": "DHANI", "bagian": "PRODUKSI", "status": "hadir",
-            })
-            self.assertEqual(resp.status_code, 410)
+            ).status_code, 200)
 
-    def test_04f_batas_qr_mengikuti_shift(self):
+    def test_04f_batas_qr_akhir_hari_semua_shift(self):
         from unittest.mock import patch
         with patch.dict(os.environ, {
             "DMS_QR_BATAS_SHIFT_1": "10:00",
             "DMS_QR_BATAS_SHIFT_2": "18:30",
         }):
-            self.assertEqual(tv_auth.expiry_qr("2026-12-09", "1"), "2026-12-09 10:00:00")
-            self.assertEqual(tv_auth.expiry_qr("2026-12-09", "2"), "2026-12-09 18:30:00")
+            # Env lama diabaikan: semua shift berakhir 23:59:59 tanggal sesi.
+            for shift in ("1", "2", "3"):
+                self.assertEqual(
+                    tv_auth.expiry_qr("2026-12-09", shift), "2026-12-09 23:59:59"
+                )
+
+    def test_04g_qr_aktif_sampai_akhir_hari(self):
+        # Expiry kolom lama (10:00) tidak menutup QR pada hari yang sama.
+        sesi = {
+            "tanggal": "2026-12-09", "shift": "1",
+            "qr_expires_at": "2026-12-09 10:00:00", "qr_revoked_at": None,
+        }
+        self.assertTrue(tv_auth.qr_aktif(sesi, dt.datetime(2026, 12, 9, 15, 0)))
+        self.assertTrue(tv_auth.qr_aktif(sesi, dt.datetime(2026, 12, 9, 23, 59)))
+        self.assertFalse(tv_auth.qr_aktif(sesi, dt.datetime(2026, 12, 10, 0, 0)))
 
     def test_05_qr_kedaluwarsa_ditolak(self):
         token = self._state("tv-ep-123").get_json()["sesi"]["token"]
         con = core.connect()
+        # Isi kolom expiry berjam lama tidak lagi menutup QR di tengah hari:
+        # QR tanggal hari ini tetap terbuka sampai akhir hari.
         con.execute("UPDATE sesi SET qr_expires_at='2000-01-01 00:00:00' WHERE token=?", (token,))
+        con.commit()
+        self.assertEqual(self.client.get(f"/s/{token}").status_code, 200)
+        # Kedaluwarsa kini berarti tanggal sesi bukan lagi hari ini (QR kemarin).
+        con.execute("UPDATE sesi SET tanggal='2000-01-01' WHERE token=?", (token,))
         con.commit()
         con.close()
         resp = self.client.post("/api/absensi", json={

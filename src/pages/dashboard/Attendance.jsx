@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Check, CheckCircle2, ExternalLink, LockKeyhole, Monitor, RotateCcw, Search, Users } from 'lucide-react'
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
@@ -30,18 +30,6 @@ function formatTanggalWaktu(nilai) {
   return waktu ? `${tglFmt} · ${waktu.slice(0, 5)} WIB` : tglFmt
 }
 
-function hitungSisa(batasTeks, sekarang) {
-  if (!batasTeks) return ''
-  const batas = new Date(String(batasTeks).replace(' ', 'T'))
-  if (Number.isNaN(batas.getTime())) return ''
-  const sisa = batas - sekarang
-  if (sisa <= 0) return 'kedaluwarsa'
-  const menit = Math.floor(sisa / 60000)
-  if (menit >= 60) return `sisa ${Math.floor(menit / 60)}j ${menit % 60}m`
-  if (menit >= 1) return `sisa ${menit}m`
-  return 'sisa <1m'
-}
-
 export default function Attendance() {
   const { user } = useAuth()
   const { plant, line, setLine, setShift, tanggal, shift, demo } = useDashboard()
@@ -66,31 +54,9 @@ export default function Attendance() {
   const [statusBaru, setStatusBaru] = useState('hadir')
   const [cari, setCari] = useState('')
   const [filterStatus, setFilterStatus] = useState('semua')
-  const [sekarangTick, setSekarangTick] = useState(() => new Date())
-  const qrSudahDimuatUlang = useRef('')
-
   useEffect(() => {
     if (qrHariIni && shift === '*') setShift(shiftAwal)
   }, [qrHariIni, shift, shiftAwal, setShift])
-
-  // Jam berjalan untuk sisa waktu QR; dimuat ulang sekali saat QR kedaluwarsa
-  // agar kartu berubah ke keadaan "QR ditutup" tanpa menunggu polling data.
-  useEffect(() => {
-    const t = setInterval(() => setSekarangTick(new Date()), 20000)
-    return () => clearInterval(t)
-  }, [])
-
-  const tokenQr = data?.sesi?.token || ''
-  const kedaluwarsaQr = data?.sesi?.qr_expires_at || ''
-  useEffect(() => {
-    if (!qrHariIni || !tokenQr || !kedaluwarsaQr) return
-    const batas = new Date(kedaluwarsaQr.replace(' ', 'T'))
-    if (Number.isNaN(batas.getTime()) || sekarangTick < batas) return
-    const kunci = `${tokenQr}|${kedaluwarsaQr}`
-    if (qrSudahDimuatUlang.current === kunci) return
-    qrSudahDimuatUlang.current = kunci
-    reload()
-  }, [qrHariIni, tokenQr, kedaluwarsaQr, sekarangTick, reload])
 
   function bukaEditor(orang) {
     if (data.dikonfirmasi || busy) return
@@ -197,8 +163,6 @@ export default function Attendance() {
   const persen = data.total ? Math.round(((hitung.hadir || 0) / data.total) * 100) : 0
   const bolehBuka = ROLE_ADMIN.includes(user.role)
   const qrBuka = Boolean(data.sesi?.token && qrHariIni && data.qr_aktif !== false)
-  const batasQr = data.sesi?.qr_expires_at ? data.sesi.qr_expires_at.slice(11, 16) : '—'
-  const sisaQr = qrBuka ? hitungSisa(data.sesi?.qr_expires_at, sekarangTick) : ''
   const kunciKata = cari.trim().toLowerCase()
   const namaTampil = data.nama.filter((n) => {
     const cocokCari = !kunciKata || `${n.nama} ${n.bagian || ''}`.toLowerCase().includes(kunciKata)
@@ -314,7 +278,7 @@ export default function Attendance() {
               <div><dt>Line</dt><dd>{line === '*' ? 'Semua line' : line}</dd></div>
               <div><dt>Tanggal</dt><dd>{tanggal}</dd></div>
               <div><dt>Shift</dt><dd>Shift {data.shift}</dd></div>
-              <div><dt>Batas QR</dt><dd>{qrHariIni ? `${batasQr} WIB` : 'Hanya hari ini'}</dd></div>
+              <div><dt>Masa QR</dt><dd>{qrHariIni ? 'Hari ini · ganti besok' : 'Hanya tanggal sesi'}</dd></div>
               <div><dt>Status</dt><dd>{data.sesi?.status || '—'}</dd></div>
               <div><dt>Dikonfirmasi</dt><dd>{formatTanggalWaktu(data.sesi?.dikonfirmasi_pada)}</dd></div>
             </dl>
@@ -324,9 +288,9 @@ export default function Attendance() {
             <Card className="ds-qr-card">
               <h3>QR absensi sesi ini</h3>
               <p><b>{line} · {tanggal} · Shift {data.shift}</b> — QR berlaku hanya untuk sesi hari ini; besok dibuat sesi dan QR baru.</p>
-              <p>Pindai untuk mencatat nama dan bagian, lalu konfirmasi sesi pada line, tanggal, serta shift yang sama. QR ditutup otomatis sesuai jadwal DMS shift ini.</p>
+              <p>Pindai untuk mencatat nama dan bagian, lalu konfirmasi sesi pada line, tanggal, serta shift yang sama. QR terbuka sepanjang hari ini; besok diganti baru.</p>
               <img className="ds-qr-image" src={`/qr/${data.sesi.token}.png`} alt={`QR absensi ${line} shift ${data.shift}`} />
-              <span className="ds-qr-expiry">Berlaku sampai <b>{batasQr} WIB</b>{sisaQr ? <> · <b>{sisaQr}</b></> : ''} · token tidak membuka data plant lain</span>
+              <span className="ds-qr-expiry">Berlaku sepanjang hari ini · ganti besok · token tidak membuka data plant lain</span>
               <div className="ds-copy-row">
                 <CopyButton value={`${window.location.origin}/s/${data.sesi.token}`} label="Salin tautan QR" />
                 <a className="ds-btn ds-btn-secondary" href={`/s/${data.sesi.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Buka QR</a>
@@ -336,9 +300,9 @@ export default function Attendance() {
           )}
           {data.sesi?.token && qrHariIni && !qrBuka && (
             <Card className="ds-qr-card ds-qr-closed">
-              <Badge tone="warning"><LockKeyhole size={13} /> QR ditutup</Badge>
-              <h3>QR absensi sudah kedaluwarsa</h3>
-              <p>Batas QR shift ini pukul <b>{batasQr} WIB</b>. Koreksi kehadiran setelah batas tersebut dilakukan lewat daftar nama di halaman ini, bukan lewat QR.</p>
+              <Badge tone="warning"><LockKeyhole size={13} /> QR belum aktif</Badge>
+              <h3>QR absensi belum aktif</h3>
+              <p>QR sesi ini sedang tidak aktif. Kehadiran dicatat lewat daftar nama di halaman ini.</p>
               <Button variant="secondary" className="ds-full" onClick={reload} disabled={loading}>{loading ? 'Memuat…' : 'Muat ulang status'}</Button>
             </Card>
           )}
