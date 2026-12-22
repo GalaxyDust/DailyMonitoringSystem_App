@@ -3,7 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import RequireAuth from './components/RequireAuth'
 import RequireGuest from './components/RequireGuest'
-import { ROLE_ADMIN } from './constants'
+import { ROLE_ADMIN, ROLES } from './constants'
 import DashboardLayout from './pages/dashboard/DashboardLayout'
 
 const Landing = lazy(() => import('./pages/Landing'))
@@ -47,7 +47,7 @@ export default function App() {
               <Route path="sinkronisasi" element={<Sync />} />
               <Route path="upload" element={<Upload />} />
               <Route path="audit" element={<RequireAuth roles={ROLE_ADMIN}><Audit /></RequireAuth>} />
-              <Route path="akses" element={<RequireAuth roles={ROLE_ADMIN}><Access /></RequireAuth>} />
+              <Route path="akses" element={<RequireAuth roles={[...ROLE_ADMIN, ROLES.TL]}><Access /></RequireAuth>} />
               <Route path="*" element={<NotFound />} />
             </Route>
             <Route path="*" element={<NotFound />} />

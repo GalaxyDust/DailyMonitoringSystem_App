@@ -41,6 +41,7 @@ export const api = {
   logout: () => request('/api/auth/logout', { method: 'POST', body: {} }),
   accounts: () => request('/api/auth/accounts'),
   resetPassword: (id, password) => request(`/api/auth/accounts/${id}/password`, { method: 'POST', body: { password } }),
+  changeMyPassword: (body) => request('/api/auth/password-saya', { method: 'POST', body }),
   accountStatus: (id, aktif) => request(`/api/auth/accounts/${id}/status`, { method: 'POST', body: { aktif } }),
   createAccount: (data) => request('/api/auth/accounts', { method: 'POST', body: data }),
   tvTargets: () => request('/api/tv/targets'),

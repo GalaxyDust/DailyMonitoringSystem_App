@@ -14,6 +14,7 @@ import os
 import secrets
 
 from flask import request
+from werkzeug.security import check_password_hash
 
 import auth
 import dms_core as core
@@ -174,7 +175,44 @@ def init_tv_auth() -> None:
     con.close()
 
 
-def validasi_token(token: str | None, sentuh: bool = True) -> dict | None:
+def _password_dashboard(token: str, plant_hint: str | None = None) -> dict | None:
+    """Password TV adalah password dashboard akun aktif pada plant terkait.
+
+    Bila password yang sama dipakai beberapa plant (misalnya demo), petunjuk
+    plant dari perangkat TV (header X-TV-Plant / parameter plant) menentukan
+    plantnya; tanpa petunjuk dipakai urutan plant kanonis.
+    """
+    hint = (plant_hint or "").strip()
+    con = core.connect()
+    try:
+        if hint in auth.PLANTS:
+            rows = con.execute(
+                "SELECT role,plant,label,password_hash FROM akun "
+                "WHERE aktif=1 AND plant=?", (hint,),
+            ).fetchall()
+        else:
+            rows = con.execute(
+                "SELECT role,plant,label,password_hash FROM akun WHERE aktif=1"
+            ).fetchall()
+    except Exception:
+        return None
+    finally:
+        con.close()
+    cocok = [dict(r) for r in rows
+             if check_password_hash(r["password_hash"], token)]
+    if not cocok:
+        return None
+    def _urutan(r):
+        return auth.PLANTS.index(r["plant"]) if r["plant"] in auth.PLANTS else 99
+    terpilih = min(cocok, key=_urutan)
+    return {
+        "id": None, "plant": terpilih["plant"], "label": terpilih["label"],
+        "aktif": 1, "via": "password-dashboard",
+    }
+
+
+def validasi_token(token: str | None, sentuh: bool = True,
+                   plant_hint: str | None = None) -> dict | None:
     token = (token or "").strip()
     if not token:
         return None
@@ -182,18 +220,20 @@ def validasi_token(token: str | None, sentuh: bool = True) -> dict | None:
     row = con.execute(
         "SELECT * FROM tv_kredensial WHERE token_hash=?", (_hash(token),)
     ).fetchone()
-    if not _hidup(row) or row["plant"] not in auth.PLANTS:
+    if _hidup(row) and row["plant"] in auth.PLANTS:
+        hasil = dict(row)
+        if sentuh:
+            con.execute(
+                "UPDATE tv_kredensial SET terakhir_dipakai=? WHERE id=?",
+                (core.now(), row["id"]),
+            )
+            con.commit()
         con.close()
-        return None
-    hasil = dict(row)
-    if sentuh:
-        con.execute(
-            "UPDATE tv_kredensial SET terakhir_dipakai=? WHERE id=?",
-            (core.now(), row["id"]),
-        )
-        con.commit()
+        return hasil
     con.close()
-    return hasil
+    # Token acak lama tetap didahulukan; password dashboard adalah
+    # kredensial TV kedua yang disengaja (mudah diingat dan diatur TL).
+    return _password_dashboard(token, plant_hint)
 
 
 def terbitkan(plant: str, label: str, jam: int | None = 12) -> str:
@@ -242,7 +282,9 @@ def konteks_baca() -> dict | None:
     lihat konteks_mutasi_tv() yang tetap wajib token/sesi login.
     """
     token = token_dari_header() or request.cookies.get(TV_COOKIE, "")
-    kredensial = validasi_token(token)
+    kredensial = validasi_token(
+        token, plant_hint=request.headers.get("X-TV-Plant") or request.args.get("plant")
+    )
     if kredensial:
         return {"plant": kredensial["plant"], "via": "tv", "token": token,
                 "kredensial": kredensial}
@@ -258,7 +300,9 @@ def konteks_baca() -> dict | None:
 def konteks_mutasi_tv() -> dict | None:
     """Mutasi TV wajib memakai header token; cookie saja tidak cukup (CSRF)."""
     token = token_dari_header()
-    kredensial = validasi_token(token)
+    kredensial = validasi_token(
+        token, plant_hint=request.headers.get("X-TV-Plant")
+    )
     if not kredensial:
         return None
     return {"plant": kredensial["plant"], "via": "tv", "token": token,

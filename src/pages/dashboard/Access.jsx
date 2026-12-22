@@ -3,12 +3,20 @@ import { KeyRound, Monitor, RefreshCw, ShieldCheck, UserPlus } from 'lucide-reac
 import { api } from '../../api/client'
 import { useAsync } from '../../hooks/useAsync'
 import { useDashboard } from '../../context/DashboardContext'
+import { useAuth } from '../../context/AuthContext'
+import { ROLE_ADMIN } from '../../constants'
 import { Badge, Button, Card, ConfirmModal, CopyButton, ErrorState, Field, formatDateTime, Loading, Modal, PageHeader, SecretField } from '../../components/dashboard/ui'
 
 export default function Access() {
   const { plant } = useDashboard()
-  const { data, loading, error, reload } = useAsync(() => api.accounts(), [])
-  const tv = useAsync(() => api.tvTokens(), [])
+  const { user } = useAuth()
+  const isAdminPlant = ROLE_ADMIN.includes(user.role)
+  const { data, loading, error, reload } = useAsync(
+    () => (isAdminPlant ? api.accounts() : Promise.resolve({ accounts: [] })), [isAdminPlant],
+  )
+  const tv = useAsync(
+    () => (isAdminPlant ? api.tvTokens() : Promise.resolve({ credentials: [] })), [isAdminPlant],
+  )
   const [akun, setAkun] = useState(null)
   const [password, setPassword] = useState('')
   const [pesan, setPesan] = useState('')
@@ -35,6 +43,14 @@ export default function Access() {
   const [capsBaru, setCapsBaru] = useState(false)
   const [pesanBaru, setPesanBaru] = useState('')
   const [busyBaru, setBusyBaru] = useState(false)
+  const [pwSaatIni, setPwSaatIni] = useState('')
+  const [pwBaruSaya, setPwBaruSaya] = useState('')
+  const [pwKonfirmSaya, setPwKonfirmSaya] = useState('')
+  const [tampilPwSaatIni, setTampilPwSaatIni] = useState(false)
+  const [tampilPwBaruSaya, setTampilPwBaruSaya] = useState(false)
+  const [tampilPwKonfirmSaya, setTampilPwKonfirmSaya] = useState(false)
+  const [pesanPwSaya, setPesanPwSaya] = useState('')
+  const [busyPwSaya, setBusyPwSaya] = useState(false)
 
   const cekCapsLock = (e) => setCapsLock(Boolean(e.getModifierState?.('CapsLock')))
 
@@ -67,6 +83,22 @@ export default function Access() {
       setTampilPassword(false); setTampilKonfirmasi(false); setCapsLock(false)
       reload()
     } catch (err) { setPesan(err.message) } finally { setBusy(false) }
+  }
+
+  async function simpanPwSaya(e) {
+    e.preventDefault()
+    if (busyPwSaya) return
+    if (pwBaruSaya !== pwKonfirmSaya) {
+      setPesanPwSaya('Konfirmasi password baru tidak sama.')
+      return
+    }
+    setBusyPwSaya(true); setPesanPwSaya('')
+    try {
+      await api.changeMyPassword({ lama: pwSaatIni, baru: pwBaruSaya })
+      setSukses('Password berhasil diganti. Password TV plant ini ikut berubah — login berikutnya memakai password baru.')
+      setPwSaatIni(''); setPwBaruSaya(''); setPwKonfirmSaya('')
+      setTampilPwSaatIni(false); setTampilPwBaruSaya(false); setTampilPwKonfirmSaya(false); setCapsLock(false)
+    } catch (err) { setPesanPwSaya(err.message) } finally { setBusyPwSaya(false) }
   }
 
   const cekCapsBaru = (e) => setCapsBaru(Boolean(e.getModifierState?.('CapsLock')))
@@ -122,6 +154,43 @@ export default function Access() {
       <Card className="ds-section">
         <div className="ds-card-head">
           <div>
+            <h2>Password saya &amp; Password TV</h2>
+            <p>Password TV perangkat di plant {plant} adalah password dashboard akun plant ini. Ganti password akun Anda di sini — password TV untuk konfirmasi/sinkron dari TV ikut berubah. Tampilan papan TV tetap terbuka tanpa password.</p>
+          </div>
+          <span className="ds-access-icon"><KeyRound size={21} /></span>
+        </div>
+        <form onSubmit={simpanPwSaya}>
+          {pesanPwSaya && <div className="ds-form-error">{pesanPwSaya}</div>}
+          <SecretField
+            label="Password saat ini" minLength={1} autoComplete="current-password"
+            value={pwSaatIni} onChange={(e) => setPwSaatIni(e.target.value)}
+            tampil={tampilPwSaatIni} onToggle={() => setTampilPwSaatIni((t) => !t)}
+            disabled={busyPwSaya} onCaps={cekCapsLock}
+          />
+          <SecretField
+            label="Password baru" hint="Minimal 10 karakter. Password ini juga menjadi password TV plant ini."
+            value={pwBaruSaya} onChange={(e) => setPwBaruSaya(e.target.value)}
+            tampil={tampilPwBaruSaya} onToggle={() => setTampilPwBaruSaya((t) => !t)}
+            disabled={busyPwSaya} onCaps={cekCapsLock}
+          />
+          <SecretField
+            label="Konfirmasi password baru"
+            value={pwKonfirmSaya} onChange={(e) => setPwKonfirmSaya(e.target.value)}
+            tampil={tampilPwKonfirmSaya} onToggle={() => setTampilPwKonfirmSaya((t) => !t)}
+            disabled={busyPwSaya} onCaps={cekCapsLock}
+          />
+          {capsLock && (
+            <p className="ds-form-note" role="status">Caps Lock aktif — periksa penggunaan huruf besar/kecil.</p>
+          )}
+          <div className="ds-copy-row" style={{ marginTop: 4 }}>
+            <Button onClick={simpanPwSaya} disabled={busyPwSaya}>{busyPwSaya ? 'Menyimpan…' : 'Ganti password saya'}</Button>
+          </div>
+        </form>
+      </Card>
+      {isAdminPlant && (
+      <Card className="ds-section">
+        <div className="ds-card-head">
+          <div>
             <h2>Akun plant {plant}</h2>
             <p>Password dibagikan per role; tidak ada username. Akun baru hanya dapat dibuat untuk role yang belum ada pada plant ini.</p>
           </div>
@@ -150,11 +219,13 @@ export default function Access() {
           </div>
         )}
       </Card>
+      )}
+      {isAdminPlant && (
       <Card className="ds-section">
         <div className="ds-card-head">
           <div>
             <h2>Kredensial TV plant</h2>
-            <p>Token TV menentukan plant di server. URL tidak lagi memakai <code>?plant=</code> sebagai identitas.</p>
+            <p>Token TV mengunci plant perangkat untuk aksi mutasi dari TV. Password TV adalah password dashboard akun plant ini — ganti lewat kartu "Password saya" di atas. Tampilan TV tetap terbuka tanpa password.</p>
           </div>
           <Button variant="secondary" onClick={() => setRotasiBuka(true)} disabled={tvBusy}>
             <RefreshCw size={15} /> {tvBusy ? 'Membuat…' : 'Rotasi token TV'}
@@ -195,6 +266,7 @@ export default function Access() {
           <p className="ds-muted-note">Menampilkan 30 kredensial terakhir.</p>
         )}
       </Card>
+      )}
       <Card className="ds-section ds-security-note">
         <h3>Catatan keamanan</h3>
         <p>Ganti password awal pada setiap plant sebelum dashboard dipublikasikan. Role PDCA memegang seluruh kemampuan admin plant; akun admin lama tidak lagi ditampilkan di layar login. Password awal production tersimpan di <code>app/var/akun-awal.txt</code> (izin 600). Gunakan HTTPS, simpan <code>DMS_SECRET_KEY</code> di environment server, dan terapkan password minimal 10 karakter.</p>

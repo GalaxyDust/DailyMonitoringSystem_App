@@ -775,7 +775,7 @@ def _param_tv():
 def tv():
     line = request.args.get("line", "")
     token = request.args.get("token", "").strip()
-    if token and tv_auth.validasi_token(token):
+    if token and tv_auth.validasi_token(token, plant_hint=request.args.get("plant")):
         resp = redirect("/tv?" + _param_tv())
         return _set_tv_cookie(resp, token)
     # Token yang sudah habis/dicabut tidak lagi mengunci tampilan: halaman
@@ -848,7 +848,7 @@ def tv_auth_masuk():
             return jsonify({"ok": False, "pesan": pesan}), kode
         return _akses_tv(line=line or "*", plant=plant, error=pesan), kode
 
-    kredensial = tv_auth.validasi_token(token)
+    kredensial = tv_auth.validasi_token(token, plant_hint=plant)
     if not kredensial:
         return _gagal("Token TV tidak valid atau sudah dicabut.", 401)
     if plant and plant != kredensial["plant"]:

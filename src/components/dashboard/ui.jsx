@@ -249,17 +249,17 @@ export function Field({ label, children, hint }) {
   )
 }
 
-export function SecretField({ label, hint, value, onChange, tampil, onToggle, disabled, onCaps }) {
+export function SecretField({ label, hint, value, onChange, tampil, onToggle, disabled, onCaps, minLength = 10, autoComplete = 'new-password' }) {
   return (
     <Field label={label} hint={hint}>
       <span className="ds-secret-wrap">
         <input
           type={tampil ? 'text' : 'password'}
-          required minLength={10} disabled={disabled}
+          required minLength={minLength} disabled={disabled}
           value={value}
           onChange={onChange}
           onKeyDown={onCaps} onKeyUp={onCaps}
-          autoComplete="new-password"
+          autoComplete={autoComplete}
         />
         <button
           type="button" className="ds-secret-toggle"

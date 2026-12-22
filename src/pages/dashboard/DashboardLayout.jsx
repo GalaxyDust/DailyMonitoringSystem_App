@@ -34,7 +34,7 @@ const MENU = [
     label: 'Admin plant',
     items: [
       { to: '/dashboard/audit', label: 'Audit Trail', icon: FileClock, admin: true },
-      { to: '/dashboard/akses', label: 'Akses & Password', icon: ShieldCheck, admin: true },
+      { to: '/dashboard/akses', label: 'Akses & Password', icon: ShieldCheck, admin: true, tl: true },
     ],
   },
 ]
@@ -143,7 +143,8 @@ function Shell() {
 
         <div className="ds-nav-scroll">
           {MENU.map((group) => {
-            const items = group.items.filter((item) => !item.admin || ROLE_ADMIN.includes(user.role))
+            const items = group.items.filter((item) => !item.admin || ROLE_ADMIN.includes(user.role)
+              || (item.tl && user.role === 'tl'))
             if (!items.length) return null
             return (
               <div className="ds-nav-group" key={group.label}>

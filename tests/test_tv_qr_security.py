@@ -86,6 +86,59 @@ class TvQrSecurityTest(unittest.TestCase):
         })
         self.assertEqual(resp.status_code, 401)
 
+    def test_48_password_dashboard_berlaku_sebagai_password_tv(self):
+        # Password TV adalah password dashboard akun plant terkait: hint
+        # plant dari perangkat TV menentukan plantnya (demo semua admin123).
+        resp = self.client.post("/api/sync", json={}, headers={
+            "X-TV-Token": "admin123", "X-TV-Plant": "EP",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+        resp = self.client.post("/api/sync", json={}, headers={
+            "X-TV-Token": "bukan-password", "X-TV-Plant": "EP",
+        })
+        self.assertEqual(resp.status_code, 401)
+
+    def test_48b_tl_ganti_password_sendiri_ikut_mengganti_password_tv(self):
+        csrf = self._login("tl", "EP")
+        headers = {"X-CSRF-Token": csrf}
+        resp = self.client.post("/api/auth/password-saya", json={
+            "lama": "salah", "baru": "tv-ep-baru-123",
+        }, headers=headers)
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.post("/api/auth/password-saya", json={
+            "lama": "admin123", "baru": "pendek",
+        }, headers=headers)
+        self.assertEqual(resp.status_code, 400)
+        resp = self.client.post("/api/auth/password-saya", json={
+            "lama": "admin123", "baru": "tv-ep-baru-123",
+        }, headers=headers)
+        self.assertEqual(resp.status_code, 200)
+        # Password baru TL EP kini sah sebagai password TV plant EP.
+        resp = self.client.post("/api/sync", json={}, headers={
+            "X-TV-Token": "tv-ep-baru-123", "X-TV-Plant": "EP",
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()["plant"], "EP")
+        # Login TL mengikuti password baru; yang lama ditolak.
+        tamu = server.app.test_client()
+        resp = tamu.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "admin123",
+        })
+        self.assertEqual(resp.status_code, 401)
+        resp = tamu.post("/api/auth/login", json={
+            "role": "tl", "plant": "EP", "password": "tv-ep-baru-123",
+        })
+        self.assertEqual(resp.status_code, 200)
+        # Pulihkan password demo TL EP agar test lain tidak terpengaruh.
+        from werkzeug.security import generate_password_hash
+        con = core.connect()
+        con.execute(
+            "UPDATE akun SET password_hash=? WHERE role='tl' AND plant='EP'",
+            (generate_password_hash("admin123"),),
+        )
+        con.commit(); con.close()
+
     def test_01b_me_demo_memberi_hint_akun_bawaan(self):
         # Hint password demo berasal dari server (akun yang hash-nya terbukti
         # cocok), bukan tebakan rumus di frontend.

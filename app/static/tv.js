@@ -16,7 +16,7 @@ const qs = new URLSearchParams(location.search);
 const LINE = qs.get('line') || window.DMS_TV_LINE || '*';
 const TV_TOKEN = window.DMS_TV_TOKEN || '';
 const TV_PLANT = window.DMS_TV_PLANT || qs.get('plant') || '';
-const tvHeaders = (json = false) => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), 'X-TV-Token': TV_TOKEN });
+const tvHeaders = (json = false) => ({ ...(json ? { 'Content-Type': 'application/json' } : {}), 'X-TV-Token': TV_TOKEN, ...(TV_PLANT ? { 'X-TV-Plant': TV_PLANT } : {}) });
 
 function el(t, c, txt) { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; }
 // Sel kosong tidak boleh tampil sebagai kotak kosong: pakai tanda hubung.

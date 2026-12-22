@@ -36,7 +36,7 @@ Backup terjadwal: jalankan `scripts/backup.py` via Task Scheduler (Windows) atau
 
 ## Token bocor / dicuri
 
-1. **Akses & Password → Rotasi token TV**: token TV lama langsung dicabut untuk aksi mutasi TV (konfirmasi/sinkron manual); pasang token baru bila perangkat TV membutuhkannya. Tampilan TV sendiri terbuka tanpa token.
+1. **Akses & Password → Rotasi token TV**: token TV lama langsung dicabut untuk aksi mutasi TV (konfirmasi/sinkron manual); pasang token baru bila perangkat TV membutuhkannya. Tampilan TV sendiri terbuka tanpa token. Password TV juga dapat memakai password dashboard akun plant ini (misalnya TL mengganti passwordnya sendiri di halaman yang sama) — password TV lama yang berupa password dashboard berhenti berlaku begitu password akunnya diganti.
 2. Bila yang bocor adalah password akun: PDCA mengganti password akun terkait di halaman yang sama (akun dapat dinonaktifkan sementara).
 3. Periksa **Audit Trail**: entri `login_gagal` kini mencatat alamat IP sumber.
 

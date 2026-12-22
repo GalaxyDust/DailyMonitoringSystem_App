@@ -647,6 +647,40 @@ def auth_blueprint():
         con.close()
         return jsonify({"ok": True})
 
+    @bp.post("/password-saya")
+    @require_csrf
+    def ganti_password_saya():
+        """Pengguna login mengganti password akunnya sendiri (termasuk TL).
+
+        Password TV perangkat plant adalah password dashboard akun plant
+        ini, jadi mengganti password di sini sekaligus mengganti password
+        TV yang berlaku untuk plant tersebut."""
+        pengguna = current_user()
+        if not pengguna:
+            return jsonify({"ok": False, "pesan": "Sesi berakhir — login ulang"}), 401
+        data = request.get_json(silent=True) or {}
+        lama = str(data.get("lama", ""))
+        baru = str(data.get("baru", ""))
+        if len(baru) < 10:
+            return jsonify({"ok": False, "pesan": "Password baru minimal 10 karakter"}), 400
+        con = core.connect()
+        akun = con.execute(
+            "SELECT * FROM akun WHERE role=? AND plant=? AND aktif=1",
+            (pengguna["role"], pengguna["plant"]),
+        ).fetchone()
+        if not akun or not check_password_hash(akun["password_hash"], lama):
+            con.close()
+            return jsonify({"ok": False, "pesan": "Password saat ini tidak benar"}), 400
+        con.execute(
+            "UPDATE akun SET password_hash=? WHERE id=?",
+            (generate_password_hash(baru), akun["id"]),
+        )
+        tulis_audit(con, pengguna["label"], "ganti_password",
+                    {"akun": pengguna["label"], "sendiri": True}, pengguna["plant"])
+        con.commit()
+        con.close()
+        return jsonify({"ok": True})
+
     @bp.post("/accounts/<int:akun_id>/status")
     @require_roles(*ROLES_ADMIN)
     @require_csrf
