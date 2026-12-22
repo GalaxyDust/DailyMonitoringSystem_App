@@ -179,7 +179,7 @@ export default function Attendance() {
             <span className="ds-count-pill">{data.nama.length} orang</span>
           </div>
           {!data.nama.length && (
-            <EmptyState title="Belum ada pegawai pada sesi ini" message="Isi master pegawai untuk factory ini. Tidak ada nama dummy yang dibuat pada mode production." />
+            <EmptyState title="Belum ada pegawai pada sesi ini" message="Pegawai baru dapat langsung mendaftar lewat QR absensi; nama dan bagiannya akan tersimpan ke master factory." />
           )}
           <div className="ds-attendance-tools">
             <label className="ds-search ds-attendance-search">

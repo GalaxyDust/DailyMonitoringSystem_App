@@ -139,6 +139,60 @@ class TvQrSecurityTest(unittest.TestCase):
         )
         con.commit(); con.close()
 
+    def test_49_qr_produksi_tanpa_master_bisa_diisi_dan_mendaftarkan_nama(self):
+        # Mode produksi dengan master pegawai NP kosong: link QR tetap bisa
+        # diisi, dan nama yang diketik langsung terdaftar (roster + master).
+        self._login("admin", "NP")
+        hari_ini = dt.date.today().isoformat()
+        lama = os.environ.get("DMS_DEMO")
+        os.environ["DMS_DEMO"] = "0"
+        try:
+            resp = self.client.get(
+                f"/api/dashboard/absensi?plant=NP&line=*&tanggal={hari_ini}&shift=1"
+            )
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            data = resp.get_json()
+            self.assertEqual(data["total"], 0)
+            token = data["sesi"]["token"]
+
+            html = self.client.get(f"/s/{token}").get_data(as_text=True)
+            self.assertIn("CATAT KEHADIRAN SAYA", html)
+            self.assertNotIn("MASTER PEGAWAI BELUM DIISI",
+                             html.split("Ringkasan sesi")[0])
+
+            resp = self.client.post("/api/absensi", json={
+                "token": token, "nama": "Karyawan Januari",
+                "bagian": "PRODUKSI", "status": "hadir", "perangkat": "QR sesi",
+            })
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+
+            # Nama langsung masuk roster sesi (typeahead menemukannya).
+            saran = self.client.get(f"/api/absensi/nama?token={token}&q=KA")
+            self.assertIn({"nama": "KARYAWAN JANUARI", "bagian": "PRODUKSI"},
+                          saran.get_json()["nama"])
+        finally:
+            if lama is None:
+                os.environ.pop("DMS_DEMO", None)
+            else:
+                os.environ["DMS_DEMO"] = lama
+        con = core.connect()
+        ada = con.execute(
+            "SELECT plant,line,bagian,aktif FROM pegawai "
+            "WHERE plant='NP' AND UPPER(nama)='KARYAWAN JANUARI'"
+        ).fetchone()
+        con.close()
+        self.assertIsNotNone(ada)
+        self.assertEqual((ada["line"], ada["bagian"], ada["aktif"]),
+                         ("*", "PRODUKSI", 1))
+
+        # Jalur TV (bukan QR) tetap menolak nama yang tidak terdaftar.
+        resp = self.client.post(
+            "/api/absensi",
+            json={"line": "*", "nama": "Hantu Uji49", "status": "hadir"},
+            headers={"X-TV-Token": "tv-ep-123"},
+        )
+        self.assertEqual(resp.status_code, 404)
+
     def test_01b_me_demo_memberi_hint_akun_bawaan(self):
         # Hint password demo berasal dari server (akun yang hash-nya terbukti
         # cocok), bukan tebakan rumus di frontend.

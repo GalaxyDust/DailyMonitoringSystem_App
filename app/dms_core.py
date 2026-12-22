@@ -235,14 +235,19 @@ def roster_sesi(con, plant, line="*"):
         from seed_demo import NAMA_DEMO
         return [norm_nama(n) for n in NAMA_DEMO]
     try:
+        # DB lama mungkin belum punya kolom aktif (CREATE TABLE IF NOT EXISTS
+        # tidak menambah kolom). Filter aktif hanya bila kolomnya ada, agar
+        # roster produksi tidak diam-diam kosong pada skema lama.
+        kolom = {r["name"] for r in con.execute("PRAGMA table_info(pegawai)")}
+        syarat = " AND aktif=1" if "aktif" in kolom else ""
         if line == "*":
             rows = con.execute(
-                "SELECT DISTINCT nama FROM pegawai WHERE plant=? AND aktif=1 ORDER BY nama",
+                f"SELECT DISTINCT nama FROM pegawai WHERE plant=?{syarat} ORDER BY nama",
                 (plant,),
             ).fetchall()
         else:
             rows = con.execute(
-                "SELECT DISTINCT nama FROM pegawai WHERE plant=? AND aktif=1 "
+                f"SELECT DISTINCT nama FROM pegawai WHERE plant=?{syarat} "
                 "AND line IN (?, '*') ORDER BY nama",
                 (plant, line),
             ).fetchall()

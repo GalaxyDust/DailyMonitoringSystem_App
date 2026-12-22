@@ -82,21 +82,21 @@ code{overflow-wrap:anywhere}
     <div class="field">
       <label for="nama">Nama pegawai</label>
       <div class="search-wrap">
-        <input id="nama" name="nama" type="text" maxlength="120" required autocomplete="off" autocapitalize="characters" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saran-nama" placeholder="Ketik minimal 2 huruf…" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+        <input id="nama" name="nama" type="text" maxlength="120" required autocomplete="off" autocapitalize="characters" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saran-nama" placeholder="Ketik minimal 2 huruf…" {% if sesi.dikonfirmasi_pada %}disabled{% endif %}>
         <div class="suggest" id="saran-nama" role="listbox" hidden></div>
       </div>
       <span class="hint">Saran muncul setelah 2 huruf. Pilih nama Anda agar bagian terisi otomatis; daftar lengkap tidak ditampilkan.</span>
     </div>
     <div class="field">
       <label for="bagian">Bagian / departemen</label>
-      <select id="bagian" name="bagian" required {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+      <select id="bagian" name="bagian" required {% if sesi.dikonfirmasi_pada %}disabled{% endif %}>
         <option value="">Pilih bagian…</option>
         {% for b in bagian %}<option value="{{ b }}">{{ b }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
       <label for="status">Status kehadiran</label>
-      <select id="status" name="status" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>
+      <select id="status" name="status" {% if sesi.dikonfirmasi_pada %}disabled{% endif %}>
         <option value="hadir">Hadir</option>
         <option value="sakit">Sakit</option>
         <option value="izin">Izin</option>
@@ -104,11 +104,12 @@ code{overflow-wrap:anywhere}
         <option value="terlambat">Terlambat</option>
       </select>
     </div>
-    <button class="primary" type="submit" id="simpan" {% if sesi.dikonfirmasi_pada or not total %}disabled{% endif %}>{% if sesi.dikonfirmasi_pada %}SESI SUDAH DIKONFIRMASI{% elif not total %}MASTER PEGAWAI BELUM DIISI{% else %}CATAT KEHADIRAN SAYA{% endif %}</button>
+    <button class="primary" type="submit" id="simpan" {% if sesi.dikonfirmasi_pada %}disabled{% endif %}>{% if sesi.dikonfirmasi_pada %}SESI SUDAH DIKONFIRMASI{% else %}CATAT KEHADIRAN SAYA{% endif %}</button>
   </form>
   <div class="error" id="galat" role="alert"></div>
   <div class="success" id="sukses" role="status" aria-live="polite"></div>
-  {% if not total %}<div class="warn" style="margin-top:12px">Belum ada pegawai pada sesi ini. Hubungi leader untuk melengkapi master pegawai; tidak ada nama produksi yang dikarang.</div>{% endif %}
+  {% if not total %}<div class="warn" style="margin-top:12px">Belum ada pegawai pada sesi ini. Ketik nama dan bagian Anda — nama langsung terdaftar pada sesi factory ini dan tersimpan ke master pegawai untuk sesi berikutnya.</div>{% endif %}
+  {% if sesi.dikonfirmasi_pada %}<div class="warn" style="margin-top:12px">Sesi ini sudah dikonfirmasi dan terkunci. Bila penguncian ini keliru, leader/Admin dapat membuka kembali sesi melalui dashboard Absensi.</div>{% endif %}
 </div>
 
 <div class="card">

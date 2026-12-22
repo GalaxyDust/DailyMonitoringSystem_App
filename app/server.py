@@ -492,20 +492,45 @@ def api_absensi():
         "SELECT nama,bagian FROM absensi WHERE sesi_id=? AND UPPER(nama)=? "
         "ORDER BY rowid LIMIT 1", (s["sesi_id"], nama),
     ).fetchone()
-    if not ada:
+    if ada:
+        # Gunakan ejaan master dalam huruf kapital, bukan ketikan pengguna, agar audit konsisten.
+        nama = core.norm_nama(ada["nama"])
+        # Klien lama boleh tidak mengirim bagian; pertahankan bagian sesi/master
+        # agar tidak menimpa departemen yang sudah benar dengan UMUM.
+        bagian = (bagian_input or core.norm_nama(ada["bagian"])
+                  or core.bagian_pegawai(con, s["plant"], nama) or "UMUM")
+        con.execute(
+            "UPDATE absensi SET nama=?, bagian=?, status=?, diubah_pada=?, perangkat=? "
+            "WHERE sesi_id=? AND UPPER(nama)=?",
+            (nama, bagian, status, core.now(), d.get("perangkat", "tv"), s["sesi_id"], nama),
+        )
+    elif pelaku == "QR sesi":
+        # Registrasi mandiri lewat QR: pegawai yang belum ada di roster
+        # (master awal kosong, pegawai baru) dicatat pada sesi factory ini
+        # sekaligus masuk master pegawai. Jalur TV/dashboard tetap ketat
+        # dan menolak nama yang tidak terdaftar pada sesi.
+        bagian = (bagian_input or core.bagian_pegawai(con, s["plant"], nama)
+                  or "UMUM")
+        kini = core.now()
+        perangkat = d.get("perangkat", "tv")
+        con.execute(
+            "INSERT OR IGNORE INTO absensi(sesi_id,nama,bagian,status,diubah_pada,perangkat) "
+            "VALUES (?,?,?,?,?,?)",
+            (s["sesi_id"], nama, bagian, status, kini, perangkat),
+        )
+        con.execute(
+            "UPDATE absensi SET bagian=?, status=?, diubah_pada=?, perangkat=? "
+            "WHERE sesi_id=? AND UPPER(nama)=?",
+            (bagian, status, kini, perangkat, s["sesi_id"], nama),
+        )
+        con.execute(
+            "INSERT OR IGNORE INTO pegawai(plant,line,nama,bagian,aktif) "
+            "VALUES (?,?,?,?,1)",
+            (s["plant"], "*", nama, bagian),
+        )
+    else:
         con.close()
         return jsonify({"ok": False, "pesan": "Nama tidak terdaftar pada sesi ini"}), 404
-    # Gunakan ejaan master dalam huruf kapital, bukan ketikan pengguna, agar audit konsisten.
-    nama = core.norm_nama(ada["nama"])
-    # Klien lama boleh tidak mengirim bagian; pertahankan bagian sesi/master
-    # agar tidak menimpa departemen yang sudah benar dengan UMUM.
-    bagian = (bagian_input or core.norm_nama(ada["bagian"])
-              or core.bagian_pegawai(con, s["plant"], nama) or "UMUM")
-    con.execute(
-        "UPDATE absensi SET nama=?, bagian=?, status=?, diubah_pada=?, perangkat=? "
-        "WHERE sesi_id=? AND UPPER(nama)=?",
-        (nama, bagian, status, core.now(), d.get("perangkat", "tv"), s["sesi_id"], nama),
-    )
     # Simpan bagian ke master agar sesi berikutnya tidak perlu ditanya lagi.
     con.execute(
         "UPDATE pegawai SET bagian=? WHERE plant=? AND UPPER(nama)=?",
