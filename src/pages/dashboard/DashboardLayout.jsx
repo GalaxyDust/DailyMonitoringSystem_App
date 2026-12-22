@@ -134,11 +134,11 @@ function Shell() {
         <div className="ds-side-plant">
           <span className="ds-side-plant-icon"><Factory size={18} /></span>
           <div>
-            <small>RUANG PLANT</small>
+            <small>FACTORY</small>
             <b>{user.plant}</b>
             <span><i /> Sesi terisolasi</span>
           </div>
-          <LockKeyhole size={15} aria-label="Plant terkunci" />
+          <LockKeyhole size={15} aria-label="Factory terkunci" />
         </div>
 
         <div className="ds-nav-scroll">

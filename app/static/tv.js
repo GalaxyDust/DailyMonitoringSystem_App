@@ -167,7 +167,7 @@ function foot() {
     `${S.demo ? 'Sinkron dummy' : 'Sinkron Excel'} ${last}${gagalSumber ? ` · ${gagalSumber} gagal` : ''}`;
   document.getElementById('f-src').textContent = S.demo ? 'SUMBER: DUMMY' : 'SUMBER: EXCEL';
   const a = S.absensi.hitung;
-  let extra = S.sesi ? `·  Hadir ${a.hadir || 0}/${S.absensi.total}` : '·  pilih line untuk absensi';
+  let extra = S.sesi ? `·  Hadir ${a.hadir || 0}/${S.absensi.total}` : `·  Hadir ${a.hadir || 0}/${S.absensi.total} · semua lini`;
   if (h && h.status !== 'tersinkron') extra += `  ·  ${h.status.replace(/_/g, ' ')}`;
   if (S.sesi && !S.absensi.dikonfirmasi) extra += '  ·  absensi belum dikonfirmasi';
   document.getElementById('f-extra').textContent = extra;
@@ -348,15 +348,17 @@ function pageDivisi(h) {
 function pageAbsensi() {
   const a = S.absensi, hit = a.hitung;
   if (!S.sesi) {
+    // Mode factory: TV menampilkan semua lini; QR tetap per lini (detail).
     const pilih = el('div', 'empty');
     const lines = S.line_tersedia || [];
-    pilih.appendChild(el('div', 'tag tag-belum_diisi', 'ABSENSI PER LINE'));
-    pilih.appendChild(el('h2', null, lines.length
-      ? 'Pilih line untuk membuka sesi'
-      : 'Master line belum diisi'));
-    pilih.appendChild(el('p', null, lines.length
-      ? 'Tampilan TV dapat memuat semua line, tetapi QR dan konfirmasi kehadiran harus terikat pada satu line, tanggal, dan shift.'
-      : 'Belum ada line aktif pada plant ini. Impor master line dan pegawai production agar absensi serta QR dapat digunakan.'));
+    pilih.appendChild(el('div', 'tag tag-belum_diisi', 'ABSENSI FACTORY · SEMUA LINI'));
+    pilih.appendChild(el('h2', null, a.total
+      ? `${hit.hadir || 0} hadir dari ${a.total} orang`
+      : 'Belum ada sesi absensi lini hari ini'));
+    pilih.appendChild(el('p', null, a.total
+      ? `${hit.sakit || 0} sakit · ${hit.izin || 0} izin · ${hit['dinas luar'] || 0} dinas luar · ${hit.alpa || 0} alpa · ${hit.terlambat || 0} terlambat · ${hit['belum pasti'] || 0} belum pasti — untuk factory ${S.plant} pada shift ini.`
+      : `Belum ada absensi lini yang tercatat untuk factory ${S.plant} pada shift ini.`));
+    pilih.appendChild(el('p', null, 'QR absensi dibuat per lini: pilih lini di bawah untuk membuka QR dan konfirmasi sesi lini tersebut. Daftar nama tetap hanya di dashboard berizin.'));
     const nav = el('div', 'line-switch');
     lines.forEach(nama => {
       const link = el('a', null, nama);

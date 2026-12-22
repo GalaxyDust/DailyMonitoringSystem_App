@@ -148,15 +148,6 @@ def pengawas_folder(interval=3, stabil=4):
 # ------------------------------------------------------------------ pembantu state
 
 
-def line_pertama(con, plant):
-    """Line awal untuk TV; sesi absensi/QR tidak boleh memakai ``*``."""
-    row = con.execute(
-        "SELECT nama FROM lini WHERE plant=? AND aktif=1 ORDER BY urutan, nama LIMIT 1",
-        (plant,),
-    ).fetchone()
-    return row["nama"] if row else "*"
-
-
 def sesi_aktif(con, plant, line="*", tanggal=None, shift="1"):
     """Sesi terikat plant + line + tanggal + shift; QR memiliki masa berlaku."""
     if line == "*":
@@ -292,7 +283,7 @@ def api_state():
     # terbuka membaca plant dari parameter plant yang sah.
     plant = konteks["plant"]
     con = core.connect()
-    line = request.args.get("line", "") or line_pertama(con, plant)
+    line = request.args.get("line", "") or "*"
     if not tv_auth.line_valid(con, plant, line):
         con.close()
         return jsonify({"ok": False, "pesan": "Line tidak terdaftar pada plant ini"}), 400
@@ -322,19 +313,41 @@ def api_state():
         )
     else:
         tanggal = today.strftime("%Y-%m-%d")
+    konfirmasi_semua = False
     if line == "*":
-        # Tampilan semua line tetap boleh untuk monitoring divisi, tetapi
-        # tidak membawa sesi/QR absensi. QR wajib satu line nyata.
+        # Mode factory: tampilan semua lini tanpa sesi/QR tunggal (QR tetap
+        # per lini). Absensi yang dikirim adalah agregat sesi semua lini
+        # factory pada tanggal+shift yang sama, tanpa nama pegawai.
         s = None
-        ab = []
+        shift_tampil = str(request.args.get("shift", "1"))
+        if shift_tampil not in {"1", "2", "3"}:
+            shift_tampil = "1"
+        mode_sesi = "demo" if demo else "produksi"
+        ab = [dict(r) for r in con.execute(
+            "SELECT a.status FROM absensi a JOIN sesi s ON s.sesi_id=a.sesi_id "
+            "WHERE s.plant=? AND s.line<>'*' AND s.tanggal=? AND s.shift=? AND s.mode=?",
+            (plant, tanggal, shift_tampil, mode_sesi),
+        )]
         hit = {k: 0 for k in
                ("hadir", "sakit", "izin", "alpa", "terlambat", "dinas luar", "belum pasti")}
+        for r in ab:
+            if r["status"] in hit:
+                hit[r["status"]] += 1
+        sesi_semua = con.execute(
+            "SELECT dikonfirmasi_pada FROM sesi WHERE plant=? AND line<>'*' "
+            "AND tanggal=? AND shift=? AND mode=?",
+            (plant, tanggal, shift_tampil, mode_sesi),
+        ).fetchall()
+        konfirmasi_semua = bool(sesi_semua) and all(
+            r["dikonfirmasi_pada"] for r in sesi_semua
+        )
     else:
         shift_minta = str(request.args.get("shift", "1"))
         if shift_minta not in {"1", "2", "3"}:
             con.close()
             return jsonify({"ok": False, "pesan": "Shift tidak valid"}), 400
         s = sesi_aktif(con, plant, line, tanggal, shift_minta)
+        konfirmasi_semua = bool(s["dikonfirmasi_pada"])
         ab = [dict(r) for r in con.execute(
             "SELECT nama,status FROM absensi WHERE sesi_id=? ORDER BY rowid", (s["sesi_id"],))]
         hit = {k: sum(1 for a in ab if a["status"] == k) for k in
@@ -375,7 +388,7 @@ def api_state():
         # Nama pegawai tidak pernah dikirim ke perangkat TV. Layar bersama
         # hanya memperoleh agregat; daftar nama ada di dashboard berlogin.
         "absensi": {"total": len(ab), "hitung": hit,
-                    "dikonfirmasi": bool(s and s["dikonfirmasi_pada"])},
+                    "dikonfirmasi": bool(konfirmasi_semua or (s and s["dikonfirmasi_pada"]))},
         "halaman": halaman, "ringkasan": ring,
         "durasi": DURASI,
         "pengawas": {
@@ -789,9 +802,11 @@ def tv():
     user = current_user()
     if user:
         con = core.connect()
-        line = line or line_pertama(con, user["plant"])
+        # Default TV adalah factory-wide (semua lini); lini spesifik hanya
+        # dari tautan detail lini.
+        line = line or "*"
         if line != "*" and not tv_auth.line_valid(con, user["plant"], line):
-            line = line_pertama(con, user["plant"])
+            line = "*"
         con.close()
         cookie_token = request.cookies.get(tv_auth.TV_COOKIE, "")
         cookie_cred = tv_auth.validasi_token(cookie_token, sentuh=False)
@@ -810,8 +825,8 @@ def tv():
     token_tv = (konteks or {}).get("token") or ""
     con = core.connect()
     if line and line != "*" and not tv_auth.line_valid(con, plant, line):
-        line = line_pertama(con, plant)
-    line = line or line_pertama(con, plant)
+        line = "*"
+    line = line or "*"
     con.close()
     return render_template(
         "tv.html", tv_token=token_tv, tv_plant=plant, tv_line=line

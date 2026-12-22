@@ -871,7 +871,7 @@ class TvQrSecurityTest(unittest.TestCase):
         con.close()
         self.assertEqual(bintang, 0)
 
-    def test_23_tv_semua_line_tanpa_qr_dan_default_line_pertama(self):
+    def test_23_tv_semua_line_tanpa_qr_dan_default_factory(self):
         resp = self.client.get(
             "/api/state?line=*&demo=1", headers={"X-TV-Token": "tv-ep-123"}
         )
@@ -879,7 +879,18 @@ class TvQrSecurityTest(unittest.TestCase):
         data = resp.get_json()
         self.assertTrue(data["butuh_line"])
         self.assertIsNone(data["sesi"])
+        self.assertFalse(data["qr_aktif"])
         self.assertEqual(set(data["line_tersedia"]), {"Line 9", "Line 10"})
+        # Agregat factory mencakup semua sesi lini (>= satu lini mana pun).
+        # Sesi lini dibuat dulu, baru agregat factory dibaca ulang.
+        satu_line = self._state("tv-ep-123").get_json()
+        data = self.client.get(
+            "/api/state?line=*&demo=1", headers={"X-TV-Token": "tv-ep-123"}
+        ).get_json()
+        self.assertGreater(data["absensi"]["total"], 0)
+        self.assertGreaterEqual(
+            data["absensi"]["total"], satu_line["absensi"]["total"]
+        )
 
         resp = self.client.post(
             "/api/absensi",
@@ -893,10 +904,11 @@ class TvQrSecurityTest(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
-        self.assertEqual(data["line"], "Line 9")
-        self.assertFalse(data["butuh_line"])
-        self.assertTrue(data["sesi"]["token"])
-        self.assertEqual(data["sesi"]["line"], "Line 9")
+        # Tanpa line: factory-wide (semua lini), bukan lini pertama.
+        self.assertEqual(data["line"], "*")
+        self.assertTrue(data["butuh_line"])
+        self.assertIsNone(data["sesi"])
+        self.assertFalse(data["qr_aktif"])
 
     def test_24_qr_sesi_semua_line_lama_tidak_berlaku(self):
         con = core.connect()
@@ -1433,14 +1445,13 @@ class TvQrSecurityTest(unittest.TestCase):
         self.assertNotIn("DHANI", html)
         self.assertNotIn("Daftar kehadiran", html)
 
-    def test_25_tv_route_tanpa_line_memakai_line_pertama(self):
+    def test_25_tv_route_tanpa_line_memakai_semua_lini_factory(self):
         resp = self.client.get(
             "/tv?token=tv-ep-123", follow_redirects=True
         )
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
-        self.assertIn("window.DMS_TV_LINE", html)
-        self.assertIn('"Line 9"', html)
+        self.assertIn('window.DMS_TV_LINE = "*"', html)
 
     def test_20_mutasi_absensi_validasi_nama_dan_konfirmasi_ulang(self):
         csrf = self._login("admin", "EP")

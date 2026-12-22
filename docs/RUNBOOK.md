@@ -17,7 +17,7 @@ Respons sehat: `{"ok": true, "pengawas": true, "db": true}`.
 ## TV mati / tidak terisi
 
 1. Buka `/healthz` — pastikan `ok` dan `db` true.
-2. Periksa alamat URL TV: harus berbentuk `/tv?plant=<Plant>&line=<Line>` (tanpa parameter plant, TV memakai plant pertama). Tampilan TV terbuka tanpa token — token habis/dicabut tidak lagi mengunci layar.
+2. Periksa alamat URL TV: `/tv?plant=<Plant>` membuka tampilan factory (semua lini); tambah `&line=<Line>` hanya untuk TV detail satu lini (di sinilah QR absensi lini itu tampil). Tanpa parameter plant, TV memakai factory pertama. Tampilan TV terbuka tanpa token — token habis/dicabut tidak lagi mengunci layar.
 3. Muat ulang halaman TV; bila masih kosong, periksa halaman Sinkronisasi: sumber plant itu harus berstatus tersinkron dan tanggalnya hari ini.
 
 ## Excel corrupt / baris masuk karantina

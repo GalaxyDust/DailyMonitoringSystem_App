@@ -190,7 +190,7 @@ export default function Attendance() {
       )}
       <div className="ds-scope-banner">
         <LockKeyhole size={16} />
-        <span><b>Sesi {line} · Plant {plant}</b> · absensi dan QR hanya berlaku untuk line, tanggal, dan shift ini.</span>
+        <span><b>Sesi {line} · Factory {plant}</b> · absensi dan QR hanya berlaku untuk line, tanggal, dan shift ini.</span>
       </div>
       {aksiError && <div className="ds-action-error" role="alert">{aksiError}</div>}
       {sukses && <div className="ds-inline-message" role="status">{sukses}</div>}
@@ -274,7 +274,7 @@ export default function Attendance() {
           <Card>
             <h3>Informasi sesi</h3>
             <dl className="ds-info-list">
-              <div><dt>Plant</dt><dd>{plant}</dd></div>
+              <div><dt>Factory</dt><dd>{plant}</dd></div>
               <div><dt>Line</dt><dd>{line === '*' ? 'Semua line' : line}</dd></div>
               <div><dt>Tanggal</dt><dd>{tanggal}</dd></div>
               <div><dt>Shift</dt><dd>Shift {data.shift}</dd></div>

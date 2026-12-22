@@ -356,9 +356,9 @@ export default function Landing() {
           <div className="tv-access-copy">
             <span className="eyebrow">TAMPILAN TV LANTAI</span>
             <h2>Satu papan untuk area kerja.</h2>
-            <p>Pilih plant dan line, lalu buka papan TV lantai — langsung tampil, tidak perlu token.</p>
+            <p>Pilih factory dan lini, lalu buka papan TV lantai — langsung tampil, tidak perlu token.</p>
             <div className="tv-access-points">
-              <div><Monitor size={18} /><span><b>Pilih sesuai area</b><small>Plant &amp; line menentukan papan yang dibuka.</small></span></div>
+              <div><Monitor size={18} /><span><b>Pilih sesuai area</b><small>Factory &amp; lini menentukan papan yang dibuka.</small></span></div>
               <div><LockKeyhole size={18} /><span><b>Mutasi tetap terlindungi</b><small>Konfirmasi &amp; sinkron manual lewat dashboard.</small></span></div>
               <div><QrCode size={18} /><span><b>Absensi dari QR</b><small>Status papan mengikuti Excel &amp; koreksi web.</small></span></div>
             </div>
@@ -370,7 +370,7 @@ export default function Landing() {
               <div><b>Tampilkan TV</b><small>Pilih tujuan lalu buka papan.</small></div>
             </div>
 
-            <label htmlFor="tv-plant">Plant</label>
+            <label htmlFor="tv-plant">Factory</label>
             <div className="tv-select-wrap">
               <select
                 id="tv-plant"
@@ -381,7 +381,7 @@ export default function Landing() {
                 onChange={(e) => { setTvPlant(e.target.value); setTvLine('*') }}
               >
                 {targetsLoading && <option value="">Memuat plant…</option>}
-                {targetsFailed && <option value="">Plant tidak tersedia</option>}
+                {targetsFailed && <option value="">Factory tidak tersedia</option>}
                 {targetsReady && plants.map((item) => (
                   <option key={item.plant} value={item.plant}>{plantLabel(item.plant)}</option>
                 ))}
