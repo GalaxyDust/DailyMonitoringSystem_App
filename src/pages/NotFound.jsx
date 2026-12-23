@@ -14,15 +14,11 @@ export default function NotFound() {
         </Link>
         <p className="nf-code" aria-hidden="true">404</p>
         <h1 className="nf-title">Halaman Tidak Ditemukan</h1>
-        <p className="nf-msg">
-          Alamat yang Anda buka tidak tersedia. Gunakan navigasi DMS untuk
-          kembali ke halaman yang benar.
-        </p>
+        <p className="nf-msg">Alamat tidak tersedia.</p>
         <div className="nf-aksi">
           <Link className="btn btn-primary" to="/"><ArrowLeft size={16} /> Ke beranda</Link>
           {user && <Link className="btn btn-outline" to="/dashboard"><LayoutDashboard size={16} /> Buka dashboard</Link>}
         </div>
-        <p className="nf-catatan">Plant dan akses data tetap mengikuti sesi Anda.</p>
       </div>
     </main>
   )

@@ -148,14 +148,14 @@ export default function Access() {
 
   return (
     <>
-      <PageHeader eyebrow="TATA KELOLA · AKSES & PASSWORD" title="Akses & Password" description="PDCA adalah admin plant. Password dibagikan per role; tidak ada username dan identitas audit mengikuti role serta plant." />
+      <PageHeader eyebrow="TATA KELOLA · AKSES & PASSWORD" title="Akses & Password" />
       {aksiError && <div className="ds-action-error" role="alert">{aksiError}</div>}
       {sukses && <div className="ds-inline-message" role="status">{sukses}</div>}
       <Card className="ds-section">
         <div className="ds-card-head">
           <div>
             <h2>Password saya &amp; Password TV</h2>
-            <p>Password TV perangkat di plant {plant} adalah password dashboard akun plant ini. Ganti password akun Anda di sini — password TV untuk konfirmasi/sinkron dari TV ikut berubah. Tampilan papan TV tetap terbuka tanpa password.</p>
+            <p>Password TV = password dashboard ini.</p>
           </div>
           <span className="ds-access-icon"><KeyRound size={21} /></span>
         </div>
@@ -168,7 +168,7 @@ export default function Access() {
             disabled={busyPwSaya} onCaps={cekCapsLock}
           />
           <SecretField
-            label="Password baru" hint="Minimal 10 karakter. Password ini juga menjadi password TV plant ini."
+            label="Password baru" hint="Minimal 10 karakter · juga password TV."
             value={pwBaruSaya} onChange={(e) => setPwBaruSaya(e.target.value)}
             tampil={tampilPwBaruSaya} onToggle={() => setTampilPwBaruSaya((t) => !t)}
             disabled={busyPwSaya} onCaps={cekCapsLock}
@@ -192,7 +192,7 @@ export default function Access() {
         <div className="ds-card-head">
           <div>
             <h2>Akun plant {plant}</h2>
-            <p>Password dibagikan per role; tidak ada username. Akun baru hanya dapat dibuat untuk role yang belum ada pada plant ini.</p>
+            <p>Per role, tanpa username.</p>
           </div>
           <Button variant="secondary" onClick={bukaBuatAkun}>
             <UserPlus size={15} /> Buat akun
@@ -225,7 +225,7 @@ export default function Access() {
         <div className="ds-card-head">
           <div>
             <h2>Kredensial TV plant</h2>
-            <p>Token TV mengunci plant perangkat untuk aksi mutasi dari TV. Password TV adalah password dashboard akun plant ini — ganti lewat kartu "Password saya" di atas. Tampilan TV tetap terbuka tanpa password.</p>
+            <p>Mutasi TV terkunci per plant. Password TV = password dashboard.</p>
           </div>
           <Button variant="secondary" onClick={() => setRotasiBuka(true)} disabled={tvBusy}>
             <RefreshCw size={15} /> {tvBusy ? 'Membuat…' : 'Rotasi token TV'}
@@ -269,12 +269,12 @@ export default function Access() {
       )}
       <Card className="ds-section ds-security-note">
         <h3>Catatan keamanan</h3>
-        <p>Ganti password awal pada setiap plant sebelum dashboard dipublikasikan. Role PDCA memegang seluruh kemampuan admin plant; akun admin lama tidak lagi ditampilkan di layar login. Password awal production tersimpan di <code>app/var/akun-awal.txt</code> (izin 600). Gunakan HTTPS, simpan <code>DMS_SECRET_KEY</code> di environment server, dan terapkan password minimal 10 karakter.</p>
+        <p>Password awal di <code>app/var/akun-awal.txt</code> — ganti sebelum publikasi. Wajib HTTPS &amp; <code>DMS_SECRET_KEY</code>.</p>
       </Card>
       {rotasiBuka && (
         <ConfirmModal
           title="Rotasi token TV?"
-          message="Token TV lama plant ini akan langsung dicabut. Perangkat yang masih memakai token lama harus dipasang ulang dengan token baru."
+          message="Token lama dicabut. Pasang ulang perangkat dengan token baru."
           confirmLabel="Buat token baru"
           busy={tvBusy}
           onClose={() => { if (!tvBusy) setRotasiBuka(false) }}
@@ -284,7 +284,7 @@ export default function Access() {
       {nonaktifTarget && (
         <ConfirmModal
           title="Nonaktifkan akun?"
-          message={`Akun ${nonaktifTarget.label} (${nonaktifTarget.role.toUpperCase()} · ${nonaktifTarget.plant}) tidak dapat login lagi sampai diaktifkan ulang. Sesi yang sedang berjalan tetap berlaku sampai kedaluwarsa.`}
+          message={`Akun ${nonaktifTarget.label} tidak dapat login sampai diaktifkan ulang.`}
           confirmLabel="Nonaktifkan akun"
           busy={Boolean(statusBusy)}
           onClose={() => { if (!statusBusy) setNonaktifTarget(null) }}
@@ -297,7 +297,7 @@ export default function Access() {
           <form onSubmit={simpan}>
             {pesan && <div className="ds-form-error">{pesan}</div>}
             <SecretField
-              label="Password baru" hint="Minimal 10 karakter. Bagikan hanya kepada pemegang role terkait."
+              label="Password baru" hint="Minimal 10 karakter."
               value={password} onChange={(e) => setPassword(e.target.value)}
               tampil={tampilPassword} onToggle={() => setTampilPassword((t) => !t)}
               disabled={busy} onCaps={cekCapsLock}
@@ -319,7 +319,7 @@ export default function Access() {
           footer={<><Button variant="secondary" disabled={busyBaru} onClick={() => setBuatBuka(false)}>Batal</Button><Button onClick={simpanBaru} disabled={busyBaru}>{busyBaru ? 'Membuat…' : 'Buat akun'}</Button></>}>
           <form onSubmit={simpanBaru}>
             {pesanBaru && <div className="ds-form-error">{pesanBaru}</div>}
-            <Field label="Role" hint="Akun terikat plant sesi ini. Role yang sudah ada pada plant ini tidak dapat dibuat dua kali.">
+            <Field label="Role">
               <select value={roleBaru} onChange={(e) => setRoleBaru(e.target.value)} disabled={busyBaru}>
                 <option value="tl" disabled={data?.accounts?.some((a) => a.role === 'tl')}>
                   TL{data?.accounts?.some((a) => a.role === 'tl') ? ' — sudah ada' : ''}
@@ -329,7 +329,7 @@ export default function Access() {
                 </option>
               </select>
             </Field>
-            <Field label="Nama akun" hint="Boleh dikosongkan — dibuat otomatis dari role dan plant.">
+            <Field label="Nama akun">
               <input
                 value={labelBaru} onChange={(e) => setLabelBaru(e.target.value)}
                 disabled={busyBaru} maxLength={60}
@@ -337,7 +337,7 @@ export default function Access() {
               />
             </Field>
             <SecretField
-              label="Password" hint="Minimal 10 karakter. Bagikan hanya kepada pemegang role terkait."
+              label="Password" hint="Minimal 10 karakter."
               value={passwordBaru} onChange={(e) => setPasswordBaru(e.target.value)}
               tampil={tampilBaru} onToggle={() => setTampilBaru((t) => !t)}
               disabled={busyBaru} onCaps={cekCapsBaru}

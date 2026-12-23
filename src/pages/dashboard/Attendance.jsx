@@ -101,7 +101,7 @@ export default function Attendance() {
     <PageHeader
       eyebrow="OPERASIONAL · ABSENSI"
       title="Absensi & Sesi"
-      description="Satu sesi factory = plant, tanggal, dan shift — semua lini. Tandai pengecualian lalu konfirmasi."
+     
     />
   )
 
@@ -145,7 +145,7 @@ export default function Attendance() {
       <PageHeader
         eyebrow="OPERASIONAL · ABSENSI"
         title="Absensi & Sesi"
-        description="Satu sesi factory = plant, tanggal, dan shift — semua lini. Tandai pengecualian lalu konfirmasi."
+       
         actions={data.dikonfirmasi
           ? <Badge tone="success"><CheckCircle2 size={14} /> Terkonfirmasi</Badge>
           : <Badge tone="warning"><LockKeyhole size={14} /> Sesi dibuka</Badge>}
@@ -157,16 +157,16 @@ export default function Attendance() {
       )}
       <div className="ds-scope-banner">
         <LockKeyhole size={16} />
-        <span><b>Absensi factory {plant} · semua lini</b> · satu sesi dan satu QR untuk seluruh factory pada tanggal dan shift ini. Nama yang sama di beberapa lini digabung satu kali.</span>
+        <span><b>Absensi factory {plant} · semua lini</b></span>
       </div>
       {aksiError && <div className="ds-action-error" role="alert">{aksiError}</div>}
       {sukses && <div className="ds-inline-message" role="status">{sukses}</div>}
 
       <div className="ds-kpi-grid ds-kpi-4">
         <KpiCard label="Hadir" value={`${hitung.hadir || 0}/${data.total}`} note={data.total ? `${persen}% kehadiran` : 'Master pegawai kosong'} icon={Users} tone="green" />
-        <KpiCard label="Sakit / Izin" value={`${(hitung.sakit || 0) + (hitung.izin || 0)}`} note="Tidak masuk dengan keterangan" icon={Users} tone="amber" />
-        <KpiCard label="Alpa / Terlambat" value={`${(hitung.alpa || 0) + (hitung.terlambat || 0)}`} note="Perlu perhatian leader" icon={Users} tone="red" />
-        <KpiCard label="Belum Pasti" value={hitung['belum pasti'] || 0} note="Otomatis hadir saat konfirmasi" icon={Users} tone="purple" />
+        <KpiCard label="Sakit / Izin" value={`${(hitung.sakit || 0) + (hitung.izin || 0)}`} icon={Users} tone="amber" />
+        <KpiCard label="Alpa / Terlambat" value={`${(hitung.alpa || 0) + (hitung.terlambat || 0)}`} icon={Users} tone="red" />
+        <KpiCard label="Belum Pasti" value={hitung['belum pasti'] || 0} note="Hadir saat konfirmasi" icon={Users} tone="purple" />
       </div>
 
       <div className="ds-attendance-layout">
@@ -174,12 +174,12 @@ export default function Attendance() {
           <div className="ds-card-head">
             <div>
               <h2>Daftar nama &amp; bagian</h2>
-              <p>{data.dikonfirmasi ? 'Terkunci — buka ulang sesi untuk mengoreksi' : 'Pilih satu nama, lalu tentukan statusnya. Tidak ada perubahan sebelum tombol simpan ditekan.'}</p>
+              <p>{data.dikonfirmasi ? 'Terkunci — buka ulang sesi untuk mengoreksi' : 'Pilih nama untuk mengubah status.'}</p>
             </div>
             <span className="ds-count-pill">{data.nama.length} orang</span>
           </div>
           {!data.nama.length && (
-            <EmptyState title="Belum ada pegawai pada sesi ini" message="Pegawai baru dapat langsung mendaftar lewat QR absensi; nama dan bagiannya akan tersimpan ke master factory." />
+            <EmptyState title="Belum ada pegawai pada sesi ini" message="Daftar lewat QR — tersimpan ke master factory." />
           )}
           <div className="ds-attendance-tools">
             <label className="ds-search ds-attendance-search">
@@ -214,7 +214,7 @@ export default function Attendance() {
             ))}
           </div>
           {data.nama.length > 0 && !namaTampil.length && (
-            <EmptyState title="Nama tidak ditemukan" message="Coba kata kunci lain atau kembalikan saringan ke Semua." />
+            <EmptyState title="Nama tidak ditemukan" message="Coba kata lain." />
           )}
           <div className="ds-attendance-legend">
             {SIKLUS.map((s) => <span key={s}><i className={`ds-dot ds-dot-${s.replaceAll(' ', '-')}`} />{LABEL[s]}</span>)}
@@ -224,7 +224,6 @@ export default function Attendance() {
         <div className="ds-attendance-side">
           <Card>
             <h2>Gerbang Absensi Dulu</h2>
-            <p>Rotasi divisi di TV terkunci sampai kehadiran dikonfirmasi. Setelah itu, sisa <b>belum pasti</b> menjadi <b>hadir</b>.</p>
             <div className="ds-gate-steps">
               <div className="done"><b>1</b><span>Isi pengecualian</span></div>
               <div className={data.dikonfirmasi ? 'done' : 'active'}><b>2</b><span>Konfirmasi</span></div>
@@ -235,7 +234,7 @@ export default function Attendance() {
             </Button>
             {data.dikonfirmasi && bolehBuka && <Button variant="secondary" className="ds-full" onClick={() => { setModalError(''); setBuka(true) }}><RotateCcw size={16} /> Buka ulang sesi</Button>}
             {data.dikonfirmasi && !bolehBuka && (
-              <p className="ds-muted-note">Sesi terkunci. Buka ulang hanya dapat dilakukan Admin/PDCA plant ini.</p>
+              <p className="ds-muted-note">Terkunci. Buka ulang: Admin/PDCA.</p>
             )}
           </Card>
           <Card>
@@ -249,15 +248,13 @@ export default function Attendance() {
               <div><dt>Status</dt><dd>{data.sesi?.status || '—'}</dd></div>
               <div><dt>Dikonfirmasi</dt><dd>{formatTanggalWaktu(data.sesi?.dikonfirmasi_pada)}</dd></div>
             </dl>
-            <p className="ds-muted-note">Absensi digunakan untuk menjelaskan konteks output, bukan untuk menilai orang.</p>
           </Card>
           {qrBuka && (
             <Card className="ds-qr-card">
               <h3>QR absensi sesi ini</h3>
-              <p><b>Semua lini · {tanggal} · Shift {data.shift}</b> — QR berlaku hanya untuk sesi hari ini; besok dibuat sesi dan QR baru.</p>
-              <p>Pindai untuk mencatat nama dan bagian, lalu konfirmasi sesi factory pada tanggal serta shift yang sama. QR terbuka sepanjang hari ini; besok diganti baru.</p>
+              <p><b>Semua lini · {tanggal} · Shift {data.shift}</b></p>
               <img className="ds-qr-image" src={`/qr/${data.sesi.token}.png`} alt={`QR absensi factory shift ${data.shift}`} />
-              <span className="ds-qr-expiry">Berlaku sepanjang hari ini · ganti besok · token tidak membuka data plant lain</span>
+              <span className="ds-qr-expiry">Berlaku hari ini · ganti besok</span>
               <div className="ds-copy-row">
                 <CopyButton value={`${window.location.origin}/s/${data.sesi.token}`} label="Salin tautan QR" />
                 <a className="ds-btn ds-btn-secondary" href={`/s/${data.sesi.token}`} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Buka QR</a>
@@ -330,8 +327,8 @@ export default function Attendance() {
 
             <p className="ds-status-hint">
               {statusBaru === editNama.status
-                ? 'Pilih status lain untuk mengaktifkan tombol simpan.'
-                : `Perubahan hanya untuk ${editNama.nama} pada sesi factory shift ${data.shift}. Setelah disimpan, status dapat diubah lagi selama sesi belum dikonfirmasi.`}
+                ? 'Pilih status lain.'
+                : `${editNama.nama} · sesi factory shift ${data.shift}.`}
             </p>
           </div>
         </Modal>
@@ -340,7 +337,7 @@ export default function Attendance() {
       {konfirmasiBuka && (
         <ConfirmModal
           title="Konfirmasi kehadiran?"
-          message={`Sebanyak ${hitung['belum pasti'] || 0} nama masih "belum pasti" dan akan menjadi hadir. Sesi terkunci setelah konfirmasi; hanya Admin/PDCA yang dapat membuka ulang dengan alasan tercatat.`}
+          message={`${hitung['belum pasti'] || 0} nama “belum pasti” menjadi hadir. Sesi terkunci sesudahnya.`}
           confirmLabel="Konfirmasi kehadiran"
           busy={busy === 'konfirmasi'}
           onClose={() => { if (busy !== 'konfirmasi') setKonfirmasiBuka(false) }}

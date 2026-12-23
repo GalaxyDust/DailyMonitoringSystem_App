@@ -96,6 +96,16 @@ CREATE TABLE IF NOT EXISTS absensi (
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT, waktu TEXT, pelaku TEXT, aksi TEXT, rinci TEXT
 );
+-- Indeks jalur panas. Hanya kolom dari CREATE di atas agar aman juga pada
+-- DB lama yang belum menjalankan migrasi kolom tambahan (auth/tv_auth).
+CREATE INDEX IF NOT EXISTS ix_kasus_plant_tanggal_shift
+    ON kasus(plant, tanggal, shift, line, divisi);
+CREATE INDEX IF NOT EXISTS ix_sesi_plant_tanggal
+    ON sesi(plant, line, tanggal, shift, mode);
+CREATE INDEX IF NOT EXISTS ix_sesi_token ON sesi(token);
+CREATE INDEX IF NOT EXISTS ix_audit_waktu ON audit(waktu);
+CREATE INDEX IF NOT EXISTS ix_karantina_sumber ON karantina(sumber_id);
+CREATE INDEX IF NOT EXISTS ix_ingest_sumber_mulai ON ingest_log(sumber_id, mulai);
 """
 
 # ------------------------------------------------------------------ utilitas

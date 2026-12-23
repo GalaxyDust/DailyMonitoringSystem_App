@@ -40,7 +40,7 @@ export default function Sync() {
     <PageHeader
       eyebrow="INTEGRASI DATA · SINKRONISASI"
       title="Sinkronisasi Excel"
-      description="Aplikasi membaca workbook satu arah. Koreksi data produksi dilakukan di Excel."
+     
     />
   )
 
@@ -76,7 +76,7 @@ export default function Sync() {
       <PageHeader
         eyebrow="INTEGRASI DATA · SINKRONISASI"
         title="Sinkronisasi Excel"
-        description="Aplikasi membaca workbook satu arah. Koreksi data produksi dilakukan di Excel."
+       
         actions={<Button onClick={() => sinkron()} disabled={Boolean(busy) || syncBusy || !canSync} title={!canSync ? 'Hanya Admin/PDCA yang dapat memicu sinkronisasi' : undefined}><RefreshCw size={16} className={busy === 'semua' ? 'spin' : ''} /> {busy === 'semua' ? 'Memproses…' : 'Sinkronkan sekarang'}</Button>}
       />
       {filterSumber}
@@ -84,7 +84,7 @@ export default function Sync() {
       {error && (
         <StaleNote label="Status sumber" error={error} onRetry={reload} />
       )}
-      {!canSync && <div className="ds-scope-banner"><ShieldAlert size={16} /><span><b>Mode baca-saja.</b> Role Anda dapat melihat status, tetapi sinkronisasi dari dashboard hanya untuk Admin/PDCA. TV tetap dapat memakai tombol <b>S</b>.</span></div>}
+      {!canSync && <div className="ds-scope-banner"><ShieldAlert size={16} /><span><b>Mode baca-saja</b> — hanya Admin/PDCA.</span></div>}
       {pesan && <div className={pesanGagal ? 'ds-action-error' : 'ds-inline-message'} role={pesanGagal ? 'alert' : 'status'}>{pesan}</div>}
 
       <div className="ds-kpi-grid ds-kpi-4">
@@ -97,7 +97,7 @@ export default function Sync() {
       <p className="ds-table-note" role="status">
         Pengawas folder Excel: <b>{pengawas.hidup ? 'hidup' : 'nonaktif'}</b>
         {pengawas.hidup && pengawas.terakhir ? ` · aktivitas terakhir ${String(pengawas.terakhir).startsWith('galat') ? pengawas.terakhir : formatDateTime(pengawas.terakhir)}` : ''}
-        {!pengawas.hidup ? ' (mode demo atau thread pengawas berhenti — data berubah hanya saat sinkron manual)' : ''}
+        {!pengawas.hidup ? ' (mode demo)' : ''}
       </p>
 
       <Card className="ds-section" aria-busy={loading || refreshing || undefined}>
@@ -117,7 +117,7 @@ export default function Sync() {
                   </Button></td>
                 </tr>
               ))}
-              {!data.sumber.length && <tr><td colSpan="8"><EmptyState title="Belum ada sumber" message="Daftarkan workbook pada registry atau gunakan upload manual." /></td></tr>}
+              {!data.sumber.length && <tr><td colSpan="8"><EmptyState title="Belum ada sumber" message="Daftarkan di registry atau upload manual." /></td></tr>}
             </tbody>
           </table>
         </div>

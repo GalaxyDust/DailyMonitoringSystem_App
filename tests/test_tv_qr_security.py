@@ -802,7 +802,7 @@ class TvQrSecurityTest(unittest.TestCase):
         # Halaman publik QR tidak boleh membocorkan daftar nama. Peserta
         # mengetik namanya sendiri; ringkasan angka tetap tersedia.
         self.assertIn("Catat kehadiran saya", html)
-        self.assertIn("tidak menampilkan daftar nama", html)
+        self.assertIn("Nama tidak ditampilkan", html)
         self.assertIn("Shift 1", html)
         self.assertNotIn("Daftar kehadiran", html)
         self.assertNotIn("DHANI", html)

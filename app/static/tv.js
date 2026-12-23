@@ -359,7 +359,7 @@ function pageAbsensi() {
     pilih.appendChild(el('p', null, a.total
       ? `${hit.sakit || 0} sakit · ${hit.izin || 0} izin · ${hit['dinas luar'] || 0} dinas luar · ${hit.alpa || 0} alpa · ${hit.terlambat || 0} terlambat · ${hit['belum pasti'] || 0} belum pasti — untuk factory ${S.plant} pada shift ini.`
       : `Belum ada absensi lini yang tercatat untuk factory ${S.plant} pada shift ini.`));
-    pilih.appendChild(el('p', null, 'QR absensi factory belum tersedia; sesi dibuat otomatis saat dashboard Absensi dibuka. Daftar nama tetap hanya di dashboard berizin.'));
+    pilih.appendChild(el('p', null, 'QR factory belum tersedia.'));
     const nav = el('div', 'line-switch');
     lines.forEach(nama => {
       const link = el('a', null, nama);
@@ -392,7 +392,7 @@ function pageAbsensi() {
   ikonPrivasi.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1"/></svg>';
   privasi.appendChild(ikonPrivasi);
   privasi.appendChild(el('div', 'hd', 'DAFTAR NAMA TIDAK DITAMPILKAN'));
-  privasi.appendChild(el('p', null, 'Layar TV hanya menampilkan QR dan ringkasan angka. Daftar nama hari ini dapat dibuka oleh Admin/PDCA dan TL melalui dashboard pada menu Absensi & Sesi.'));
+  privasi.appendChild(el('p', null, 'Hanya QR & angka. Daftar nama di dashboard Absensi.'));
   privasi.appendChild(el('div', 'meta', `Sesi ${S.sesi.tanggal} · Shift ${S.sesi.shift} · ${labelSesi}`));
   const fakta = el('div', 'abs-facts');
   [

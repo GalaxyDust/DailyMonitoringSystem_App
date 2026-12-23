@@ -208,7 +208,7 @@ export default function Cases() {
       <PageHeader
         eyebrow="OPERASIONAL · DATA KASUS"
         title="Data Kasus"
-        description="Excel tetap sumber utama. PDCA (Admin) dan TL dapat mengoreksi baris Excel langsung dari web; koreksi disimpan sebagai lapisan edit dan tidak menimpa workbook."
+       
         actions={<Button onClick={bukaTambah} disabled={!linePilihan.length} title={linePilihan.length ? undefined : 'Master line belum tersedia'}><Plus size={17} /> Tambah kasus manual</Button>}
       />
       <FilterBar onRefresh={reload} loading={loading || refreshing} />
@@ -364,13 +364,13 @@ export default function Cases() {
             {formError && <div className="ds-form-error">{formError}</div>}
             {overrideMode && (
               <p className="ds-form-note ds-override-note">
-                Perubahan disimpan di DMS sebagai koreksi web. File Excel tidak diubah dan sync berikutnya tidak menimpa koreksi ini.
+                Koreksi web — Excel tidak diubah.
               </p>
             )}
             {overrideMode && form.overridden && (
               <p className="ds-form-note">
                 Koreksi terakhir oleh <b>{form.override_oleh || 'pengguna'}</b>
-                {form.override_pada ? ` pada ${form.override_pada}` : ''}. Gunakan “Kembalikan ke Excel” untuk membatalkan.
+                {form.override_pada ? ` pada ${form.override_pada}` : ''}. Gunakan “Kembalikan ke Excel” untuk batal.
               </p>
             )}
             <Field label="Problem / masalah"><textarea required disabled={readonly} value={form.masalah} onChange={set('masalah')} rows="2" /></Field>
@@ -412,7 +412,7 @@ export default function Cases() {
                   <Field label="Jenis paparan"><input disabled value={form.extras?.jenis_paparan || '—'} /></Field>
                   <Field label="Kelompok operator"><input disabled value={form.extras?.operator || '—'} /></Field>
                 </div>
-                <p className="ds-form-note">Near miss, jenis paparan, dan kelompok operator adalah klasifikasi bantu dari teks Excel. Kolom asli workbook tidak diubah.</p>
+                <p className="ds-form-note">Klasifikasi bantu dari Excel.</p>
               </>
             )}
             <div className={form.divisi === 'she' ? 'ds-form-row' : 'ds-form-row three'}>
@@ -427,7 +427,7 @@ export default function Cases() {
             </div>
             {form.divisi === 'produksi' && <Field label="Downtime (menit)"><input type="number" min="0" disabled={readonly} value={form.dt_min} onChange={set('dt_min')} /></Field>}
             <Field label="Progress / catatan"><textarea disabled={readonly} value={form.progress} onChange={set('progress')} rows="2" /></Field>
-            {overrideMode && <p className="ds-form-note">Tanggal, pilar, line, dan shift dikunci agar baris tetap cocok dengan kunci Excel. Problem, root cause, action, PIC, due, status, progress, dan atribut utama lain dapat dikoreksi; klasifikasi bantu dari Excel tetap ditampilkan sebagai referensi.</p>}
+            {overrideMode && <p className="ds-form-note">Tanggal, pilar, line, shift terkunci.</p>}
           </form>
         </Modal>
       )}

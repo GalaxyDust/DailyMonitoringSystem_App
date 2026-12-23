@@ -93,7 +93,7 @@ export default function Upload() {
 
   return (
     <>
-      <PageHeader eyebrow="INTEGRASI DATA · UPLOAD CADANGAN" title="Upload Data Cadangan" description="Gunakan ketika integrasi Excel bermasalah. File divalidasi dan dipratinjau sebelum disimpan." />
+      <PageHeader eyebrow="INTEGRASI DATA · UPLOAD CADANGAN" title="Upload Data Cadangan" />
       <FilterBar onRefresh={riwayat.reload} loading={riwayat.loading || riwayat.refreshing} showLine={false} showDate={false} showShift={false} />
       {demo && <DemoBanner />}
       {aksiError && <div className="ds-action-error" role="alert">{aksiError}</div>}
@@ -126,7 +126,7 @@ export default function Upload() {
               <input ref={inputRef} type="file" accept=".xlsx,.csv" onChange={(e) => pilihFile(e.target.files?.[0] || null)} />
               <UploadCloud size={32} />
               <b>{file ? file.name : 'Klik atau tekan Enter untuk memilih file'}</b>
-              <span>{file ? `${(file.size / 1024).toFixed(1)} KB · siap divalidasi` : 'Kolom wajib: tanggal, line, dan problem/masalah · atau jatuhkan file di sini'}</span>
+              <span>{file ? `${(file.size / 1024).toFixed(1)} KB · siap divalidasi` : 'Kolom wajib: tanggal, line, problem'}</span>
             </label>
             {error && <div className="ds-form-error">{error}</div>}
             <Button type="submit" disabled={!file || busy === 'preview'}>{busy === 'preview' ? 'Memvalidasi…' : 'Validasi & pratinjau'}</Button>
@@ -136,10 +136,10 @@ export default function Upload() {
         <Card>
           <h2>Alur aman</h2>
           <ol className="ds-steps-list">
-            <li><b>Validasi</b><span>Header, tanggal, status, dan baris wajib diperiksa.</span></li>
-            <li><b>Pratinjau</b><span>Tidak ada data masuk sebelum Anda menekan simpan.</span></li>
-            <li><b>Sumber tercatat</b><span>Data diberi label Upload dan nomor batch.</span></li>
-            <li><b>Bisa dibatalkan</b><span>Admin/PDCA dapat rollback satu batch.</span></li>
+            <li><b>Validasi</b></li>
+            <li><b>Pratinjau</b></li>
+            <li><b>Sumber tercatat</b></li>
+            <li><b>Bisa dibatalkan</b></li>
           </ol>
         </Card>
       </div>

@@ -66,7 +66,7 @@ export default function Login() {
         <div className="login-intro-content">
           <span className="eyebrow">AKSES DASHBOARD</span>
           <h1>Selamat datang kembali.</h1>
-          <p>Pilih peran, plant kerja, dan password bersama. Tidak perlu username — ruang data Anda langsung mengikuti plant pada sesi.</p>
+          <p>Pilih peran, plant, dan password.</p>
           <ul className="login-benefits">
             <li><ShieldCheck size={19} /><span>PDCA — admin plant: akses, password, dan tindak lanjut kasus</span></li>
             <li><CheckCircle2 size={19} /><span>Team Leader — absensi, kasus, dan monitoring lini</span></li>

@@ -178,7 +178,7 @@ export default function FilterBar({
       )}
       {lineTidakDikenal && (
         <p className="ds-filter-note" id="ds-line-invalid-note" role="status">
-          Line pada tautan tidak terdaftar untuk plant ini — ditampilkan semua line.
+          Line pada tautan tidak terdaftar.
         </p>
       )}
       {tanggalError && (

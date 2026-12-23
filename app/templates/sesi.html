@@ -72,12 +72,12 @@ code{overflow-wrap:anywhere}
 
 <div class="card scope">
   <span class="scope-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-  <span><b>Cakupan terkunci di server.</b><br>Perubahan hanya berlaku untuk plant, line, tanggal, dan shift sesi ini. Halaman ini tidak menampilkan daftar nama; saran nama hanya muncul setelah Anda mengetik minimal 2 huruf.</span>
+  <span><b>Khusus sesi ini.</b> Nama tidak ditampilkan — saran muncul setelah 2 huruf.</span>
 </div>
 
 <div class="card">
   <h2>Catat kehadiran saya</h2>
-  <p class="sub">Ketik nama sesuai master pegawai. Pilih bagian/departemen Anda, lalu simpan. Nama dan bagian disimpan dalam huruf kapital agar daftar absensi rapi.</p>
+  <p class="sub">Ketik nama, pilih bagian, simpan.</p>
   <form id="form-absen" autocomplete="off">
     <div class="field">
       <label for="nama">Nama pegawai</label>
@@ -85,7 +85,6 @@ code{overflow-wrap:anywhere}
         <input id="nama" name="nama" type="text" maxlength="120" required autocomplete="off" autocapitalize="characters" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="saran-nama" placeholder="Ketik minimal 2 huruf…" {% if sesi.dikonfirmasi_pada %}disabled{% endif %}>
         <div class="suggest" id="saran-nama" role="listbox" hidden></div>
       </div>
-      <span class="hint">Saran muncul setelah 2 huruf. Pilih nama Anda agar bagian terisi otomatis; daftar lengkap tidak ditampilkan.</span>
     </div>
     <div class="field">
       <label for="bagian">Bagian / departemen</label>
@@ -108,8 +107,8 @@ code{overflow-wrap:anywhere}
   </form>
   <div class="error" id="galat" role="alert"></div>
   <div class="success" id="sukses" role="status" aria-live="polite"></div>
-  {% if not total %}<div class="warn" style="margin-top:12px">Belum ada pegawai pada sesi ini. Ketik nama dan bagian Anda — nama langsung terdaftar pada sesi factory ini dan tersimpan ke master pegawai untuk sesi berikutnya.</div>{% endif %}
-  {% if sesi.dikonfirmasi_pada %}<div class="warn" style="margin-top:12px">Sesi ini sudah dikonfirmasi dan terkunci. Bila penguncian ini keliru, leader/Admin dapat membuka kembali sesi melalui dashboard Absensi.</div>{% endif %}
+  {% if not total %}<div class="warn" style="margin-top:12px">Belum ada pegawai. Ketik nama Anda untuk langsung terdaftar.</div>{% endif %}
+  {% if sesi.dikonfirmasi_pada %}<div class="warn" style="margin-top:12px">Terkunci. Buka kembali di dashboard Absensi.</div>{% endif %}
 </div>
 
 <div class="card">
@@ -128,12 +127,12 @@ code{overflow-wrap:anywhere}
   {% else %}
   <button class="primary" disabled>KEHADIRAN SUDAH DIKONFIRMASI</button>
   {% endif %}
-  <p class="small">Konfirmasi mengubah sisa “belum pasti” menjadi hadir dan mengunci absensi sesi ini. Hanya leader/Admin-PDCA yang perlu menekan tombol ini.</p>
+  <p class="small">Sisa “belum pasti” menjadi hadir; sesi terkunci.</p>
 </div>
 
 <div class="card">
   <h2>Akses data kasus</h2>
-  <div class="warn">QR ini hanya untuk absensi sesi, bukan akses data kasus atau papan TV. Data kasus dikelola pada workbook sumber atau dashboard berwenang.</div>
+  <div class="warn">QR ini hanya untuk absensi.</div>
 </div>
 <script>
 const token = {{ token|tojson }};
@@ -260,7 +259,7 @@ if (ok && !ok.disabled) ok.onclick = async () => {
 {% else %}
 <div class="card">
   <h1>{{ 'QR kedaluwarsa' if kedaluwarsa else 'Sesi tidak berlaku' }}</h1>
-  <div class="sub">Token <code>{{ token }}</code> {{ 'bukan untuk tanggal hari ini — QR diganti setiap hari' if kedaluwarsa else 'tidak dikenal' }}. Minta QR terbaru di TV — halaman ini sengaja tidak menampilkan form kosong.</div>
+  <div class="sub">Token <code>{{ token }}</code> {{ 'bukan untuk tanggal hari ini — QR diganti setiap hari' if kedaluwarsa else 'tidak dikenal' }}. Minta QR terbaru di TV.</div>
 </div>
 {% endif %}
 </body>

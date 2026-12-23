@@ -52,7 +52,7 @@ export default function Overview() {
       <PageHeader
         eyebrow={`RINGKASAN OPERASIONAL · ${plant.toUpperCase()}`}
         title={`Ringkasan plant ${plant}`}
-        description="Status kasus, tindak lanjut PICA, dan kehadiran pada filter yang sedang dipilih."
+       
         meta={<>
           <span><CalendarDays size={14} /> {formatDate(tanggal)}</span>
           <span><Clock3 size={14} /> Shift {shift === '*' ? 'semua' : shift}</span>

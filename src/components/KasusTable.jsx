@@ -82,14 +82,13 @@ export default function KasusTable({ kolom = [], baris = [], sheet, judul = 'Kas
         </div>
       ) : (
         <p className="kasus-kosong">
-          Divisi ini belum punya berkas terdaftar. Kolom di atas adalah kontrak
-          tetapnya — isinya menyusul begitu berkas didaftarkan.
+          Belum ada berkas terdaftar.
         </p>
       )}
 
       {baris.some((b) => b.flag) && (
         <p className="kasus-catatan">
-          ⚠ = nilai perlu dicek; arahkan kursor ke ikon untuk alasannya.
+          ⚠ perlu dicek.
         </p>
       )}
 

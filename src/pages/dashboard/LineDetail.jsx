@@ -36,7 +36,7 @@ export default function LineDetail() {
   if (loading && !data) {
     return (
       <>
-        <PageHeader eyebrow={`LINI PRODUKSI · ${plant.toUpperCase()}`} title={line} description={`${plant} · ${formatDate(tanggal)} · tampilan khusus lini`} />
+        <PageHeader eyebrow={`LINI PRODUKSI · ${plant.toUpperCase()}`} title={line} />
         {filterLini}
         {demo && <DemoBanner />}
         <Loading />
@@ -46,7 +46,7 @@ export default function LineDetail() {
   if (error && !data) {
     return (
       <>
-        <PageHeader eyebrow={`LINI PRODUKSI · ${plant.toUpperCase()}`} title={line} description={`${plant} · ${formatDate(tanggal)} · tampilan khusus lini`} />
+        <PageHeader eyebrow={`LINI PRODUKSI · ${plant.toUpperCase()}`} title={line} />
         {filterLini}
         {demo && <DemoBanner />}
         <ErrorState message={error} onRetry={muatUlang} action={<Link className="ds-btn ds-btn-secondary" to="/dashboard/lini">Kembali ke semua lini</Link>} />
@@ -72,7 +72,7 @@ export default function LineDetail() {
     <PageHeader
       eyebrow={`LINI PRODUKSI · ${plant.toUpperCase()}`}
       title={line}
-      description={`${plant} · ${formatDate(tanggal)} · tampilan khusus lini`}
+     
       actions={<>
         <Link className="ds-btn ds-btn-secondary" to="/dashboard/lini"><ArrowLeft size={15} /> Semua lini</Link>
         <Link className="ds-btn ds-btn-secondary" to={hrefKonteks('/dashboard/kpi')}><Gauge size={15} /> KPI lini</Link>

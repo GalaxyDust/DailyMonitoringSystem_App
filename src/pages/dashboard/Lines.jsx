@@ -19,7 +19,7 @@ export default function Lines() {
     <PageHeader
       eyebrow="MONITORING · LINI PRODUKSI"
       title="Lini Produksi"
-      description={`Tampilan khusus setiap lini di ${plant}. Pilih lini untuk membuka dashboard-nya.`}
+     
     />
   )
   const filterLini = (
@@ -51,7 +51,7 @@ export default function Lines() {
     <PageHeader
       eyebrow="MONITORING · LINI PRODUKSI"
       title="Lini Produksi"
-      description={`Tampilan khusus setiap lini di ${plant}. Pilih lini untuk membuka dashboard-nya.`}
+     
     />
     {filterLini}
     {demo && <DemoBanner />}
@@ -59,7 +59,7 @@ export default function Lines() {
       <StaleNote label="Data lini" error={error} onRetry={reload} />
     )}
 
-    {!data.lines.length ? <Card><EmptyState title="Belum ada lini pada master" message="Lini akan tampil dari master line plant ini, termasuk lini yang belum memiliki kasus. Master line berasal dari discovery/migrasi awal — hubungi admin plant bila line belum muncul." /></Card> : (
+    {!data.lines.length ? <Card><EmptyState title="Belum ada lini pada master" message="Hubungi admin plant bila line belum muncul." /></Card> : (
       <div className="ds-line-grid">
         {data.lines.map((item) => (
           <Card className="ds-line-card" key={item.line}>
@@ -75,7 +75,7 @@ export default function Lines() {
               <div><span>Lewat tenggat</span><b className={item.kpi.overdue ? 'danger' : ''}>{item.kpi.overdue}</b></div>
             </div>
             {!item.kpi.total && (
-              <p className="ds-line-empty-note">Belum ada data kasus pada tanggal/filter ini. Lini tetap ditampilkan dari master line.</p>
+              <p className="ds-line-empty-note">Belum ada kasus pada filter ini.</p>
             )}
             <div className="ds-line-meta">
               <span><Users size={14} /> {item.absensi.total

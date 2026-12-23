@@ -88,7 +88,7 @@ export default function Audit() {
 
   return (
     <>
-      <PageHeader eyebrow="TATA KELOLA · AUDIT TRAIL" title="Audit Trail" description="Catatan login, absensi, CRUD, upload, dan sinkronisasi — khusus admin plant." />
+      <PageHeader eyebrow="TATA KELOLA · AUDIT TRAIL" title="Audit Trail" />
       <FilterBar onRefresh={reload} loading={loading || refreshing} showLine={false} showDate={false} showShift={false} />
       {demo && <DemoBanner />}
       {error && data && (

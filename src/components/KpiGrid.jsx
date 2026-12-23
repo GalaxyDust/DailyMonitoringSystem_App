@@ -19,8 +19,7 @@ export default function KpiGrid({ kpi = [], warna }) {
           <h2>KPI harian · target vs realisasi</h2>
         </div>
         <p className="kpi-kosong">
-          Belum ada baris KPI. Divisi ini belum punya berkas terdaftar, jadi tidak
-          ada angka yang bisa ditampilkan — bukan nol.
+          Belum ada berkas KPI.
         </p>
       </section>
     )

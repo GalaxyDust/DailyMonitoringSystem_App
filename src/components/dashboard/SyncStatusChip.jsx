@@ -108,9 +108,8 @@ export default function SyncStatusChip() {
           </div>
 
           {!canSync && (
-            <p className="ds-sync-note">Role Anda hanya dapat melihat status. Admin/PDCA memicu dari sini; TV memakai tombol <b>S</b>.</p>
+            <p className="ds-sync-note">Hanya Admin/PDCA yang dapat memicu sinkron.</p>
           )}
-          <small className="ds-sync-pop-foot">TV menyegarkan ≤10 dtk · dashboard ≤20 dtk. Sinkron dari TV juga terlihat di sini.</small>
         </div>
       )}
     </div>

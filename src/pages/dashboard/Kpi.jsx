@@ -8,7 +8,7 @@ import KpiGrid from '../../components/KpiGrid'
 import FilterBar from '../../components/dashboard/FilterBar'
 import { INDEKS_HARIAN, LEGENDA_KPI, ST_JUDUL, ST_WARNA } from '../../data/tampilanPilar'
 import {
-  Card, DemoBanner, EmptyState, ErrorState, formatDate, Loading, PageHeader,
+  Card, DemoBanner, EmptyState, ErrorState, Loading, PageHeader,
   StaleNote, StatusBadge,
 } from '../../components/dashboard/ui'
 
@@ -20,12 +20,11 @@ export default function Kpi() {
     [plant, line, tanggal, shift],
   )
 
-  const ruang = line && line !== '*' ? `${line} · Plant ${plant}` : `Plant ${plant} · semua line`
   const headerKpi = (
     <PageHeader
       eyebrow="MONITORING · KPI HARIAN"
       title="KPI Harian"
-      description={`${ruang} · ${formatDate(tanggal)} · target vs realisasi`}
+     
     />
   )
   const filterKpi = (

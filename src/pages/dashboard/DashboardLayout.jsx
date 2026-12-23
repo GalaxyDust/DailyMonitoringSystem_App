@@ -26,8 +26,8 @@ const MENU = [
     label: 'Operasional',
     items: [
       { to: '/dashboard/lini', label: 'Lini Produksi', icon: Factory },
-      { to: '/dashboard/upload', label: 'Upload Data', icon: Upload },
       { to: '/dashboard/sinkronisasi', label: 'Sinkronisasi Excel', icon: RefreshCw },
+      { to: '/dashboard/upload', label: 'Upload Data', icon: Upload },
     ],
   },
   {
@@ -41,9 +41,9 @@ const MENU = [
 
 const MOBILE_NAV = [
   { to: '/dashboard', label: 'Ringkasan', icon: LayoutDashboard, end: true },
-  { to: '/dashboard/kpi', label: 'KPI', icon: Gauge },
-  { to: '/dashboard/kasus', label: 'Kasus', icon: ClipboardCheck },
   { to: '/dashboard/absensi', label: 'Absensi', icon: Users },
+  { to: '/dashboard/kasus', label: 'Kasus', icon: ClipboardCheck },
+  { to: '/dashboard/kpi', label: 'KPI', icon: Gauge },
 ]
 
 const TITLES = [
