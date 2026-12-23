@@ -282,6 +282,7 @@ html,body{height:100%;background:#20242E;font-family:'DM Sans Variable','DejaVu 
 .papan-pica-top i{font-style:normal;font-size:7px;font-weight:800;border-radius:3px;padding:2px 3px;background:#F1F3F6;color:var(--grey);white-space:nowrap}
 .papan-pica-top i.st-OPEN{background:#F8E0E0;color:var(--mred)}
 .papan-pica-top i.st-PROGRESS{background:#FBF0D6;color:var(--gold-d)}
+.papan-pica-top i.st-CLOSE{background:#E1EAF6;color:var(--blue)}
 .papan-pica-row small{font-size:7.5px;color:var(--lgrey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .papan-pica-empty{flex:1;display:grid;place-items:center;font-size:9px;color:var(--lgrey);padding:6px;text-align:center}
 

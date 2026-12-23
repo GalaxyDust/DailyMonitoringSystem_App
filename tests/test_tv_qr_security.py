@@ -238,7 +238,7 @@ class TvQrSecurityTest(unittest.TestCase):
         self.client.get("/tv?token=tv-ep-123&line=Line%209")
         html = self.client.get("/tv?line=Line%209").get_data(as_text=True)
         self.assertIn('id="tv-tabs"', html)
-        self.assertIn("tv.css?v=18", html)
+        self.assertIn("tv.css?v=19", html)
         resp_js = self.client.get("/static/tv.js")
         js = resp_js.get_data(as_text=True)
         resp_js.close()
